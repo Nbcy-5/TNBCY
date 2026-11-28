@@ -16,7 +16,8 @@ namespace TNBCY
         {
             hudRouteMap = new RouteMapPanel { Visible = false }; hudRouteMap.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(hudRouteMap);
             hudTrainInfo = new TrainInfoPanel { Visible = false }; hudTrainInfo.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(hudTrainInfo);
-            touch.ExtraBlocks = p => hudRouteMap != null && hudRouteMap.Visible && hudRouteMap.Hit(p);   // a tap on the map is not a camera drag
+            touch.ExtraBlocks = p => (hudRouteMap != null && hudRouteMap.Visible && hudRouteMap.Hit(p))      // a tap on a panel is not a camera drag
+                || (hudTrainInfo != null && hudTrainInfo.Visible && hudTrainInfo.Hit(p));
         }
 
         // first word of a station name, lower case: "Secunderabad Jn" and "Secunderabad" match
@@ -58,6 +59,20 @@ namespace TNBCY
             hudTrainInfo.TrainName = curConsistName ?? "";
         }
 
+        // v5.33: metres from the front of the train to a signal, along the way the switches are set now (same walk as TrackGraph.NextSignal). -1 = not found.
+        float HudDistTo(TSignal target)
+        {
+            if (target == null || sc == null) return -1f;
+            var T = sc.Train; var e = T.FrontSeg.Edge; float acc = -T.FrontOffset;
+            for (int hop = 0; hop < 24 && e != null; hop++)
+            {
+                if (e == target.Edge) return Mathf.Max(0f, acc + target.Offset);
+                acc += e.Length;
+                e = e.To.Outs.Count > 0 ? e.To.Outs[e.To.Sel] : null;
+            }
+            return -1f;
+        }
+
         void HudUpdatePanels(float spd, float lim, string nsName, float nsDist, float km)
         {
             if (hudRouteMap == null || hudTrainInfo == null || sc == null) return;
@@ -71,6 +86,12 @@ namespace TNBCY
             hudTrainInfo.AfterAspect = s2 != null ? s2.Aspect : -1;
             hudTrainInfo.AfterLimit = s2 != null ? Mathf.RoundToInt(sc.LimitKmh(s2.Edge)) : 0;
 
+            // distances in metres, counting down as the train moves; the limit shown is the one at that signal, so it shares the signal's distance
+            hudTrainInfo.NextSigDist = HudDistTo(s1);
+            hudTrainInfo.NextLimDist = s1 != null ? hudTrainInfo.NextSigDist : -1f;
+            hudTrainInfo.AfterSigDist = HudDistTo(s2);
+            hudTrainInfo.AfterLimDist = s2 != null ? hudTrainInfo.AfterSigDist : -1f;
+
             hudTrainInfo.FrontTrain = "Clear";     // only one other train exists and it comes from the front, on the other line
             if (sc.AiTrain != null)
             {
@@ -80,7 +101,7 @@ namespace TNBCY
             else { hudTrainInfo.OppositeNo = ""; hudTrainInfo.OppositeName = ""; hudTrainInfo.OppositeLine = ""; }
 
             hudTrainInfo.NextStation = nsDist < 0f ? "" : nsName;
-            hudTrainInfo.NextStationDist = nsDist < 0f ? "" : (nsDist < 1000f ? Mathf.RoundToInt(nsDist) + " m" : (nsDist / 1000f).ToString("0.0") + " km");
+            hudTrainInfo.NextStationDist = nsDist < 0f ? "" : Mathf.RoundToInt(nsDist) + " m";     // metres, like the signals
         }
     }
 }
