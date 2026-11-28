@@ -7,7 +7,7 @@ namespace TNBCY
     // Game screen: train menu, loading, driver controls, HUD and the frame loop. World / train / camera code is in the other Main*.cs files.
     public partial class Main : Node3D
     {
-        public const string Version = "v72";
+        public const string Version = "v77";
         static readonly string[] QualityNames = { "Fast", "Balanced", "High", "Ultra" };
 
         FrontEnd frontEnd; Label loadL, fpsL; HudBar hudBar; Control pauseOverlay; SettingsPanel pauseSettings;
@@ -122,6 +122,7 @@ namespace TNBCY
                 // Keep the legacy AI consist only as a safe fallback if the catalogue has no second train.
                 ConsistSpec aiConsist = null;
                 TrainOption aiOption = trainsList.Find(x => x != null && !string.IsNullOrEmpty(x.file) && x.file != train.file);
+                hudAiNo = ""; hudAiName = "";
                 // Each service carries its own playable start point. The selected service is manual;
                 // the other service starts at its own end and runs in the opposite direction as AI.
                 if (!string.IsNullOrEmpty(train.routeStartEdge) && net.edges.Exists(x => x.id == train.routeStartEdge))
@@ -141,6 +142,7 @@ namespace TNBCY
                             net.ai.edge = aiOption.routeStartEdge;
                             net.ai.offsetM = aiOption.routeStartOffsetM;
                             net.ai.departAfterS = 60f;
+                            hudAiNo = aiOption.trainNumber > 0 ? aiOption.trainNumber.ToString("D5") : ""; hudAiName = aiOption.name;
                         }
                         GD.Print("AI service: " + aiOption.name + " (" + aiOption.file + ") from " + aiOption.routeSection);
                     }
@@ -152,6 +154,7 @@ namespace TNBCY
                     catch (System.Exception ex) { GD.PrintErr("Fallback AI consist load failed: " + ex.Message); }
                 }
                 sc = new Scenario(net, consist, aiConsist) { OnEvent = (m, k) => { Toast(m, k == "ok"); RefreshSwitchTags(); } };
+                HudSetupRoute(route);                      // route map: stations of this run in travel order
 
                 BuildSky();
                 cam = new Camera3D { Near = .5f, Far = 2600f, Fov = 72f }; AddChild(cam); cam.MakeCurrent();
@@ -238,10 +241,10 @@ namespace TNBCY
 
             fadeRect = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false }; fadeRect.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(fadeRect);
             hudBar = new HudBar { Visible = false }; hudBar.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(hudBar);
-            fpsL = Lbl("", 18); Place(fpsL, 0, 0, 0, 0, 20, 88, 320, 114); fpsL.Visible = false; root.AddChild(fpsL);
-            nextL = Lbl("", 20, HorizontalAlignment.Right); Place(nextL, 1, 0, 1, 0, -700, 88, -20, 116); root.AddChild(nextL);
-            infoL = Lbl("", 20); Place(infoL, 0, 0, 0, 0, 20, 118, 640, 146); root.AddChild(infoL);
-            aiL = Lbl("", 20, HorizontalAlignment.Right); Place(aiL, 1, 0, 1, 0, -640, 118, -20, 146); root.AddChild(aiL);
+            fpsL = Lbl("", 18, HorizontalAlignment.Center); Place(fpsL, .5f, 0, .5f, 0, -100, 124, 100, 150); fpsL.Visible = false; root.AddChild(fpsL);
+            nextL = Lbl("", 20, HorizontalAlignment.Right); Place(nextL, 1, 0, 1, 0, -700, 88, -20, 116); nextL.Visible = false; root.AddChild(nextL);   // v5.32: the Train Information panel shows this now
+            infoL = Lbl("", 20, HorizontalAlignment.Center); Place(infoL, .5f, 1, .5f, 1, -300, -158, 300, -130); root.AddChild(infoL);
+            aiL = Lbl("", 20, HorizontalAlignment.Right); Place(aiL, 1, 0, 1, 0, -640, 118, -20, 146); aiL.Visible = false; root.AddChild(aiL);   // v5.32: the Train Information panel shows this now
             toastL = Lbl("", 32, HorizontalAlignment.Center); Place(toastL, .5f, .3f, .5f, .3f, -620, 0, 620, 60); root.AddChild(toastL);
             loadL = Lbl("", 40, HorizontalAlignment.Center); Place(loadL, 0, .5f, 1, .5f, 0, -30, 0, 30); loadL.Visible = false; root.AddChild(loadL);
 
@@ -251,6 +254,7 @@ namespace TNBCY
             touch.OnPantoToggle = TogglePanto; touch.OnBreakerToggle = ToggleBreaker;
             touch.OnPrevCoach = () => wantFocus = Mathf.Max(0, focusCar - 1);
             touch.OnNextCoach = () => wantFocus = Mathf.Min(sc.Train.Cars.Count - 1, focusCar + 1);
+            HudBuildPanels(root);                          // route map (top left) and train information (top right)
 
             try { routesList = LoadJson<RouteList>("res://Data/routes.json").routes; } catch { }
             try { trainsList = LoadJson<TrainList>("res://Data/trains.json").trains; } catch { }
@@ -371,7 +375,9 @@ namespace TNBCY
         void ApplyHudVisible()
         {
             bool v = touch.HudVisible && sc != null;
-            hudBar.Visible = v; infoL.Visible = v; aiL.Visible = v; nextL.Visible = v; fpsL.Visible = v && Settings.ShowFps; toastL.Visible = touch.HudVisible;
+            hudBar.Visible = v; infoL.Visible = v; fpsL.Visible = v && Settings.ShowFps; toastL.Visible = touch.HudVisible;
+            if (hudRouteMap != null) hudRouteMap.Visible = v;
+            if (hudTrainInfo != null) hudTrainInfo.Visible = v;
         }
 
         void OnSettingsChanged()
@@ -512,16 +518,11 @@ namespace TNBCY
             hudBar.SpeedKmh = spd; hudBar.LimitKmh = lim; hudBar.Clock = sc.ClockText();
             string nsName; float nsDist; NextStop(out nsName, out nsDist);
             hudBar.NextName = nsName; hudBar.NextDist = nsDist < 0f ? "" : (nsDist < 1000f ? Mathf.RoundToInt(nsDist) + " m" : (nsDist / 1000f).ToString("0.0") + " km");
-            nextL.Text = NextText();
             float km = T.Odo / 1000f, tot = sc.Net.routeLengthM / 1000f;
             string rv = touch.Reverser == 1 ? "FWD" : (touch.Reverser == 0 ? "NEU" : "REV");
             infoL.Text = rv + "  N" + touch.Notch + "  Brake " + Mathf.RoundToInt(P.BrakeLevel * 100f) + "%  Stop " + Mathf.RoundToInt(P.BrakingDistance(0f)) + " m  "
                 + km.ToString("0.0") + (tot > 0f ? " / " + tot.ToString("0.0") : "") + " km" + (touch.ShowCoachButtons ? "  Coach " + (focusCar + 1) + "/" + T.Cars.Count : "");
-            if (sc.AiTrain != null)
-            {
-                T.PointAt(T.Odo, out var pp, out _); sc.AiTrain.PointAt(sc.AiTrain.Odo, out var pa, out _);
-                aiL.Text = "Opposing train: " + sc.Ai.Status + "  " + (pp.DistanceTo(pa) / 1000f).ToString("0.0") + " km";
-            }
+            HudUpdatePanels(spd, lim, nsName, nsDist, km);   // route map and train information panels
             var sw = sc.NextSwitch(out float sd);
             touch.SwitchLabel = sw == null ? "none ahead" : sw.Name + (sw.Sel == 0 ? " main" : " loop") + " " + Mathf.RoundToInt(sd) + "m";
             if (sc.Ended && !endPanel.Visible) { endL.Text = sc.EndMessage; endPanel.Visible = true; touch.Enabled = false; Session.Delete(); }
