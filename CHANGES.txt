@@ -1,3 +1,10 @@
+TNBCY v5.32 / APK 77
+- New driver screen like the reference: route map, train information panel, one bottom control row.
+- Route map (top left, X to close) and signals / speed limits / trains panel (top right) use live game data.
+- Map stations come from Data/routes.json, so many more stations can be added later without code.
+- Brake lever labels P21 / 5KM / MIN / 50% / 75% / FULL / EMG. Camera button moved to the top centre.
+- Next-signal text, opposing-train text and the old info line moved or replaced by the new panels.
+
 TNBCY v5.31 / APK 76
 - Added three more Secunderabad exit-side platform crossovers, connecting Platforms 1/2, 2/3 and 3/4.
 - Secunderabad now has nine additional platform-to-platform crossovers across the entry, middle and exit areas.

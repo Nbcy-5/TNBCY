@@ -1,4 +1,4 @@
-TNBCY - NOTES FOR FUTURE DEVELOPMENT (updated at v26; platform note corrected at APK 64)
+TNBCY - NOTES FOR FUTURE DEVELOPMENT (updated at v26; platform note corrected at APK 64; stations note added at APK 77)
 =====================================================
 GOAL: real-looking Indian railway game. Phone can take a 10 GB install IF there is no lag. Rule: size on disk is free, frame time is not.
 
@@ -26,6 +26,14 @@ GOAL: real-looking Indian railway game. Phone can take a 10 GB install IF there 
  - Merged the v12 front end (FrontEnd, Settings, Session, HudBar, RideFeel, UiKit, TouchControls, Gauges, MainCam, cab detail) into v25.
  - Rails: dark iron colours, matte material, 3D rail to 200 m then flat iron strips (RTFarStrip, widths 0.2 / 0.6 / 1.2 m), sleeper-bed texture strip 90-450 m.
  - TO CHECK: tune the strip ranges in RTRibbons (Lod calls) and the colour of rtFarRail if the far rails look too dark or too light on the phone.
+
+2d. WHAT v5.32 / APK 77 CHANGED (driver screen)  --  NOTE: MANY MORE STATIONS WILL COME
+ - New files: RouteMapPanel.cs (route map, top left), TrainInfoPanel.cs (signals / limits / trains, top right), MainPanels.cs (feeds both from the live game).
+ - FUTURE: many more stations and routes will be added. The route map is data driven: it only reads "stations" and "stationKm" of the route in Data/routes.json. To add stations, add the names and km there; no code change is needed.
+ - The map draws at most 6 stations at a time (RouteMapPanel.MaxShown) and the window follows the train, so long routes with many stations stay readable. Raise MaxShown only if the panel is made taller.
+ - Station names on the map come from routes.json, they are not tied to the track network. When a new station is built into Data/network_demo.json, add the same name to the route's "stations" list.
+ - The map direction follows the start platform of the selected train (it runs from the start station at the bottom to the end of the route at the top).
+ - TO DO: "In Front Train" always shows Clear (only one other train exists and it is opposing). The reference screen shows stations Nacharam and Uppal, which are not in routes.json yet.
 
 3. KNOWN LIMITS / TO DO NEXT
  - Points (turnouts) and crossings: geometry unchanged from v19-v22 except even sleeper spacing and joint smoothing. Needs a close look on the phone at every switch.
