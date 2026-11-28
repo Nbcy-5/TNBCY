@@ -5,7 +5,7 @@ namespace TNBCY
 {
     // Replacement touch HUD: large, separated controls with a compact centre panel.
     // Public members intentionally match the previous TouchControls API.
-    // v5.36: coach buttons aligned with the bottom control row at the sides; camera centred below that row.
+    // v5.37: CAM beside the top time display; main driving controls restored to the bottom row.
     public partial class TouchControls : Control
     {
         public bool Enabled = true, Emergency, Diesel, ShowCoachButtons, PantoUp, Breaker;
@@ -55,7 +55,7 @@ namespace TNBCY
             float bw = 92f * u, ew = 132f * u, bh = 52f * u, gap = 6f * u, pad = 8f * u;
             float total = bw * 6f + ew + gap * 6f;
             float x0 = centre - total * .5f;
-            float ry = h - 142f * u;
+            float ry = h - 78f * u;
             reverserZone = new Rect2(x0 - pad, ry - pad, total + pad * 2f, bh + pad * 2f);
             float x = x0;
             for (int i = 0; i < 3; i++) { reverserButtons[i] = new Rect2(x, ry, bw, bh); x += bw + gap; }
@@ -64,10 +64,10 @@ namespace TNBCY
             actionButtons[2] = new Rect2(x, ry, bw, bh); x += bw + gap;      // HORN
             actionButtons[3] = new Rect2();                                  // not used
             actionButtons[5] = new Rect2(x, ry, ew, bh);                     // EMERGENCY
-            actionButtons[4] = new Rect2(centre - 34f * u, h - 78f * u, 68f * u, 40f * u); // CAMERA, bottom centre between coach buttons
+            actionButtons[4] = new Rect2(482f * u, 12f * u, 72f * u, 44f * u); // CAMERA, beside the time display at top-left
 
-            // Coach navigation sits at the same lower height as the main control row, in the free side gaps.
-            // CAM is centred horizontally between the coach buttons, below the main control row.
+            // Coach navigation stays in the free left and right gaps beside the bottom control row.
+            // CAM sits beside the time display, away from the main driving controls.
             coachLeft = new Rect2(brakeZone.End.X + 10f * u, ry, 88f * u, 42f * u);
             coachRight = new Rect2(powerZone.Position.X - 98f * u, ry, 88f * u, 42f * u);
 
