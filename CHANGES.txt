@@ -1,3 +1,8 @@
+TNBCY v5.36 / APK 81
+- Aligned the < COACH and COACH > buttons with the main bottom control row, in the free spaces beside it.
+- Moved CAM to the bottom centre, horizontally between the coach buttons and below the main control row.
+- Kept the existing train visuals, driving controls, brake/power levers, and other HUD panels unchanged.
+
 TNBCY v5.35 / APK 80
 - Moved the < COACH and COACH > navigation buttons to the lower-left and lower-right free spaces.
 - Moved CAM to the bottom centre, underneath and between the coach navigation buttons.

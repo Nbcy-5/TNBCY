@@ -5,7 +5,7 @@ namespace TNBCY
 {
     // Replacement touch HUD: large, separated controls with a compact centre panel.
     // Public members intentionally match the previous TouchControls API.
-    // v5.35: coach navigation at the lower side gaps; camera centred beneath the coach buttons.
+    // v5.36: coach buttons aligned with the bottom control row at the sides; camera centred below that row.
     public partial class TouchControls : Control
     {
         public bool Enabled = true, Emergency, Diesel, ShowCoachButtons, PantoUp, Breaker;
@@ -55,7 +55,7 @@ namespace TNBCY
             float bw = 92f * u, ew = 132f * u, bh = 52f * u, gap = 6f * u, pad = 8f * u;
             float total = bw * 6f + ew + gap * 6f;
             float x0 = centre - total * .5f;
-            float ry = h - 78f * u;
+            float ry = h - 142f * u;
             reverserZone = new Rect2(x0 - pad, ry - pad, total + pad * 2f, bh + pad * 2f);
             float x = x0;
             for (int i = 0; i < 3; i++) { reverserButtons[i] = new Rect2(x, ry, bw, bh); x += bw + gap; }
@@ -64,12 +64,12 @@ namespace TNBCY
             actionButtons[2] = new Rect2(x, ry, bw, bh); x += bw + gap;      // HORN
             actionButtons[3] = new Rect2();                                  // not used
             actionButtons[5] = new Rect2(x, ry, ew, bh);                     // EMERGENCY
-            actionButtons[4] = new Rect2(centre - 34f * u, h - 136f * u, 68f * u, 40f * u); // CAMERA, centred below coach buttons
+            actionButtons[4] = new Rect2(centre - 34f * u, h - 78f * u, 68f * u, 40f * u); // CAMERA, bottom centre between coach buttons
 
-            // Coach navigation uses the open lower-left and lower-right gaps beside the main control row.
-            // The camera sits centred beneath the two coach buttons, above the main driving controls.
-            coachLeft = new Rect2(brakeZone.End.X + 10f * u, h - 194f * u, 88f * u, 42f * u);
-            coachRight = new Rect2(powerZone.Position.X - 98f * u, h - 194f * u, 88f * u, 42f * u);
+            // Coach navigation sits at the same lower height as the main control row, in the free side gaps.
+            // CAM is centred horizontally between the coach buttons, below the main control row.
+            coachLeft = new Rect2(brakeZone.End.X + 10f * u, ry, 88f * u, 42f * u);
+            coachRight = new Rect2(powerZone.Position.X - 98f * u, ry, 88f * u, 42f * u);
 
             // eye (hide / show all controls) and menu, top right
             eyeBtn = new Rect2(w - 66f * u, 12f * u, 54f * u, 54f * u);
