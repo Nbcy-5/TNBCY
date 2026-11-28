@@ -27,6 +27,16 @@ GOAL: real-looking Indian railway game. Phone can take a 10 GB install IF there 
  - Rails: dark iron colours, matte material, 3D rail to 200 m then flat iron strips (RTFarStrip, widths 0.2 / 0.6 / 1.2 m), sleeper-bed texture strip 90-450 m.
  - TO CHECK: tune the strip ranges in RTRibbons (Lod calls) and the colour of rtFarRail if the far rails look too dark or too light on the phone.
 
+2d. HUD REMAP TO THE REFERENCE SCREENSHOT (draft PR feature/hud-screenshot-layout)
+ - HudLayout.cs: one place for every HUD position (reference screenshot pixels x screen height / 941).
+ - HudBar.cs: top chips + the new Route Map and Train Information panels. TouchControls.cs: brake / power levers and the single bottom row FWD NEUTRAL REV PANTO VCB HORN EMERGENCY, plus a small CAMERA chip.
+ - MainHudInfo.cs (partial Main): fills the panels every frame. Main.cs is NOT changed (the old text lines under the top bar are just made transparent).
+ - MANY STATIONS WILL COME: the Route Map is data driven. It reads "stations" + "stationKm" of the selected route in Data/routes.json, so adding stations to a route needs no code change.
+   Labels thin out automatically above 7 stations (terminals + stations next to the train + every 3rd).
+   For the live train marker each route station name must match a station name in the network file (text before the " (CODE)").
+ - TO DO: signal aspects use the existing 3-aspect logic; "In Front Train" only fills when another train runs the same way ahead (today the only other train is the opposite AI service).
+ - TO DO: brake scale labels P21 / 5KM are cosmetic (same 7 brake steps as before).
+
 3. KNOWN LIMITS / TO DO NEXT
  - Points (turnouts) and crossings: geometry unchanged from v19-v22 except even sleeper spacing and joint smoothing. Needs a close look on the phone at every switch.
  - Secunderabad now has 4 platforms (since APK 62 / v5.17, see CHANGES.txt). Real SC has about 10 platforms: add more lines to Data/network_demo.json first, then platforms.

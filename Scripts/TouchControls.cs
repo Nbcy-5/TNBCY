@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // Replacement touch HUD: large, separated controls with a compact centre panel.
+    // Touch HUD controls laid out like the reference screenshot: brake lever (bottom left), power lever (bottom right)
+    // and one bottom row FWD - NEUTRAL - REV - PANTO - VCB - HORN - EMERGENCY. The information panels are drawn by HudBar.
     // Public members intentionally match the previous TouchControls API.
     public partial class TouchControls : Control
     {
@@ -15,7 +16,8 @@ namespace TNBCY
         public System.Action OnHorn, OnSwitch, OnPrevCoach, OnNextCoach, OnPantoToggle, OnBreakerToggle;
 
         public static readonly string[] CamNames = { "Cab", "Chase", "Nose", "Side", "Top", "Free" };
-        static readonly string[] BrakeNames = { "REL", "RUN", "MIN", "50%", "75%", "FULL", "EMG" };
+        static readonly string[] BrakeNames = { "REL", "RUN", "MIN", "50%", "75%", "FULL", "EMG" };     // text on the handle
+        static readonly string[] ScaleNames = { "P21", "5KM", "MIN", "50%", "75%", "FULL", "EMG" };     // scale printed beside the lever
         public float Throttle { get { return Notch / 8f; } }
         public float BrakeValue
         {
@@ -27,66 +29,34 @@ namespace TNBCY
             }
         }
 
-        float u, topY, bottomY, brakeX, powerX;
-        Rect2 brakeZone, powerZone, reverserZone, coachLeft, coachRight, eyeBtn, menuBtn;
-        readonly Rect2[] reverserButtons = new Rect2[3];
-        readonly Rect2[] actionButtons = new Rect2[6];
+        float k, brakeTopY, brakeBottomY, brakeX, powerTopY, powerBottomY, powerX;
+        Rect2 brakeZone, powerZone, barZone, camBtn, coachLeft, coachRight, eyeBtn, menuBtn, mapBtn;
+        Rect2[] bar = new Rect2[7];
         readonly Dictionary<int, int> pointerOwners = new Dictionary<int, int>();
-        static readonly StyleBoxFlat style = new StyleBoxFlat();
 
         void LayoutControls()
         {
-            float w = Size.X, h = Size.Y;
-            u = Mathf.Clamp(Mathf.Min(w / 1000f, h / 600f), .72f, 1.45f);
-
-            // Keep the driving levers at the lower corners, clear of the centre buttons.
-            topY = h - 292f * u;
-            bottomY = h - 56f * u;
-            brakeX = 62f * u;
-            powerX = w - 62f * u;
-            brakeZone = new Rect2(8f * u, topY - 42f * u, 142f * u, 282f * u);
-            powerZone = new Rect2(w - 150f * u, topY - 42f * u, 142f * u, 282f * u);
-
-            float centre = w * .5f;
-            float bw = 104f * u, bh = 46f * u, gap = 8f * u;
-            float total = bw * 3f + gap * 2f;
-            float x0 = centre - total * .5f;
-            float row1 = h - 166f * u;
-            float row2 = h - 110f * u;
-            for (int i = 0; i < 6; i++)
-            {
-                int row = i / 3, col = i % 3;
-                actionButtons[i] = new Rect2(x0 + col * (bw + gap), row == 0 ? row1 : row2, bw, bh);
-            }
-
-            float rw = 76f * u, rh = 40f * u;
-            float rx = centre - (rw * 3f + gap * 2f) * .5f;
-            float ry = h - 222f * u;
-            reverserZone = new Rect2(rx - 5f * u, ry - 5f * u, rw * 3f + gap * 2f + 10f * u, rh + 10f * u);
-            for (int i = 0; i < 3; i++)
-                reverserButtons[i] = new Rect2(rx + i * (rw + gap), ry, rw, rh);
-
-            // below the speed / info readout (it ends about y = 110), not on top of it
-            coachLeft = new Rect2(centre - 190f * u, 122f * u, 88f * u, 42f * u);
-            coachRight = new Rect2(centre + 102f * u, 122f * u, 88f * u, 42f * u);
-
-            // eye (hide / show all controls) and menu, top right
-            eyeBtn = new Rect2(w - 66f * u, 12f * u, 54f * u, 54f * u);
-            menuBtn = new Rect2(w - 128f * u, 12f * u, 54f * u, 54f * u);
+            Vector2 s = Size; k = HudLayout.K(s);
+            brakeZone = HudLayout.BrakePanel(s);
+            brakeTopY = brakeZone.Position.Y + 56f * k; brakeBottomY = brakeZone.Position.Y + 275f * k; brakeX = brakeZone.Position.X + 56f * k;
+            powerZone = HudLayout.PowerPanel(s);
+            powerTopY = powerZone.Position.Y + 57f * k; powerBottomY = powerZone.Position.Y + 305f * k; powerX = powerZone.Position.X + 105f * k;
+            barZone = HudLayout.Bar(s); bar = HudLayout.BarButtons(s);
+            camBtn = HudLayout.CamBtn(s); coachLeft = HudLayout.CoachLeft(s); coachRight = HudLayout.CoachRight(s);
+            eyeBtn = HudLayout.EyeBtn(s); menuBtn = HudLayout.MenuBtn(s); mapBtn = HudLayout.MapToggle(s);
         }
 
-        float BrakeY(int step) { return bottomY - step * (bottomY - topY) / 6f; }
-        float PowerY(int notch) { return bottomY - notch * (bottomY - topY) / 8f; }
+        float BrakeY(int step) { return brakeBottomY - step * (brakeBottomY - brakeTopY) / 6f; }
+        float PowerY(int notch) { return powerBottomY - notch * (powerBottomY - powerTopY) / 8f; }
 
         public bool Blocks(Vector2 p)
         {
             if (!Enabled) return false;
             LayoutControls();
-            if (eyeBtn.Grow(6f * u).HasPoint(p)) return true;
+            if (eyeBtn.Grow(6f * k).HasPoint(p)) return true;
             if (!HudVisible) return false;
-            if (menuBtn.Grow(6f * u).HasPoint(p)) return true;
-            if (brakeZone.HasPoint(p) || powerZone.HasPoint(p) || reverserZone.HasPoint(p)) return true;
-            for (int i = 0; i < actionButtons.Length; i++) if (i != 3 && actionButtons[i].Grow(5f * u).HasPoint(p)) return true;
+            if (menuBtn.Grow(6f * k).HasPoint(p) || mapBtn.Grow(6f * k).HasPoint(p)) return true;
+            if (brakeZone.HasPoint(p) || powerZone.HasPoint(p) || barZone.Grow(6f * k).HasPoint(p) || camBtn.Grow(5f * k).HasPoint(p)) return true;
             return ShowCoachButtons && (coachLeft.HasPoint(p) || coachRight.HasPoint(p));
         }
 
@@ -134,37 +104,25 @@ namespace TNBCY
         {
             LayoutControls();
             pointerOwners[id] = 0;
-            if (eyeBtn.Grow(6f * u).HasPoint(p)) { HudVisible = !HudVisible; Buzz(); if (OnHudToggle != null) OnHudToggle(); return; }
+            if (eyeBtn.Grow(6f * k).HasPoint(p)) { HudVisible = !HudVisible; Buzz(); if (OnHudToggle != null) OnHudToggle(); return; }
             if (!HudVisible) return;
-            if (menuBtn.Grow(6f * u).HasPoint(p)) { Buzz(); if (OnMenu != null) OnMenu(); return; }
+            if (menuBtn.Grow(6f * k).HasPoint(p)) { Buzz(); if (OnMenu != null) OnMenu(); return; }
+            if (mapBtn.Grow(6f * k).HasPoint(p)) { HudLayout.MapOpen = !HudLayout.MapOpen; Buzz(); return; }
 
-            if (brakeZone.HasPoint(p))
-            {
-                pointerOwners[id] = 1;
-                SetBrake(p.Y);
-                return;
-            }
-            if (powerZone.HasPoint(p))
-            {
-                pointerOwners[id] = 2;
-                SetPower(p.Y);
-                return;
-            }
+            if (brakeZone.HasPoint(p)) { pointerOwners[id] = 1; SetBrake(p.Y); return; }
+            if (powerZone.HasPoint(p)) { pointerOwners[id] = 2; SetPower(p.Y); return; }
 
             for (int i = 0; i < 3; i++)
-                if (reverserButtons[i].Grow(4f * u).HasPoint(p))
+                if (bar[i].Grow(5f * k).HasPoint(p))
                 {
                     Reverser = i == 0 ? 1 : (i == 1 ? 0 : -1);
                     Buzz();
                     return;
                 }
+            for (int i = 3; i < 7; i++)
+                if (bar[i].Grow(5f * k).HasPoint(p)) { Press(i - 3); return; }
 
-            for (int i = 0; i < 6; i++)
-                if (i != 3 && actionButtons[i].Grow(5f * u).HasPoint(p))
-                {
-                    Press(i);
-                    return;
-                }
+            if (camBtn.Grow(4f * k).HasPoint(p)) { CamMode = (CamMode + 1) % CamNames.Length; Buzz(); return; }
 
             if (ShowCoachButtons)
             {
@@ -185,7 +143,7 @@ namespace TNBCY
 
         void SetBrake(float y)
         {
-            int step = Mathf.Clamp(Mathf.RoundToInt((bottomY - y) / (bottomY - topY) * 6f), 0, 6);
+            int step = Mathf.Clamp(Mathf.RoundToInt((brakeBottomY - y) / (brakeBottomY - brakeTopY) * 6f), 0, 6);
             if (step == BrakeStep) return;
             BrakeStep = step;
             Emergency = step == 6;
@@ -195,18 +153,17 @@ namespace TNBCY
 
         void SetPower(float y)
         {
-            int n = Mathf.Clamp(Mathf.RoundToInt((bottomY - y) / (bottomY - topY) * 8f), 0, 8);
+            int n = Mathf.Clamp(Mathf.RoundToInt((powerBottomY - y) / (powerBottomY - powerTopY) * 8f), 0, 8);
             if (n != Notch) { Notch = n; Buzz(); }
         }
 
+        // 0 PANTO, 1 VCB, 2 HORN, 3 EMERGENCY
         void Press(int i)
         {
             Buzz();
             if (i == 0) OnPantoToggle?.Invoke();
             else if (i == 1) { if (!Diesel) OnBreakerToggle?.Invoke(); }
             else if (i == 2) OnHorn?.Invoke();
-            else if (i == 3) return;
-            else if (i == 4) CamMode = (CamMode + 1) % CamNames.Length;
             else
             {
                 if (Emergency) { Emergency = false; BrakeStep = 5; }
@@ -214,50 +171,37 @@ namespace TNBCY
             }
         }
 
-        void Panel(Rect2 r, Color c, int radius = 9, bool border = false)
+        void Label(string value, Vector2 pos, float size, Color color, HorizontalAlignment align = HorizontalAlignment.Left, float width = -1f)
         {
-            style.BgColor = c;
-            style.SetCornerRadiusAll(Mathf.RoundToInt(radius * u));
-            if (border) { style.BorderColor = new Color(Ui.Gold.R, Ui.Gold.G, Ui.Gold.B, .42f); style.SetBorderWidthAll(Mathf.Max(1, Mathf.RoundToInt(1.3f * u))); }
-            else style.SetBorderWidthAll(0);
-            DrawStyleBox(style, r);
+            HudLayout.Text(this, value, pos, size, color, true, align, width);
         }
 
-        void Label(string value, Vector2 pos, int size, Color color,
-            HorizontalAlignment align = HorizontalAlignment.Left, float width = -1f)
+        void Button(Rect2 r, string title, string subtitle, Color bg)
         {
-            DrawString(UiFont.Bold, pos, value, align, width, size, color);
-        }
-
-        void Button(Rect2 r, string title, string subtitle, Color bg, bool active)
-        {
-            Panel(r, bg, 10, true);
-            if (active)
-                Panel(new Rect2(r.Position.X + 5f * u, r.Position.Y + 4f * u,
-                    r.Size.X - 10f * u, 4f * u), new Color(.35f, .95f, .52f), 3);
-
-            int fs = Mathf.Max(11, Mathf.RoundToInt(14f * u));
-            float y = r.Position.Y + r.Size.Y * .5f + (subtitle.Length > 0 ? -2f * u : fs * .35f);
-            Label(title, new Vector2(r.Position.X, y), fs, Colors.White, HorizontalAlignment.Center, r.Size.X);
-            if (subtitle.Length > 0)
-                Label(subtitle, new Vector2(r.Position.X, y + 16f * u),
-                    Mathf.Max(9, Mathf.RoundToInt(10f * u)), new Color(.84f, .88f, .92f),
-                    HorizontalAlignment.Center, r.Size.X);
+            HudLayout.Box(this, r, bg, new Color(1f, 1f, 1f, .20f), 11f * k, 1.4f * k);
+            float fs = (title.Length > 7 ? 24f : 28f) * k;
+            float cy = r.Position.Y + r.Size.Y * .5f;
+            if (subtitle.Length == 0) Label(title, new Vector2(r.Position.X, cy + fs * .36f), fs, Colors.White, HorizontalAlignment.Center, r.Size.X);
+            else
+            {
+                Label(title, new Vector2(r.Position.X, cy - 2f * k), fs * .93f, Colors.White, HorizontalAlignment.Center, r.Size.X);
+                HudLayout.Text(this, subtitle, new Vector2(r.Position.X, cy + 21f * k), 19f * k, new Color(.92f, .95f, 1f), false, HorizontalAlignment.Center, r.Size.X);
+            }
         }
 
         void DrawEyeMenu()
         {
             float a = HudVisible ? 1f : .55f;
-            Panel(eyeBtn, new Color(.03f, .06f, .10f, .80f * a), 12, true);
-            Vector2 c = eyeBtn.GetCenter(); float r = 13f * u; Color col = new Color(.94f, .96f, .98f, a);
-            DrawArc(c + new Vector2(0f, r * .62f), r * 1.2f, Mathf.DegToRad(215f), Mathf.DegToRad(325f), 14, col, 2.3f * u, true);
-            DrawArc(c - new Vector2(0f, r * .62f), r * 1.2f, Mathf.DegToRad(35f), Mathf.DegToRad(145f), 14, col, 2.3f * u, true);
-            DrawCircle(c, r * .36f, col);
-            if (!HudVisible) DrawLine(c + new Vector2(-r, r), c + new Vector2(r, -r), new Color(1f, .35f, .3f, a), 2.6f * u, true);
+            HudLayout.Box(this, eyeBtn, new Color(.03f, .06f, .10f, .86f * a), HudLayout.Edge, 14f * k, 1.4f * k);
+            Vector2 c = eyeBtn.GetCenter(); float r = 15f * k; Color col = new Color(.96f, .97f, 1f, a);
+            DrawArc(c + new Vector2(0f, r * .62f), r * 1.3f, Mathf.DegToRad(215f), Mathf.DegToRad(325f), 14, col, 2.8f * k, true);
+            DrawArc(c - new Vector2(0f, r * .62f), r * 1.3f, Mathf.DegToRad(35f), Mathf.DegToRad(145f), 14, col, 2.8f * k, true);
+            DrawCircle(c, r * .40f, col);
+            if (!HudVisible) DrawLine(c + new Vector2(-r, r), c + new Vector2(r, -r), new Color(1f, .35f, .3f, a), 3f * k, true);
             if (!HudVisible) return;
-            Panel(menuBtn, new Color(.03f, .06f, .10f, .80f), 12, true);
+            HudLayout.Box(this, menuBtn, new Color(.03f, .06f, .10f, .86f), HudLayout.Edge, 14f * k, 1.4f * k);
             Vector2 m = menuBtn.GetCenter();
-            for (int i = -1; i <= 1; i++) DrawLine(m + new Vector2(-11f * u, i * 8f * u), m + new Vector2(11f * u, i * 8f * u), Colors.White, 2.6f * u, true);
+            for (int i = -1; i <= 1; i++) DrawLine(m + new Vector2(-14f * k, i * 10f * k), m + new Vector2(14f * k, i * 10f * k), Colors.White, 3.2f * k, true);
         }
 
         public override void _Draw()
@@ -267,75 +211,73 @@ namespace TNBCY
             DrawEyeMenu();
             if (!HudVisible) return;
 
-            int fs = Mathf.Max(10, Mathf.RoundToInt(12f * u));
-            Color glass = new Color(.03f, .06f, .10f, .74f);
-            Color white = new Color(.94f, .96f, .98f);
-            Color green = new Color(.25f, .72f, .42f);
-            Color red = new Color(.83f, .22f, .17f);
-            Color track = new Color(.09f, .11f, .14f, .95f);
+            float fs = 20f * k;
+            Color white = new Color(.96f, .97f, 1f);
+            Color green = new Color(.25f, .85f, .42f);
+            Color red = new Color(.92f, .20f, .16f);
+            Color track = new Color(.07f, .09f, .12f, .96f);
 
-            // ---- Brake lever: labelled detents, red fill rising with the brake, clear active state.
-            Panel(brakeZone, glass, 14, true);
+            // ---- Brake lever: EMG at the top ... P21 at the bottom, red fill rising with the brake
+            HudLayout.Box(this, brakeZone, HudLayout.Glass, HudLayout.Edge, 14f * k, 1.4f * k);
             int bp = BrakeStep >= 5 ? 100 : (BrakeStep == 4 ? 75 : (BrakeStep == 3 ? 50 : (BrakeStep == 2 ? 20 : 0)));
-            Label("BRAKE  " + (Emergency ? "EMG" : bp + "%"), new Vector2(brakeZone.Position.X, brakeZone.Position.Y + 22f * u),
-                fs + 2, white, HorizontalAlignment.Center, brakeZone.Size.X);
-            Panel(new Rect2(brakeX - 7f * u, topY - 5f * u, 14f * u, bottomY - topY + 10f * u), track, 6);
+            Label("BRAKE " + (Emergency ? "EMG" : bp + "%"), new Vector2(brakeZone.Position.X, brakeZone.Position.Y + 30f * k), 21f * k, white, HorizontalAlignment.Center, brakeZone.Size.X);
+            HudLayout.Box(this, new Rect2(brakeX - 9f * k, brakeTopY - 16f * k, 18f * k, brakeBottomY - brakeTopY + 32f * k), track, new Color(0f, 0f, 0f, 0f), 8f * k, 0f);
             for (int i = 1; i < BrakeStep; i++)
             {
-                float y0 = BrakeY(i + 1) + 2f * u, y1 = BrakeY(i) - 2f * u;
-                DrawRect(new Rect2(brakeX - 4f * u, y0, 8f * u, y1 - y0), new Color(.55f, .12f, .10f).Lerp(new Color(1f, .30f, .22f), i / 5f));
+                float y0 = BrakeY(i + 1) + 2f * k, y1 = BrakeY(i) - 2f * k;
+                DrawRect(new Rect2(brakeX - 5f * k, y0, 10f * k, y1 - y0), new Color(.55f, .12f, .10f).Lerp(new Color(1f, .30f, .22f), i / 5f));
             }
             for (int i = 0; i <= 6; i++)
             {
                 float y = BrakeY(i);
                 Color c = i == 6 ? red : (i <= 1 ? green : white);
-                DrawLine(new Vector2(brakeX + 11f * u, y), new Vector2(brakeX + 27f * u, y), c, 2f * u);
-                Label(BrakeNames[i], new Vector2(brakeX + 32f * u, y + fs * .35f), fs, c);
+                DrawLine(new Vector2(brakeX + 15f * k, y), new Vector2(brakeX + 32f * k, y), c, 2.2f * k);
+                Label(ScaleNames[i], new Vector2(brakeX + 40f * k, y + fs * .36f), fs, c);
             }
             float by = BrakeY(BrakeStep);
-            Panel(new Rect2(brakeX - 24f * u, by - 15f * u, 48f * u, 30f * u), Emergency ? red : new Color(.90f, .45f, .20f), 8, true);
-            Label(BrakeNames[BrakeStep], new Vector2(brakeX - 24f * u, by + fs * .35f), fs, Colors.White, HorizontalAlignment.Center, 48f * u);
+            HudLayout.Box(this, new Rect2(brakeX - 32f * k, by - 18f * k, 64f * k, 36f * k), Emergency ? red : new Color(.96f, .52f, .10f), new Color(1f, 1f, 1f, .35f), 9f * k, 1.4f * k);
+            Label(BrakeNames[BrakeStep], new Vector2(brakeX - 32f * k, by + fs * .36f), fs, Colors.White, HorizontalAlignment.Center, 64f * k);
 
-            // ---- Power lever: green fill rising with the notch.
-            Panel(powerZone, glass, 14, true);
-            Label("POWER  " + Mathf.RoundToInt(Notch * 12.5f) + "%", new Vector2(powerZone.Position.X, powerZone.Position.Y + 22f * u),
-                fs + 2, white, HorizontalAlignment.Center, powerZone.Size.X);
-            Panel(new Rect2(powerX - 7f * u, topY - 5f * u, 14f * u, bottomY - topY + 10f * u), track, 6);
+            // ---- Power lever: 8 at the top ... 0, green fill rising with the notch
+            HudLayout.Box(this, powerZone, HudLayout.Glass, HudLayout.Edge, 14f * k, 1.4f * k);
+            Label("POWER " + Mathf.RoundToInt(Notch * 12.5f) + "%", new Vector2(powerZone.Position.X, powerZone.Position.Y + 30f * k), 21f * k, white, HorizontalAlignment.Center, powerZone.Size.X);
+            HudLayout.Box(this, new Rect2(powerX - 9f * k, powerTopY - 16f * k, 18f * k, powerBottomY - powerTopY + 32f * k), track, new Color(0f, 0f, 0f, 0f), 8f * k, 0f);
             for (int i = 0; i < Notch; i++)
             {
-                float y0 = PowerY(i + 1) + 2f * u, y1 = PowerY(i) - 2f * u;
-                DrawRect(new Rect2(powerX - 4f * u, y0, 8f * u, y1 - y0), new Color(.18f, .62f, .30f).Lerp(new Color(.55f, .95f, .35f), i / 7f));
+                float y0 = PowerY(i + 1) + 2f * k, y1 = PowerY(i) - 2f * k;
+                DrawRect(new Rect2(powerX - 5f * k, y0, 10f * k, y1 - y0), new Color(.18f, .62f, .30f).Lerp(new Color(.55f, .95f, .35f), i / 7f));
             }
             for (int i = 0; i <= 8; i++)
             {
                 float y = PowerY(i);
-                DrawLine(new Vector2(powerX - 27f * u, y), new Vector2(powerX - 11f * u, y), white, 2f * u);
-                Label(i.ToString(), new Vector2(powerX - 48f * u, y + fs * .35f), fs, white, HorizontalAlignment.Right, 16f * u);
+                DrawLine(new Vector2(powerX - 36f * k, y), new Vector2(powerX - 14f * k, y), white, 2f * k);
+                Label(i.ToString(), new Vector2(powerX - 78f * k, y + fs * .36f), fs, white, HorizontalAlignment.Right, 36f * k);
             }
             float py = PowerY(Notch);
-            Panel(new Rect2(powerX - 24f * u, py - 15f * u, 48f * u, 30f * u), new Color(.96f, .70f, .22f), 8, true);
-            Label("N" + Notch, new Vector2(powerX - 24f * u, py + fs * .35f), fs, Colors.Black, HorizontalAlignment.Center, 48f * u);
+            HudLayout.Box(this, new Rect2(powerX - 33f * k, py - 18f * k, 66f * k, 36f * k), new Color(1f, .76f, .18f), new Color(1f, 1f, 1f, .35f), 9f * k, 1.4f * k);
+            Label(Notch == 0 ? "NO" : "N" + Notch, new Vector2(powerX - 33f * k, py + fs * .36f), fs, Colors.Black, HorizontalAlignment.Center, 66f * k);
 
-            // ---- Reverser: a three-position row.
-            Panel(reverserZone, glass, 10, true);
-            string[] reverseText = { "FWD", "NEUTRAL", "REV" };
+            // ---- bottom row
+            HudLayout.Box(this, barZone, new Color(.03f, .06f, .10f, .90f), HudLayout.Edge, 16f * k, 1.4f * k);
+            string[] rev = { "FWD", "NEUTRAL", "REV" };
             int selected = Reverser == 1 ? 0 : (Reverser == 0 ? 1 : 2);
-            for (int i = 0; i < 3; i++)
-                Button(reverserButtons[i], reverseText[i], "", i == selected ? new Color(.17f, .43f, .29f) : new Color(.12f, .17f, .22f), i == selected);
+            Color navy = HudLayout.Navy, on = new Color(.08f, .70f, .30f);
+            for (int i = 0; i < 3; i++) Button(bar[i], rev[i], "", i == selected ? on : navy);
 
             bool running = PantoUp;
-            Color btn = new Color(.11f, .20f, .30f);
-            Button(actionButtons[0], Diesel ? "ENGINE" : "PANTO", Diesel ? (running ? "running" : "stopped") : (running ? "raised" : "lowered"), btn, running);
-            Button(actionButtons[1], "VCB", Diesel ? "not fitted" : (Breaker ? "closed" : "open"), btn, Breaker && !Diesel);
-            Button(actionButtons[2], "HORN", "sound horn", btn, false);
-            Button(actionButtons[4], "CAMERA", CamNames[CamMode], btn, false);
-            Button(actionButtons[5], Emergency ? "RELEASE" : "EMERGENCY", Emergency ? "release brake" : "apply brake",
-                Emergency ? new Color(.48f, .16f, .13f) : new Color(.65f, .16f, .13f), Emergency);
+            Button(bar[3], Diesel ? "ENGINE" : "PANTO", Diesel ? (running ? "(running)" : "(stopped)") : (running ? "(raised)" : "(lowered)"), running ? new Color(.08f, .50f, .28f) : navy);
+            Button(bar[4], "VCB", Diesel ? "(not fitted)" : (Breaker ? "(closed)" : "(open)"), Breaker && !Diesel ? new Color(.08f, .50f, .28f) : navy);
+            Button(bar[5], "HORN", "(sound horn)", navy);
+            Button(bar[6], Emergency ? "RELEASE" : "EMERGENCY", Emergency ? "release brake" : "apply brake", Emergency ? new Color(.55f, .16f, .13f) : new Color(.86f, .12f, .12f));
+
+            // camera: small chip above the bar (the reference has none, but the game needs it)
+            HudLayout.Box(this, camBtn, new Color(.03f, .06f, .10f, .80f), HudLayout.Edge, 10f * k, 1.2f * k);
+            Label("CAMERA: " + CamNames[CamMode], new Vector2(camBtn.Position.X, camBtn.Position.Y + 23f * k), 16f * k, white, HorizontalAlignment.Center, camBtn.Size.X);
 
             if (ShowCoachButtons)
             {
-                Button(coachLeft, "< COACH", "", new Color(.12f, .20f, .28f), false);
-                Button(coachRight, "COACH >", "", new Color(.12f, .20f, .28f), false);
+                Button(coachLeft, "< COACH", "", new Color(.12f, .20f, .28f));
+                Button(coachRight, "COACH >", "", new Color(.12f, .20f, .28f));
             }
         }
     }
