@@ -5,7 +5,7 @@ namespace TNBCY
 {
     // Replacement touch HUD: large, separated controls with a compact centre panel.
     // Public members intentionally match the previous TouchControls API.
-    // v5.32: bottom row like the reference screen (FWD NEUTRAL REV | PANTO VCB HORN | EMERGENCY), camera button at the top centre.
+    // v5.35: coach navigation at the lower side gaps; camera centred beneath the coach buttons.
     public partial class TouchControls : Control
     {
         public bool Enabled = true, Emergency, Diesel, ShowCoachButtons, PantoUp, Breaker;
@@ -64,11 +64,12 @@ namespace TNBCY
             actionButtons[2] = new Rect2(x, ry, bw, bh); x += bw + gap;      // HORN
             actionButtons[3] = new Rect2();                                  // not used
             actionButtons[5] = new Rect2(x, ry, ew, bh);                     // EMERGENCY
-            actionButtons[4] = new Rect2(centre - 34f * u, 76f * u, 68f * u, 40f * u);   // CAMERA, top centre
+            actionButtons[4] = new Rect2(centre - 34f * u, h - 136f * u, 68f * u, 40f * u); // CAMERA, centred below coach buttons
 
-            // below the camera button, not on top of the route map / information panels
-            coachLeft = new Rect2(centre - 190f * u, 122f * u, 88f * u, 42f * u);
-            coachRight = new Rect2(centre + 102f * u, 122f * u, 88f * u, 42f * u);
+            // Coach navigation uses the open lower-left and lower-right gaps beside the main control row.
+            // The camera sits centred beneath the two coach buttons, above the main driving controls.
+            coachLeft = new Rect2(brakeZone.End.X + 10f * u, h - 194f * u, 88f * u, 42f * u);
+            coachRight = new Rect2(powerZone.Position.X - 98f * u, h - 194f * u, 88f * u, 42f * u);
 
             // eye (hide / show all controls) and menu, top right
             eyeBtn = new Rect2(w - 66f * u, 12f * u, 54f * u, 54f * u);

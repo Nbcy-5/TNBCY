@@ -1,3 +1,8 @@
+TNBCY v5.35 / APK 80
+- Moved the < COACH and COACH > navigation buttons to the lower-left and lower-right free spaces.
+- Moved CAM to the bottom centre, underneath and between the coach navigation buttons.
+- Kept the existing driving control row, brake/power levers, and other HUD panels unchanged.
+
 TNBCY v5.34 / APK 79
 - Platform choice popup is smaller: the platform buttons sit side by side in a compact panel.
 - After you choose, the popup folds down to a small "PLATFORM: ..." chip with a CHANGE button, so it no longer covers the screen.
