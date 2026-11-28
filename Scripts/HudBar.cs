@@ -2,11 +2,12 @@ using Godot;
 
 namespace TNBCY
 {
-    // Top information bar: speed, speed limit, next stop and clock, drawn as glass chips.
+    // Top information bar: speedometer and clock, drawn as glass chips.
+    // v5.34: the speed limit and next stop chips were removed; the Train Information panel already shows them.
     public partial class HudBar : Control
     {
         public float SpeedKmh, LimitKmh;
-        public string NextName = "", NextDist = "", Clock = "";
+        public string NextName = "", NextDist = "", Clock = "";      // NextName / NextDist are still filled by Main but no longer drawn
         static StyleBoxFlat chipStyle;
 
         float U { get { return Mathf.Clamp(Mathf.Min(Size.X / 1000f, Size.Y / 600f), .72f, 1.45f); } }
@@ -25,15 +26,13 @@ namespace TNBCY
             DrawStyleBox(chipStyle, r);
         }
 
-        static string Trunc(string s, int max) { return s != null && s.Length > max ? s.Substring(0, max - 1) + "." : (s ?? ""); }
-
         public override void _Draw()
         {
             float u = U, w = Size.X, y = 10f * u, h = 58f * u, gap = 8f * u, x = 14f * u;
-            float wSpeed = 214f * u, wLimit = 172f * u, wNext = 306f * u, wTime = 178f * u;
-            float total = wSpeed + wLimit + wNext + wTime + gap * 3f, avail = w - x - 150f * u;
+            float wSpeed = 214f * u, wTime = 178f * u;
+            float total = wSpeed + wTime + gap, avail = w - x - 150f * u;
             float k = Mathf.Min(1f, avail / total);
-            wSpeed *= k; wLimit *= k; wNext *= k; wTime *= k; gap *= k;
+            wSpeed *= k; wTime *= k; gap *= k;
             float fs = 15f * u * Mathf.Max(.82f, k);
 
             // ---- speed
@@ -50,26 +49,6 @@ namespace TNBCY
             Txt(Mathf.RoundToInt(SpeedKmh).ToString(), new Vector2(x + 64f * u, y + h * .62f), 31f * u * Mathf.Max(.85f, k), over ? new Color(1f, .45f, .4f) : Colors.White);
             Txt("km/h", new Vector2(x + 64f * u, y + h * .88f), 12f * u, Ui.Dim, false);
             x += wSpeed + gap;
-
-            // ---- limit sign
-            r = new Rect2(x, y, wLimit, h); Chip(r);
-            var sc = new Vector2(x + 33f * u, y + h * .5f);
-            DrawCircle(sc, 22f * u, new Color(.85f, .10f, .10f)); DrawCircle(sc, 16.5f * u, Colors.White);
-            Txt(Mathf.RoundToInt(LimitKmh).ToString(), new Vector2(sc.X - 22f * u, sc.Y + 6f * u), 16f * u, new Color(.08f, .08f, .08f), true, HorizontalAlignment.Center, 44f * u);
-            Txt("SPEED LIMIT", new Vector2(x + 64f * u, y + h * .42f), 10.5f * u, Ui.Dim, false);
-            Txt(Mathf.RoundToInt(LimitKmh) + " km/h", new Vector2(x + 64f * u, y + h * .78f), fs, Colors.White);
-            x += wLimit + gap;
-
-            // ---- next stop
-            r = new Rect2(x, y, wNext, h); Chip(r);
-            var hc = new Vector2(x + 30f * u, y + h * .55f);
-            DrawColoredPolygon(new[] { hc + new Vector2(-18f, -4f) * u, hc + new Vector2(0f, -17f) * u, hc + new Vector2(18f, -4f) * u }, Ui.Gold);
-            DrawRect(new Rect2(hc.X - 14f * u, hc.Y - 4f * u, 28f * u, 18f * u), new Color(.96f, .93f, .86f));
-            DrawRect(new Rect2(hc.X - 4f * u, hc.Y + 3f * u, 8f * u, 11f * u), new Color(.35f, .22f, .15f));
-            Txt("NEXT STOP", new Vector2(x + 60f * u, y + h * .36f), 10.5f * u, Ui.Dim, false);
-            Txt(Trunc(NextName, 22), new Vector2(x + 60f * u, y + h * .65f), fs, Ui.GoldHi);
-            Txt(NextDist, new Vector2(x + 60f * u, y + h * .92f), 12.5f * u, Colors.White, false);
-            x += wNext + gap;
 
             // ---- clock
             r = new Rect2(x, y, wTime, h); Chip(r);

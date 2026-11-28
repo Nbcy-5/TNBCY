@@ -1,3 +1,8 @@
+TNBCY v5.34 / APK 79
+- Platform choice popup is smaller: the platform buttons sit side by side in a compact panel.
+- After you choose, the popup folds down to a small "PLATFORM: ..." chip with a CHANGE button, so it no longer covers the screen.
+- Top bar now shows only the speedometer and the clock; next stop and speed limit were removed because Train Information already shows them.
+
 TNBCY v5.33 / APK 78
 - Train Information: live distance in metres (counting down) for next signal, speed limit and station.
 - Same for the signal and speed limit after the next one.

@@ -27,6 +27,7 @@ namespace TNBCY
     }
 
     // The "choose your platform" panel shown while driving. It does not pause the game and lets every touch outside the panel through.
+    // v5.34: compact panel (buttons side by side). Once a platform is chosen it folds down to one small chip with a CHANGE button.
     public partial class PlatformPrompt : Control
     {
         public System.Action<string> OnChoose;
@@ -37,51 +38,61 @@ namespace TNBCY
         {
             MouseFilter = MouseFilterEnum.Ignore; SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop, Visible = false };
-            Ui.Place(panel, .5f, 0, .5f, 0, -300, 122, 300, 122); panel.GrowVertical = GrowDirection.End;
-            panel.AddThemeStyleboxOverride("panel", Ui.Panel(new Color(.04f, .08f, .14f, .97f), new Color(Ui.Gold.R, Ui.Gold.G, Ui.Gold.B, .90f), 20, 2, 14));
+            Ui.Place(panel, .5f, 0, .5f, 0, 0, 78, 0, 78);       // zero width: the panel takes the size of its content and grows both ways from the centre
+            panel.GrowHorizontal = GrowDirection.Both; panel.GrowVertical = GrowDirection.End;
+            panel.AddThemeStyleboxOverride("panel", Ui.Panel(new Color(.04f, .08f, .14f, .94f), new Color(Ui.Gold.R, Ui.Gold.G, Ui.Gold.B, .85f), 14, 2, 6));
             AddChild(panel);
             var m = new MarginContainer();
-            m.AddThemeConstantOverride("margin_left", 20); m.AddThemeConstantOverride("margin_right", 20);
-            m.AddThemeConstantOverride("margin_top", 14); m.AddThemeConstantOverride("margin_bottom", 16);
+            m.AddThemeConstantOverride("margin_left", 12); m.AddThemeConstantOverride("margin_right", 12);
+            m.AddThemeConstantOverride("margin_top", 6); m.AddThemeConstantOverride("margin_bottom", 8);
             panel.AddChild(m);
-            var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 8); m.AddChild(box);
-            titleL = Ui.MakeLabel("", 24, Ui.GoldHi, true, HorizontalAlignment.Center); box.AddChild(titleL);
-            subL = Ui.MakeLabel("", 17, Ui.Dim, false, HorizontalAlignment.Center); box.AddChild(subL);
-            list = new VBoxContainer(); list.AddThemeConstantOverride("separation", 8); box.AddChild(list);
+            var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 4); m.AddChild(box);
+            titleL = Ui.MakeLabel("", 16, Ui.GoldHi, true, HorizontalAlignment.Center); box.AddChild(titleL);
+            subL = Ui.MakeLabel("", 13, Ui.Dim, false, HorizontalAlignment.Center); box.AddChild(subL);
+            list = new VBoxContainer(); list.AddThemeConstantOverride("separation", 6); box.AddChild(list);
         }
 
         public void ShowModel(PromptModel m)
         {
             if (panel == null) return;
-            panel.Visible = true; titleL.Text = m.Title; subL.Text = m.Sub;
+            panel.Visible = true;
+            titleL.Visible = m.ChooseMode; subL.Visible = m.ChooseMode;      // folded chip: no title or distance line
+            titleL.Text = m.Title; subL.Text = m.Sub;
             string s = m.Signature();
             if (s == sig) return;
             sig = s;
+            panel.CustomMinimumSize = new Vector2(m.ChooseMode ? 360f : 0f, 0f);
             foreach (var c in list.GetChildren()) { list.RemoveChild(c); c.QueueFree(); }
             if (!string.IsNullOrEmpty(m.Warn))
             {
-                var w = CcUi.Text(m.Warn, 19, CcUi.Bad, true); w.HorizontalAlignment = HorizontalAlignment.Center; list.AddChild(w);
+                var w = CcUi.Text(m.Warn, 15, CcUi.Bad, true); w.HorizontalAlignment = HorizontalAlignment.Center; list.AddChild(w);
             }
-            foreach (var o in m.Options)
+            var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8); list.AddChild(row);
+            if (m.ChooseMode)
             {
-                if (m.ChooseMode)
+                foreach (var o in m.Options)
                 {
-                    var b = Ui.MakeButton(o.Label + (o.Free ? "" : "  -  " + o.Note), 20, o.Recommended, new Vector2(560, 54));
+                    string st = "";
+                    if (!o.Free) { int sp = o.Note.IndexOf(' '); st = " - " + (sp > 0 ? o.Note.Substring(0, sp) : o.Note); }
+                    var b = Ui.MakeButton(o.Label + st, 16, o.Recommended, new Vector2(0, 40));
+                    b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                     b.Disabled = !o.Free;
                     string key = o.Key;
                     b.Pressed += () => { if (OnChoose != null) OnChoose(key); };
-                    list.AddChild(b);
-                }
-                else
-                {
-                    var l = Ui.MakeLabel(o.Label, 22, CcUi.Good, true, HorizontalAlignment.Center); list.AddChild(l);
+                    row.AddChild(b);
                 }
             }
-            if (!m.ChooseMode && m.CanChange)
+            else
             {
-                var ch = Ui.MakeButton("CHANGE PLATFORM", 18, false, new Vector2(560, 46));
-                ch.Pressed += () => { if (OnChange != null) OnChange(); };
-                list.AddChild(ch);
+                string chosen = m.Options.Count > 0 ? m.Options[0].Label : "";
+                var l = Ui.MakeLabel("PLATFORM: " + chosen, 16, CcUi.Good, true, HorizontalAlignment.Left);
+                l.VerticalAlignment = VerticalAlignment.Center; l.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(l);
+                if (m.CanChange)
+                {
+                    var ch = Ui.MakeButton("CHANGE", 14, false, new Vector2(96, 34));
+                    ch.Pressed += () => { if (OnChange != null) OnChange(); };
+                    row.AddChild(ch);
+                }
             }
         }
 
