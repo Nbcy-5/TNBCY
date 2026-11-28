@@ -1,7 +1,8 @@
-TNBCY v5.30 / APK 75
-- Added six additional Secunderabad platform crossovers: three adjacent-platform connections near the station entry and three more through the middle of the station.
-- Connected Platform 1/2, 2/3 and 3/4 at both locations, allowing movement across all four platform roads through the physical crossover switches.
-- Preserved existing platform stop positions, buildings and other stations; added reverse-direction twins through the existing Secunderabad two-way limit.
+TNBCY v5.31 / APK 76
+- Added three more Secunderabad exit-side platform crossovers, connecting Platforms 1/2, 2/3 and 3/4.
+- Secunderabad now has nine additional platform-to-platform crossovers across the entry, middle and exit areas.
+- Preserved platform stop locations by remapping affected track segments; other stations and unrelated station assets remain unchanged.
+
 
 TNBCY v5.28 / APK 73
 - Controller Centre now runs the AI train automatically: times, stops, tracks, signals.

@@ -46,7 +46,15 @@
         "sc_xover_cd_start",
         "sc_xover_ab_mid",
         "sc_xover_bc_mid",
-        "sc_xover_cd_mid"
+        "sc_xover_cd_mid",
+        "sc_yard_a_exit_seg1",
+        "sc_yard_b_exit_seg1",
+        "sc_yard_c_exit_seg1",
+        "sc_yard_c_exit_seg2",
+        "sc_yard_d_exit_seg1",
+        "sc_xover_ab_exit",
+        "sc_xover_bc_exit",
+        "sc_xover_cd_exit"
       ],
       "crossoverLengthM": 100,
       "crossoverGapM": 30,
@@ -412,6 +420,36 @@
       "id": "SC_YARD_D_J800",
       "x": 32.05,
       "z": -800,
+      "type": "plain"
+    },
+    {
+      "id": "SC_YARD_A_EXIT_X",
+      "x": 12.65,
+      "z": -500,
+      "type": "plain"
+    },
+    {
+      "id": "SC_YARD_B_EXIT_X",
+      "x": 17.15,
+      "z": -250,
+      "type": "plain"
+    },
+    {
+      "id": "SC_YARD_C_EXIT_X1",
+      "x": 27.55,
+      "z": -550,
+      "type": "plain"
+    },
+    {
+      "id": "SC_YARD_C_EXIT_X2",
+      "x": 27.55,
+      "z": -1100,
+      "type": "plain"
+    },
+    {
+      "id": "SC_YARD_D_EXIT_X",
+      "x": 32.05,
+      "z": -850,
       "type": "plain"
     }
   ],
@@ -1842,6 +1880,14 @@
     {
       "id": "sc_yard_a_seg2",
       "from": "SC_YARD_A_J900",
+      "to": "SC_YARD_A_EXIT_X",
+      "gradientPermil": 0,
+      "curveRadiusM": 0,
+      "speedLimitKmh": 25
+    },
+    {
+      "id": "sc_yard_a_exit_seg1",
+      "from": "SC_YARD_A_EXIT_X",
       "to": "SCY_A_END",
       "gradientPermil": 0,
       "curveRadiusM": 0,
@@ -1953,6 +1999,14 @@
     {
       "id": "sc_yard_b_seg4",
       "from": "SC_YARD_B_J800",
+      "to": "SC_YARD_B_EXIT_X",
+      "gradientPermil": 0,
+      "curveRadiusM": 0,
+      "speedLimitKmh": 25
+    },
+    {
+      "id": "sc_yard_b_exit_seg1",
+      "from": "SC_YARD_B_EXIT_X",
       "to": "SCY_B_END",
       "gradientPermil": 0,
       "curveRadiusM": 0,
@@ -2048,6 +2102,14 @@
     {
       "id": "sc_yard_c_seg2",
       "from": "SC_YARD_C_J1200",
+      "to": "SC_YARD_C_EXIT_X2",
+      "gradientPermil": 0,
+      "curveRadiusM": 0,
+      "speedLimitKmh": 25
+    },
+    {
+      "id": "sc_yard_c_exit_seg1",
+      "from": "SC_YARD_C_EXIT_X2",
       "to": "SC_YARD_C_J900",
       "gradientPermil": 0,
       "curveRadiusM": 0,
@@ -2064,6 +2126,14 @@
     {
       "id": "sc_yard_c_seg4",
       "from": "SC_YARD_C_J800",
+      "to": "SC_YARD_C_EXIT_X1",
+      "gradientPermil": 0,
+      "curveRadiusM": 0,
+      "speedLimitKmh": 25
+    },
+    {
+      "id": "sc_yard_c_exit_seg2",
+      "from": "SC_YARD_C_EXIT_X1",
       "to": "SCY_C_END",
       "gradientPermil": 0,
       "curveRadiusM": 0,
@@ -2151,6 +2221,14 @@
     {
       "id": "sc_yard_d_seg1",
       "from": "SC_YARD_D_J1100",
+      "to": "SC_YARD_D_EXIT_X",
+      "gradientPermil": 0,
+      "curveRadiusM": 0,
+      "speedLimitKmh": 25
+    },
+    {
+      "id": "sc_yard_d_exit_seg1",
+      "from": "SC_YARD_D_EXIT_X",
       "to": "SC_YARD_D_J800",
       "gradientPermil": 0,
       "curveRadiusM": 0,
@@ -2757,6 +2835,177 @@
       ],
       "crossover": true,
       "dir": "D"
+    },
+    {
+      "id": "sc_xover_ab_exit",
+      "from": "SC_YARD_A_EXIT_X",
+      "to": "SC_YARD_B_EXIT_X",
+      "gradientPermil": 0,
+      "curveRadiusM": 800,
+      "speedLimitKmh": 25,
+      "turnout": "R",
+      "via": [
+        [
+          12.738541666666666,
+          -479.1666666666667
+        ],
+        [
+          12.983333333333334,
+          -458.3333333333333
+        ],
+        [
+          13.353125,
+          -437.5
+        ],
+        [
+          13.816666666666666,
+          -416.6666666666667
+        ],
+        [
+          14.342708333333333,
+          -395.8333333333333
+        ],
+        [
+          14.899999999999999,
+          -375
+        ],
+        [
+          15.457291666666666,
+          -354.16666666666663
+        ],
+        [
+          15.983333333333333,
+          -333.33333333333337
+        ],
+        [
+          16.446875,
+          -312.5
+        ],
+        [
+          16.816666666666666,
+          -291.66666666666663
+        ],
+        [
+          17.06145833333333,
+          -270.83333333333337
+        ]
+      ],
+      "crossover": true,
+      "dir": "D"
+    },
+    {
+      "id": "sc_xover_bc_exit",
+      "from": "SC_YARD_B_J800",
+      "to": "SC_YARD_C_EXIT_X1",
+      "gradientPermil": 0,
+      "curveRadiusM": 800,
+      "speedLimitKmh": 25,
+      "turnout": "R",
+      "via": [
+        [
+          17.354629629629628,
+          -779.1666666666666
+        ],
+        [
+          17.920370370370367,
+          -758.3333333333334
+        ],
+        [
+          18.775,
+          -737.5
+        ],
+        [
+          19.846296296296295,
+          -716.6666666666666
+        ],
+        [
+          21.062037037037037,
+          -695.8333333333334
+        ],
+        [
+          22.35,
+          -675
+        ],
+        [
+          23.637962962962963,
+          -654.1666666666666
+        ],
+        [
+          24.853703703703705,
+          -633.3333333333334
+        ],
+        [
+          25.925,
+          -612.5
+        ],
+        [
+          26.779629629629632,
+          -591.6666666666666
+        ],
+        [
+          27.34537037037037,
+          -570.8333333333334
+        ]
+      ],
+      "crossover": true,
+      "dir": "D"
+    },
+    {
+      "id": "sc_xover_cd_exit",
+      "from": "SC_YARD_C_EXIT_X2",
+      "to": "SC_YARD_D_EXIT_X",
+      "gradientPermil": 0,
+      "curveRadiusM": 800,
+      "speedLimitKmh": 25,
+      "turnout": "R",
+      "via": [
+        [
+          27.63854166666667,
+          -1079.1666666666667
+        ],
+        [
+          27.883333333333333,
+          -1058.3333333333333
+        ],
+        [
+          28.253125,
+          -1037.5
+        ],
+        [
+          28.716666666666665,
+          -1016.6666666666666
+        ],
+        [
+          29.242708333333333,
+          -995.8333333333334
+        ],
+        [
+          29.799999999999997,
+          -975
+        ],
+        [
+          30.357291666666665,
+          -954.1666666666666
+        ],
+        [
+          30.883333333333333,
+          -933.3333333333334
+        ],
+        [
+          31.346874999999997,
+          -912.5
+        ],
+        [
+          31.716666666666665,
+          -891.6666666666666
+        ],
+        [
+          31.96145833333333,
+          -870.8333333333334
+        ]
+      ],
+      "crossover": true,
+      "dir": "D"
     }
   ],
   "signals": [
@@ -2924,8 +3173,8 @@
     },
     {
       "name": "Secunderabad Jn (SC) Platform 2",
-      "edge": "sc_yard_a_seg2",
-      "offsetM": 225,
+      "edge": "sc_yard_a_exit_seg1",
+      "offsetM": 65,
       "stop": true,
       "side": "R",
       "dwellS": 30
@@ -2940,8 +3189,8 @@
     },
     {
       "name": "Secunderabad Jn (SC) Platform 3",
-      "edge": "sc_yard_c_seg4",
-      "offsetM": 125,
+      "edge": "sc_yard_c_exit_seg2",
+      "offsetM": 25,
       "stop": true,
       "side": "R",
       "dwellS": 30
