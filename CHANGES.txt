@@ -1,3 +1,9 @@
+TNBCY v5.33 / APK 78
+- Train Information: live distance in metres (counting down) for next signal, speed limit and station.
+- Same for the signal and speed limit after the next one.
+- New minimise button (- / +) in the panel title bar: tap to fold the panel, tap again to open it.
+- Panel is a little wider so the train name and the distances fit.
+
 TNBCY v5.32 / APK 77
 - New driver screen like the reference: route map, train information panel, one bottom control row.
 - Route map (top left, X to close) and signals / speed limits / trains panel (top right) use live game data.
