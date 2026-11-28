@@ -1,3 +1,8 @@
+TNBCY v5.38 / APK 83
+- Resized speedometer and clock into compact top-left chips matching the CAM button height.
+- Arranged speedometer, time and CAM side by side in one horizontal row.
+- Kept the landscape-only driving layout and all other controls and simulator objects unchanged.
+
 TNBCY v5.37 / APK 82
 - Moved CAM beside the top time display.
 - Restored the main driving control row to the bottom edge, as in the earlier layout.

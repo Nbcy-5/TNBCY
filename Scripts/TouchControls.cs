@@ -64,10 +64,10 @@ namespace TNBCY
             actionButtons[2] = new Rect2(x, ry, bw, bh); x += bw + gap;      // HORN
             actionButtons[3] = new Rect2();                                  // not used
             actionButtons[5] = new Rect2(x, ry, ew, bh);                     // EMERGENCY
-            actionButtons[4] = new Rect2(482f * u, 12f * u, 72f * u, 44f * u); // CAMERA, beside the time display at top-left
+            actionButtons[4] = new Rect2(214f * u, 10f * u, 72f * u, 44f * u); // CAMERA, compact third item after speed and time
 
             // Coach navigation stays in the free left and right gaps beside the bottom control row.
-            // CAM sits beside the time display, away from the main driving controls.
+            // Speed, time and CAM form one compact horizontal row at the top-left.
             coachLeft = new Rect2(brakeZone.End.X + 10f * u, ry, 88f * u, 42f * u);
             coachRight = new Rect2(powerZone.Position.X - 98f * u, ry, 88f * u, 42f * u);
 
