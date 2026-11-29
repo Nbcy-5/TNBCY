@@ -1,3 +1,8 @@
+TNBCY v5.53 / APK 98
+- Cab view: lower the dashboard further by raising the driver's eye slightly and pitching the view down a touch.
+- Keep the roof header and slim left/right window framing visible while retaining a wide, clear forward opening to the outside railway view.
+- Apply a matching small dashboard drop to the built-in cab; outside camera views and all driving controls remain unchanged.
+
 TNBCY v5.52 / APK 97
 - Cab view: fuller view. The eye is raised more, so the dash sits lower on the screen and more of the outside world and the track ahead shows.
 - The loco nose beyond the dash (black grille bars, bonnet top and the lamp box) is cut away in Cab view with clean edges, so it no longer stands across the tracks.
