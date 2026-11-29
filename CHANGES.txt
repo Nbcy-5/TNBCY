@@ -1,3 +1,8 @@
+TNBCY v5.50 / APK 95
+- Cab view: removed the green and white spikes across the windscreen (left corner, centre and right corner). They were long pieces of the cab frame whose centre lay outside the cut, so v5.48 and v5.49 left them standing in the window.
+- A triangle is now removed when any part of it passes through the window opening (tested at 15 points across each triangle), and the window cut is a little wider and taller (1.45 m each side, 0.85 m above the eye).
+- Outside views, dash, gauges, controls, HUD and panels unchanged.
+
 TNBCY v5.49 / APK 94
 - Build fix: v5.47 and v5.48 did not compile (Mesh has no SurfaceGetPrimitiveType), so builds 92 and 93 were never published. The cab cut now reads the surface type from ArrayMesh and leaves other mesh types as they are.
 - Includes the v5.48 Cab view fix: the slatted bars on the glass and the centre post (CAB1 sign and gauge) are cut out of the model cab.
