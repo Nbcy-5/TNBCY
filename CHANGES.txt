@@ -1,3 +1,9 @@
+TNBCY v5.45 / APK 90
+- Cab view now uses the real cab interior built into the WAP-7 loco models (panels, handles, gauges) instead of the box-built cab.
+- The model's windscreen glass is cleared so the outside scenery shows; the eye is a little higher and tilts slightly down to show more of the track ahead.
+- Locos without an interior keep the built-in cab, lowered a little so more track shows above the dash.
+- Other camera views, controls, routes, trains, ground and HUD unchanged.
+
 TNBCY v5.44 / APK 89
 - New natural ground for the whole route: red-brown soil, dusty tan, dry straw grass and patches of green grass, like the Hyderabad area.
 - Soft noise at three sizes, each rotated: no repeating tiles, no hard-edged patches, no zone edge near Secunderabad or Ghatkesar.
