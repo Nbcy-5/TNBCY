@@ -1,3 +1,8 @@
+TNBCY v5.43 / APK 88
+- Improved the Secunderabad cab forward view by moving the platform shelter roof farther out over the platform and narrowing it, reducing the roof area that intrudes into the windscreen view.
+- Shifted matching shelter lights, support columns and hanging platform boards with the roof.
+- Kept the cab model, windscreen, camera position/FOV, dashboard, gauges, controls, tracks and station layout unchanged.
+
 TNBCY v5.42 / APK 87
 - Corrected route visibility anchors after all MultiMesh instance transforms are populated, fixing stale origin-based culling for track sleepers, rail LODs and scenery.
 - Refreshes visibility bounds after route, station and scenery generation is complete.

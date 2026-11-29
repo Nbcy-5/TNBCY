@@ -101,7 +101,7 @@ void fragment() {
             secTac.Add(Xf(qq, pp + rr * 2.45f + up * 1.468f, new Vector3(.50f, .016f, L)));
             secRail.Add(Xf(qq, pp + rr * 8.55f + up * (SecTop + .95f), new Vector3(.05f, .05f, L)));
             secRail.Add(Xf(qq, pp + rr * 8.55f + up * (SecTop + .50f), new Vector3(.04f, .04f, L)));
-            for (float u = s0 + 5f; u < e1; u += 10f) fxPlat.Add(e.PosAt(u) + Right(e.DirAt(u)) * sm * 5.2f);     // keeps signs off the platform
+            for (float u = s0 + 5f; u < e1; u += 10f) fxPlat.Add(e.PosAt(u) + Right(e.DirAt(u)) * sm * 5.7f);     // keeps signs off the platform
             for (float u = s0 + 1.5f; u < e1; u += 3f)
             {
                 Vector3 pu = e.PosAt(u), du = e.DirAt(u); Basis qu = Basis.LookingAt(du, up); Vector3 ru = Right(du) * sm;
@@ -112,12 +112,12 @@ void fragment() {
             {
                 Vector3 pu = e.PosAt(u) , du = e.DirAt(u); Basis qu = Basis.LookingAt(du, up); Vector3 ru = Right(du) * sm;
                 if (RTSecFobZone(pu)) continue;
-                secLight.Add(Xf(qu, pu + ru * 6.0f + up * 5.02f, new Vector3(.14f, .07f, 1.3f)));
+                secLight.Add(Xf(qu, pu + ru * 6.5f + up * 5.02f, new Vector3(.14f, .07f, 1.3f)));
             }
             if (RTSecFobZone(pp)) return;                                                         // the stairs of the bridge come down here
-            secRoof.Add(Xf(qq, pp + rr * 6.225f + up * 5.2f, new Vector3(4.15f, .12f, L)));        // blue roof, edge 4.15 m from the track (clear of masts)
-            secBeam.Add(Xf(qq, pp + rr * 6.225f + up * 5.0f, new Vector3(4.15f, .20f, .18f)));
-            secCol.Add(Xf(qq, pp + rr * 8.0f + up * ((SecTop + 5.14f) * .5f), new Vector3(.28f, 5.14f - SecTop, .28f)));
+            secRoof.Add(Xf(qq, pp + rr * 6.7f + up * 5.2f, new Vector3(3.0f, .12f, L)));        // blue roof, edge 4.15 m from the track (clear of masts)
+            secBeam.Add(Xf(qq, pp + rr * 6.7f + up * 5.0f, new Vector3(3.0f, .20f, .18f)));
+            secCol.Add(Xf(qq, pp + rr * 8.2f + up * ((SecTop + 5.14f) * .5f), new Vector3(.28f, 5.14f - SecTop, .28f)));
             if (len >= 25f)
             {
                 Vector3 pb = e.PosAt(s0 + len * .5f + 6f), db = e.DirAt(s0 + len * .5f + 6f); Basis qb = Basis.LookingAt(db, up); Vector3 rb = Right(db) * sm;
@@ -134,7 +134,7 @@ void fragment() {
             if (secIdx % 2 == 0)                                                                    // hanging platform number board
             {
                 string num = e.Id == "sc_yard_a" || e.Id == "sc_yard_b" ? "3" : (e.Id == "sc_yard_c" || e.Id == "sc_yard_d" ? "4" : (e.Id.Length > 0 && e.Id[0] == 'd' ? "1" : "2"));
-                Vector3 bp = pp + rr * 5.2f + up * 4.2f;
+                Vector3 bp = pp + rr * 5.7f + up * 4.2f;
                 secSign.Add(Xf(qq, bp, new Vector3(2.6f, 1.0f, .08f)));
                 FxInit();
                 var r1 = FxRoot(Basis.LookingAt(dd, up), bp - dd * .05f); var r2 = FxRoot(Basis.LookingAt(-dd, up), bp + dd * .05f);
