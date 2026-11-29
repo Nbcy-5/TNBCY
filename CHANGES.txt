@@ -1,3 +1,8 @@
+TNBCY v5.46 / APK 91
+- Cab view: the eye is raised well above the dash, so the window openings sit lower and the outside track and scenery show through them (before, the dash top was level with the eye and only sky was visible).
+- The model's glass, slatted window screens and other see-through window surfaces are cleared in Cab view; other views are unchanged.
+- Tuning numbers (CabModelEyeUp, CabModelPitch) are at the top of Scripts/MainCabModel.cs.
+
 TNBCY v5.45 / APK 90
 - Cab view now uses the real cab interior built into the WAP-7 loco models (panels, handles, gauges) instead of the box-built cab.
 - The model's windscreen glass is cleared so the outside scenery shows; the eye is a little higher and tilts slightly down to show more of the track ahead.
