@@ -1,3 +1,8 @@
+TNBCY v5.41 / APK 86
+- Fixed route-distance culling for world-space track and scenery geometry: visibility ranges now use each mesh or MultiMesh bounds centre instead of the world origin.
+- Keeps detailed rails, distant rail LODs, ballast, overhead equipment, vegetation and station scenery visible as the train travels along the route.
+- Preserved existing cab, chase, nose, side and free camera controls, routes, train physics and HUD.
+
 TNBCY v5.40 / APK 85
 - Extended the realistic photo-based ground treatment from the 4 km Secunderabad area across the full Secunderabad–Moula Ali–Charlapalli–Ghatkesar corridor (21.5 km radius, softly blended at the edge).
 - Added restrained, naturally broken-up green vegetation tones mixed with dry Deccan soil and dusty ground; avoided a bright uniform green look.

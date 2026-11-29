@@ -42,16 +42,33 @@ namespace TNBCY
             var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); f(st); return st.Commit();
         }
 
+        // Generated track/scenery meshes store vertices or MultiMesh transforms in route/world coordinates
+        // while their GeometryInstance3D node stays at the origin. Godot measures visibility ranges from
+        // the node origin by default, which made rails, ballast and scenery disappear as the train travelled
+        // away from (0,0,0). Give each instance a lightweight anchor at the centre of its real bounds.
+        void AnchorVisibility(GeometryInstance3D n)
+        {
+            var bounds = n.GetAabb();
+            if (bounds.Size.LengthSquared() < 0.0001f) return;
+            var anchor = new Node3D();
+            AddChild(anchor);
+            anchor.Position = ToLocal(n.ToGlobal(bounds.GetCenter()));
+            n.VisibilityParent = n.GetPathTo(anchor);
+        }
+
         void Far(GeometryInstance3D n, float range)
         {
-            n.VisibilityRangeEnd = range * visScale; n.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            AnchorVisibility(n);
+            n.VisibilityRangeEnd = range * visScale;
+            n.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             farNodes.Add(n); farBase.Add(range);
         }
         float visScale = .8f;
 
         // Fixed visibility window (not scaled by the graphics level): detailed geometry up to "end", a simpler version takes over from "begin".
-        static void Lod(GeometryInstance3D n, float begin, float end)
+        void Lod(GeometryInstance3D n, float begin, float end)
         {
+            AnchorVisibility(n);
             if (begin > 0f) n.VisibilityRangeBegin = begin;
             if (end > 0f) n.VisibilityRangeEnd = end;
             n.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
