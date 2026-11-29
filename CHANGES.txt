@@ -1,3 +1,8 @@
+TNBCY v5.54 / APK 99
+- Cab view correction: reduce the raised driver eye to prevent the cab roof underside from filling the forward windscreen.
+- Extend the upper windscreen clearance while retaining the outer side pillars and a narrow roof header.
+- Keep driving controls, route scenery, train models and external camera views unchanged.
+
 TNBCY v5.53 / APK 98
 - Cab view: lower the dashboard further by raising the driver's eye slightly and pitching the view down a touch.
 - Keep the roof header and slim left/right window framing visible while retaining a wide, clear forward opening to the outside railway view.
