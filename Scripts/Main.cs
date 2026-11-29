@@ -7,13 +7,14 @@ namespace TNBCY
     // Game screen: train menu, loading, driver controls, HUD and the frame loop. World / train / camera code is in the other Main*.cs files.
     public partial class Main : Node3D
     {
-        public const string Version = "v83";
+        public const string Version = "v84";
         static readonly string[] QualityNames = { "Fast", "Balanced", "High", "Ultra" };
 
         FrontEnd frontEnd; Label loadL, fpsL; HudBar hudBar; Control pauseOverlay; SettingsPanel pauseSettings;
         List<RouteInfo> routesList = new List<RouteInfo>(); List<TrainOption> trainsList = new List<TrainOption>();
         bool paused; float saveT; string curRoute = "", curConsist = "", curConsistName = "", curRouteName = "";
         Scenario sc; Camera3D cam; TrainVis playerVis, aiVis;
+        readonly List<TrainVis> extraVis = new List<TrainVis>();      // v5.39: the other timetable services, all driven by the computer
         readonly Dictionary<TSignal, StandardMaterial3D[]> sigMats = new Dictionary<TSignal, StandardMaterial3D[]>();
         readonly Dictionary<TNode, Label3D> swTags = new Dictionary<TNode, Label3D>();
         readonly List<Vector3> trackPts = new List<Vector3>();
@@ -153,7 +154,26 @@ namespace TNBCY
                     try { aiConsist = LoadJson<ConsistSpec>("res://Data/consist_ai.json"); }
                     catch (System.Exception ex) { GD.PrintErr("Fallback AI consist load failed: " + ex.Message); }
                 }
-                sc = new Scenario(net, consist, aiConsist) { OnEvent = (m, k) => { Toast(m, k == "ok"); RefreshSwitchTags(); } };
+
+                // v5.39: every other service in the timetable also runs as an AI train from its own origin.
+                // Only the train chosen on the home screen is driven by hand.
+                var extraSpecs = new List<ExtraAiSpec>();
+                foreach (var opt in trainsList)
+                {
+                    if (opt == null || string.IsNullOrEmpty(opt.file) || opt.file == train.file) continue;
+                    if (aiOption != null && opt.file == aiOption.file) continue;
+                    if (string.IsNullOrEmpty(opt.routeStartEdge) || !net.edges.Exists(e0 => e0.id == opt.routeStartEdge)) continue;
+                    try
+                    {
+                        var xc = LoadJson<ConsistSpec>("res://Data/" + opt.file + ".json");
+                        PrepareRandomElectricLoco(xc);
+                        extraSpecs.Add(new ExtraAiSpec { Consist = xc, Edge = opt.routeStartEdge, OffsetM = opt.routeStartOffsetM, DepartAfterS = 60f, Name = opt.name, Option = opt });
+                        GD.Print("Extra AI service: " + opt.name + " (" + opt.file + ") from " + opt.routeSection);
+                    }
+                    catch (System.Exception ex) { GD.PrintErr("Extra AI service load failed (" + opt.file + "): " + ex.Message); }
+                }
+
+                sc = new Scenario(net, consist, aiConsist, extraSpecs) { OnEvent = (m, k) => { Toast(m, k == "ok"); RefreshSwitchTags(); } };
                 HudSetupRoute(route);                      // route map: stations of this run in travel order
 
                 BuildSky();
@@ -166,6 +186,10 @@ namespace TNBCY
                 BuildRealTrack(); BuildScenery(); PfBuildStations(); BuildSignals(); BuildIndianRailwayObjects(); BuildLineSigns(); BuildWaterPipes(); BuildSwitchTags();
                 playerVis = BuildTrain(sc.Train, null, null);
                 if (sc.AiTrain != null) aiVis = BuildTrain(sc.AiTrain, new Color(.12f, .32f, .78f), new Color(.82f, .85f, .9f));
+                extraVis.Clear();
+                var extraLoco = new[] { new Color(.70f, .15f, .12f), new Color(.12f, .50f, .30f), new Color(.80f, .45f, .10f), new Color(.45f, .20f, .60f) };
+                for (int xi = 0; xi < sc.Extras.Count; xi++)
+                    extraVis.Add(BuildTrain(sc.Extras[xi].T, extraLoco[xi % extraLoco.Length], new Color(.85f, .86f, .88f)));
                 BuildCab(); BuildHorn();
                 if (sounds == null) { sounds = new TrainSounds(); AddChild(sounds); }
 
@@ -500,6 +524,11 @@ namespace TNBCY
 
             UpdateTrain(playerVis, activeMode == 0, pantK);
             if (aiVis != null) UpdateTrain(aiVis, false, 1f);
+            for (int xi = 0; xi < extraVis.Count && xi < sc.Extras.Count; xi++)      // v5.39: the other timetable services
+            {
+                if (sc.Extras[xi].Retired) { foreach (var xcar in extraVis[xi].Cars) xcar.Visible = false; continue; }      // service finished: the train has left the game
+                UpdateTrain(extraVis[xi], false, 1f);
+            }
             var cols = new[] { Colors.Red, new Color(1f, .8f, .1f), new Color(.2f, 1f, .3f) };
             foreach (var kv in sigMats)
             {
