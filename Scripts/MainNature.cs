@@ -12,6 +12,7 @@ namespace TNBCY
 
         void NatureInit()
         {
+            try { RTGroundZones(); } catch (System.Exception ex) { GD.PrintErr("Ground zones: " + ex.Message); }   // v54: greener Secunderabad / Ghatkesar ground
             if (natMesh != null) return;
             var data = NatureData.Pines;
             natMesh = new ArrayMesh[data.Length]; natMat = new StandardMaterial3D[data.Length];
