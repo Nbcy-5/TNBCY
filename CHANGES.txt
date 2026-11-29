@@ -1,3 +1,8 @@
+TNBCY v5.40 / APK 85
+- Ground is a little greener, a more natural green-brown mix like the Secunderabad area.
+- The Secunderabad photo ground now covers the whole route to Ghatkesar, not only the first 4 km.
+- The stone formation colour under the ballast also runs the whole route. Textures, speed and everything else unchanged; the in-game label reads v85.
+
 TNBCY v5.39 / APK 84
 - Secunderabad, 4 km around the station: ground now uses your photo, dark with a little mud, plus grass-soil patches (more towards the edge).
 - Track formation under and beside the ballast uses the stone photo, no green; the strip beside the ballast is wider so it shows.
