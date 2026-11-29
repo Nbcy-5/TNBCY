@@ -1,3 +1,8 @@
+TNBCY v5.51 / APK 96
+- Cab view: smooth edges. v5.50 removed whole triangles, which left ragged, jagged pieces around the window opening. Triangles are now clipped at the cut faces, so the window opening has clean straight edges and nothing is left standing in it. The track and outside world stay clear.
+- Cab view now works for every loco model that has a cab interior, not only WAP-7. Data/locos.json has a new "cabInterior" setting per loco: 1 = has an interior, 0 = none (the built-in cab is used, as for WAP-4), -1 or missing = the game finds out from the model. A new loco added later gets the same cab view with no code change.
+- Outside views, dash, gauges, controls, HUD and panels unchanged.
+
 TNBCY v5.50 / APK 95
 - Cab view: removed the green and white spikes across the windscreen (left corner, centre and right corner). They were long pieces of the cab frame whose centre lay outside the cut, so v5.48 and v5.49 left them standing in the window.
 - A triangle is now removed when any part of it passes through the window opening (tested at 15 points across each triangle), and the window cut is a little wider and taller (1.45 m each side, 0.85 m above the eye).
