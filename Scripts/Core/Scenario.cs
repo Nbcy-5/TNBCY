@@ -3,16 +3,24 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // Game rules on top of the track graph: time scale, switches, signal aspects, station stops, the opposing AI train.
+    // v5.39: one more computer-driven train (every timetable service except the player's train and the first AI train).
+    public class ExtraAiSpec
+    {
+        public ConsistSpec Consist; public string Edge = "", Name = ""; public float OffsetM, DepartAfterS = 60f; public TrainOption Option;
+    }
+
+    // Game rules on top of the track graph: time scale, switches, signal aspects, station stops, the AI trains.
     public class Scenario
     {
         public readonly NetworkSpec Net; public readonly TrackGraph Graph; public readonly Train Train;
         public readonly AiDriver Ai;
+        public readonly List<AiDriver> Extras = new List<AiDriver>();      // v5.39: the other timetable services, all driven by the computer
+        public readonly List<Train> ActiveTrains = new List<Train>();      // every train that is still in the game
         public float SimTime, TimeScale = 1f; public bool Ended; public string EndMessage = "";
         public System.Action<string, string> OnEvent;   // (message, "ok" | "bad")
         readonly HashSet<string> served = new HashSet<string>();
 
-        public Scenario(NetworkSpec net, ConsistSpec consist, ConsistSpec aiConsist = null)
+        public Scenario(NetworkSpec net, ConsistSpec consist, ConsistSpec aiConsist = null, List<ExtraAiSpec> extras = null)
         {
             Net = net;
             // v5.29: expand the route's "limits" (stations, loops, halts) into reverse-direction track, crossovers and signals. A fault here must never stop the game.
@@ -34,6 +42,31 @@ namespace TNBCY
                 if (st.Edge == Train.FrontSeg.Edge && Mathf.Abs(st.Offset - startOff) < 20f) st.Offset = Train.Odo;
                 if (Ai != null && st.Edge == Ai.T.FrontSeg.Edge && Mathf.Abs(st.Offset - aiOff) < 20f) st.Offset = Ai.T.Odo;
             }
+
+            // v5.39: every train in the game, so the computer-driven trains can keep clear of each other
+            ActiveTrains.Add(Train);
+            if (Ai != null) { ActiveTrains.Add(Ai.T); Ai.Others = ActiveTrains; }
+            if (extras != null)
+                foreach (var spec in extras)
+                {
+                    try
+                    {
+                        TEdge xe;
+                        if (spec == null || spec.Consist == null || !Graph.Edges.TryGetValue(spec.Edge, out xe)) continue;
+                        float xo = PlatformStart(spec.Edge, spec.OffsetM);
+                        var xt = new Train(spec.Consist, xe, xo);
+                        xt.NoCrossover = true;
+                        var drv = new AiDriver(xt, Graph, spec.DepartAfterS, net.defaultLimitKmh) { Name = spec.Name, Option = spec.Option, Legacy = false, Others = ActiveTrains };
+                        foreach (var st in Graph.Stations)
+                        {
+                            if (st.Edge != xe) continue;
+                            if (!st.Stop) { if (Mathf.Abs(st.Offset - xo) < 20f) st.Offset = xt.Odo; }
+                            else if (Mathf.Abs(st.Offset - xt.Odo) < 30f) drv.Served.Add(st);      // the platform it starts on: no stop there
+                        }
+                        Extras.Add(drv); ActiveTrains.Add(xt);
+                    }
+                    catch (System.Exception ex) { GD.PrintErr("Extra AI train not added: " + ex.Message); }
+                }
         }
 
         // Stop mark of the non-stopping (start) station on this edge that lies within one platform length of the given offset; the offset itself when there is none.
@@ -51,6 +84,8 @@ namespace TNBCY
         public List<string> ServedNames() { return new List<string>(served); }
         public void SetServed(IEnumerable<string> names) { served.Clear(); foreach (var n in names) served.Add(n); }
         public Train AiTrain { get { return Ai == null ? null : Ai.T; } }
+        // the extra AI trains that are still in the game
+        public IEnumerable<Train> ExtraTrains { get { foreach (var x in Extras) if (!x.Retired) yield return x.T; } }
         public float LimitKmh(TEdge e) { return e.LimitKmh > 0f ? e.LimitKmh : Net.defaultLimitKmh; }
         void Emit(string m, bool good) { if (OnEvent != null) OnEvent(m, good ? "ok" : "bad"); }
         public float ElapsedReal { get { return SimTime / TimeScale; } }
@@ -77,6 +112,14 @@ namespace TNBCY
             Train.Update(h);
             if (Ai != null) Ai.Update(h, SimTime);
             if (Ai != null) Ai.T.Update(h);
+            for (int i = 0; i < Extras.Count; i++)
+            {
+                var x = Extras[i];
+                if (x.Retired) continue;
+                x.Update(h, SimTime);
+                if (x.Retired) { ActiveTrains.Remove(x.T); continue; }
+                x.T.Update(h);
+            }
             UpdateSignals(h); UpdateStations();
             if (!Ended && Train.Finished) End();
         }
@@ -87,13 +130,19 @@ namespace TNBCY
             float ahead = s.Offset - t.FrontOffset; return ahead < 400f && ahead > 0f;
         }
 
+        bool NearExtras(TSignal s)
+        {
+            foreach (var x in Extras) if (!x.Retired && Near(x.T, s)) return true;
+            return false;
+        }
+
         void UpdateSignals(float dt)
         {
             float off = Train.FrontOffset;
             foreach (var s in Graph.Signals)
             {
                 if (s.Guard) { try { s.Blocked = GuardBlocked(s); } catch (System.Exception) { s.Blocked = false; } }
-                if (s.Held && s.Red && !s.Started && (Near(Train, s) || Near(AiTrain, s))) s.Started = true;
+                if (s.Held && s.Red && !s.Started && (Near(Train, s) || Near(AiTrain, s) || NearExtras(s))) s.Started = true;
                 if (s.Started && s.Red)
                 {
                     s.Timer += dt;
@@ -163,7 +212,12 @@ namespace TNBCY
             return null;
         }
         // ---- track occupancy (v5.29): an edge and its hidden twin are the same rails, so a train on either one occupies both ----
-        IEnumerable<Train> AllTrains() { yield return Train; if (Ai != null) yield return Ai.T; }
+        IEnumerable<Train> AllTrains()
+        {
+            yield return Train;
+            if (Ai != null) yield return Ai.T;
+            foreach (var x in Extras) if (!x.Retired) yield return x.T;
+        }
 
         public bool EdgeOccupied(TEdge e)
         {
@@ -203,7 +257,7 @@ namespace TNBCY
             return false;
         }
 
-        // Why switch n cannot be set to position 'to' right now (null = it can). Covers both trains, and the head-on rule for crossovers.
+        // Why switch n cannot be set to position 'to' right now (null = it can). Covers every train, and the head-on rule for crossovers.
         public string SwitchBlockReason(TNode n, int to)
         {
             try
