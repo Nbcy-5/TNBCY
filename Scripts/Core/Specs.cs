@@ -43,6 +43,7 @@ namespace TNBCY
         public float wheelR = .55f;         // wheel radius in metres
         public float zc;                    // the model is shifted by this much along its own Z so both bogies sit symmetrically
         public bool frames = true;          // true = the model has no bogie frames, so simple ones are added
+        public int cabInterior = -1;        // Cab view: 1 = the model has a cab interior to show, 0 = it has none (the built-in cab is used), -1 = find out from the model
         public float roofY = 4.2f;          // roof height above the rail (pantograph base), electric locos only
         public float pantZ = -3.6f;         // pantograph position along the loco (+Z = front)
         public List<float> axles = new List<float>();   // axle positions along the loco, front = +Z

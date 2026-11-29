@@ -15,6 +15,7 @@
    "wheelR": 0.546,
    "zc": 0.0,
    "frames": true,
+   "cabInterior": 0,
    "roofY": 4.2,
    "pantZ": -3.6,
    "axles": [
@@ -41,6 +42,7 @@
    "wheelR": 0.546,
    "zc": 0.0,
    "frames": true,
+   "cabInterior": 1,
    "roofY": 3.85,
    "pantZ": -4.0,
    "axles": [
@@ -67,6 +69,7 @@
    "wheelR": 0.546,
    "zc": 0.0,
    "frames": true,
+   "cabInterior": 1,
    "roofY": 3.85,
    "pantZ": -4.0,
    "axles": [
@@ -93,6 +96,7 @@
    "wheelR": 0.546,
    "zc": 0.0,
    "frames": true,
+   "cabInterior": 1,
    "roofY": 3.85,
    "pantZ": -4.0,
    "axles": [
