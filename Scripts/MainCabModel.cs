@@ -14,6 +14,9 @@ namespace TNBCY
     //        meshes without an index list are cut too; the post cut is wider and the window cut covers the full opening.
     // v5.49: build fix. Mesh has no SurfaceGetPrimitiveType (only ArrayMesh does), which broke the C# build of v5.47 and v5.48.
     //        The cut now works on ArrayMesh and leaves any other mesh type as it is.
+    // v5.50: green and white spikes were left across the windscreen: long frame triangles whose centre is outside the cut but
+    //        whose body passes through the window opening. A triangle is now removed when ANY of 15 sample points spread over it
+    //        (corners, edges and inside) is in the cut volume. The window cut is a little wider and taller.
     // Locos without an interior (WAP-4, EOG-1, box-built locos) keep the built-in cab, lowered a little for the same reason.
     //
     // To tune the view: CabModelEyeUp bigger = windows lower on the screen and more track visible (too big and the roof shows);
@@ -26,9 +29,9 @@ namespace TNBCY
 
         const float CabCutNear = .35f;          // the cut starts this far in front of the eye
         const float CabCutFar = 6f;             // ... and ends this far in front of it
-        const float CabCutHalfW = 1.30f;        // half width of the window cut (slats, glass): the full window opening
+        const float CabCutHalfW = 1.45f;        // half width of the window cut (slats, glass, frame spikes): the full window opening
         const float CabCutBottom = -.10f;       // bottom of the cut, relative to eye height: just above the dash ledge
-        const float CabCutTop = .70f;           // top of the window cut, relative to eye height
+        const float CabCutTop = .85f;           // top of the window cut, relative to eye height
         const float CabCutPillarW = .60f;       // half width of the centre post cut
         const float CabCutPillarTop = 1.00f;    // the centre post is cut up to here (just under the roof lining)
 
@@ -106,7 +109,28 @@ namespace TNBCY
             return (dy < CabCutTop && ax < CabCutHalfW) || (dy < CabCutPillarTop && ax < CabCutPillarW);
         }
 
-        // A copy of src without the triangles whose centre lies inside the cut volume; null when nothing would be removed.
+        // True when any part of the triangle a-b-c passes through the cut volume. Long frame triangles have their centre outside the cut
+        // but their body across the window opening, so the triangle is sampled at 15 points (corners, edges and inside) and not only at its centre.
+        static bool CabTriInCut(Vector3 a, Vector3 b, Vector3 c, float ze, float ye)
+        {
+            float minX = Mathf.Min(a.X, Mathf.Min(b.X, c.X)), maxX = Mathf.Max(a.X, Mathf.Max(b.X, c.X));
+            float minY = Mathf.Min(a.Y, Mathf.Min(b.Y, c.Y)), maxY = Mathf.Max(a.Y, Mathf.Max(b.Y, c.Y));
+            float minZ = Mathf.Min(a.Z, Mathf.Min(b.Z, c.Z)), maxZ = Mathf.Max(a.Z, Mathf.Max(b.Z, c.Z));
+            if (maxZ - ze < CabCutNear || minZ - ze > CabCutFar) return false;      // quick reject: the triangle's box misses the cut volume
+            if (maxY - ye < CabCutBottom || minY - ye > CabCutPillarTop) return false;
+            if (minX > CabCutHalfW || maxX < -CabCutHalfW) return false;
+            const int N = 4;
+            for (int i = 0; i <= N; i++)
+                for (int j = 0; j <= N - i; j++)
+                {
+                    int k = N - i - j;
+                    var p = (a * (float)i + b * (float)j + c * (float)k) / (float)N;
+                    if (CabInCut(p, ze, ye)) return true;
+                }
+            return false;
+        }
+
+        // A copy of src without the triangles that pass through the cut volume; null when nothing would be removed.
         // t = this mesh's transform relative to the loco node.
         ArrayMesh CabCutMesh(Mesh src, Transform3D t, float ze, float ye)
         {
@@ -141,8 +165,7 @@ namespace TNBCY
                     var keep = new List<int>(idx.Length);
                     for (int i = 0; i + 2 < idx.Length; i += 3)
                     {
-                        var centre = (tv[idx[i]] + tv[idx[i + 1]] + tv[idx[i + 2]]) / 3f;
-                        if (CabInCut(centre, ze, ye)) continue;
+                        if (CabTriInCut(tv[idx[i]], tv[idx[i + 1]], tv[idx[i + 2]], ze, ye)) continue;
                         keep.Add(idx[i]); keep.Add(idx[i + 1]); keep.Add(idx[i + 2]);
                     }
                     if (keep.Count == idx.Length) continue;
