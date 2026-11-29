@@ -22,6 +22,11 @@ namespace TNBCY
         public List<bool> stDone = new List<bool>(), stServed = new List<bool>();
         public List<string> served = new List<string>();
         public int notch, brakeStep, reverser; public bool panto, breaker;
+        // v5.39: the extra AI trains (older sessions have none)
+        public List<SessTrain> extras = new List<SessTrain>();
+        public List<float> extraDwell = new List<float>();
+        public List<bool> extraRetired = new List<bool>();
+        public List<List<int>> extraServed = new List<List<int>>();
     }
 
     // Saves the running game to user://session.json so "Resume session" can carry on exactly where you stopped.
@@ -74,6 +79,13 @@ namespace TNBCY
             var d = new SessionData { route = route, consist = consist, simTime = sc.SimTime, title = consistName, sub = routeName, clock = sc.ClockText(), saved = Time.GetDatetimeStringFromSystem(false, true) };
             d.player = CaptureTrain(sc.Train);
             if (sc.Ai != null) { d.ai = CaptureTrain(sc.Ai.T); d.aiDwell = sc.Ai.Dwell; }
+            foreach (var x in sc.Extras)
+            {
+                d.extras.Add(CaptureTrain(x.T)); d.extraDwell.Add(x.Dwell); d.extraRetired.Add(x.Retired);
+                var idx = new List<int>();
+                for (int i = 0; i < sc.Graph.Stations.Count; i++) if (x.Served.Contains(sc.Graph.Stations[i])) idx.Add(i);
+                d.extraServed.Add(idx);
+            }
             foreach (var n in sc.Graph.Switches) d.switches[n.Id] = n.Sel;
             foreach (var s in sc.Graph.Signals) d.signals.Add(new SessSignal { id = s.Id, red = s.Red, started = s.Started, passed = s.Passed, timer = s.Timer });
             foreach (var st in sc.Graph.Stations) { d.stDone.Add(st.Done); d.stServed.Add(st.Served); }
@@ -115,8 +127,20 @@ namespace TNBCY
                 if (!TrainFits(sc, d.player)) return false;
                 if (sc.Ai != null && d.ai != null && !TrainFits(sc, d.ai)) return false;
                 for (int i = 0; i < d.signals.Count; i++) if (sc.Graph.Signals[i].Id != d.signals[i].id) return false;
+                // v5.39: the extra AI trains are restored only when the saved run had the same ones; otherwise they simply start fresh
+                bool extrasFit = d.extras != null && d.extras.Count == sc.Extras.Count && d.extraDwell.Count == d.extras.Count && d.extraRetired.Count == d.extras.Count && d.extraServed.Count == d.extras.Count;
+                if (extrasFit) for (int i = 0; i < d.extras.Count; i++) if (!TrainFits(sc, d.extras[i])) { extrasFit = false; break; }
                 if (!RestoreTrain(sc, sc.Train, d.player)) return false;
                 if (sc.Ai != null && d.ai != null) { if (!RestoreTrain(sc, sc.Ai.T, d.ai)) return false; sc.Ai.Dwell = d.aiDwell; }
+                if (extrasFit)
+                    for (int i = 0; i < sc.Extras.Count; i++)
+                    {
+                        var x = sc.Extras[i];
+                        if (!RestoreTrain(sc, x.T, d.extras[i])) continue;
+                        x.Dwell = d.extraDwell[i];
+                        foreach (var si in d.extraServed[i]) if (si >= 0 && si < sc.Graph.Stations.Count) x.Served.Add(sc.Graph.Stations[si]);
+                        if (d.extraRetired[i]) { x.Retired = true; sc.ActiveTrains.Remove(x.T); }
+                    }
                 foreach (var n in sc.Graph.Switches) { int v; if (d.switches.TryGetValue(n.Id, out v) && v >= 0 && v < n.Outs.Count) n.Sel = v; }
                 for (int i = 0; i < d.signals.Count; i++)
                 {
