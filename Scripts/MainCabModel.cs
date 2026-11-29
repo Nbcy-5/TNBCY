@@ -18,24 +18,24 @@ namespace TNBCY
     //        is used) or -1 / missing (found out from the model itself, so new locos need no code change).
     // v5.52: fuller view. The eye is raised more (the dash sits lower on the screen, so more of the outside world shows) and the loco nose
     //        beyond the dash (grille, bonnet top, headlight box) is cut away in Cab view, so it no longer stands across the track.
-    // v5.54: correct the raised-eye roof obstruction. Keep the driver's eye lower inside the cab and open the upper windscreen cut
-    // enough to remove the broad roof underside from the forward view; retain the outer side pillars and a slim roof header.
+    // v5.55: widen the clear forward opening to remove bulky inner side-wall sections from the driver's view; raise the eye moderately
+    // to lower the dashboard on screen, while retaining the outer pillars, roof header and original dashboard/controls.
     //
     // To tune the view: CabModelEyeUp bigger = dash lower on the screen and more of the outside visible (too big and the roof or the eye leaves the cab);
     // CabModelPitch more negative = look further down. CabCut* set what is removed in front of the eye (metres); CabNose* the nose beyond the dash.
     public partial class Main
     {
-        const float CabModelEyeUp = .62f;       // metres the eye is raised inside the model cab
+        const float CabModelEyeUp = .70f;       // metres the eye is raised inside the model cab
         const float CabModelPitch = -.05f;      // radians; negative looks down
         const float CabBuiltinDrop = .14f;      // metres the built-in cab (dash and frame) is lowered, so more track shows above the dash
 
         const float CabCutNear = .35f;          // the cut starts this far in front of the eye
         const float CabCutFar = 6f;             // ... and ends this far in front of it
-        const float CabCutHalfW = 1.32f;        // half width of the window cut (slats, glass, frame pieces): the full window opening
+        const float CabCutHalfW = 1.62f;        // half width of the window cut (slats, glass, frame pieces): the full window opening
         const float CabCutBottom = -.10f;       // bottom of the cut, relative to eye height: just above the dash ledge
-        const float CabCutTop = 1.05f;           // top of the window cut, relative to eye height
+        const float CabCutTop = 1.18f;           // top of the window cut, relative to eye height
         const float CabCutPillarW = .60f;       // half width of the centre post cut
-        const float CabCutPillarTop = 1.12f;    // the centre post is cut up to here (just under the roof lining)
+        const float CabCutPillarTop = 1.24f;    // the centre post is cut up to here (just under the roof lining)
 
         const float CabNoseNear = 2.3f;         // the nose cut starts this far in front of the eye (beyond the dash)
         const float CabNoseFar = 8f;            // ... and ends this far in front of it

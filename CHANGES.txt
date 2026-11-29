@@ -1,3 +1,7 @@
+TNBCY v5.55 / APK 100
+- Cab view: widen the forward windscreen cut to reduce bulky inner left/right cab walls while retaining the outer pillars and roof header.
+- Raise the driver's eye moderately so the dashboard sits lower on screen; keep dashboard instruments, driving controls and outside views intact.
+
 TNBCY v5.54 / APK 99
 - Cab view correction: reduce the raised driver eye to prevent the cab roof underside from filling the forward windscreen.
 - Extend the upper windscreen clearance while retaining the outer side pillars and a narrow roof header.
