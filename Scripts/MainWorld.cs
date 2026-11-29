@@ -12,6 +12,7 @@ namespace TNBCY
         const float MastSpacing = 54f;
         readonly List<GeometryInstance3D> farNodes = new List<GeometryInstance3D>();
         readonly List<float> farBase = new List<float>();
+        readonly Dictionary<GeometryInstance3D, Node3D> visibilityAnchors = new Dictionary<GeometryInstance3D, Node3D>();
         DirectionalLight3D sun;
         int quality = 1;                    // 0 fast, 1 balanced, 2 high, 3 ultra
 
@@ -54,6 +55,21 @@ namespace TNBCY
             AddChild(anchor);
             anchor.Position = ToLocal(n.ToGlobal(bounds.GetCenter()));
             n.VisibilityParent = n.GetPathTo(anchor);
+            visibilityAnchors[n] = anchor;
+        }
+
+        // MultiMesh transforms are assigned after Lod() is called. Recalculate their bounds only
+        // after the complete route, stations and scenery have been generated.
+        void RefreshVisibilityAnchors()
+        {
+            foreach (var pair in visibilityAnchors)
+            {
+                var n = pair.Key;
+                if (!GodotObject.IsInstanceValid(n) || !GodotObject.IsInstanceValid(pair.Value)) continue;
+                var bounds = n.GetAabb();
+                if (bounds.Size.LengthSquared() < 0.0001f) continue;
+                pair.Value.Position = ToLocal(n.ToGlobal(bounds.GetCenter()));
+            }
         }
 
         void Far(GeometryInstance3D n, float range)

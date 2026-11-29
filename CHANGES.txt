@@ -1,3 +1,8 @@
+TNBCY v5.42 / APK 87
+- Corrected route visibility anchors after all MultiMesh instance transforms are populated, fixing stale origin-based culling for track sleepers, rail LODs and scenery.
+- Refreshes visibility bounds after route, station and scenery generation is complete.
+- Preserves existing train physics, routes, cab camera, controls, HUD and assets.
+
 TNBCY v5.41 / APK 86
 - Fixed route-distance culling for world-space track and scenery geometry: visibility ranges now use each mesh or MultiMesh bounds centre instead of the world origin.
 - Keeps detailed rails, distant rail LODs, ballast, overhead equipment, vegetation and station scenery visible as the train travels along the route.

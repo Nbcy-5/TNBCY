@@ -7,7 +7,7 @@ namespace TNBCY
     // Game screen: train menu, loading, driver controls, HUD and the frame loop. World / train / camera code is in the other Main*.cs files.
     public partial class Main : Node3D
     {
-        public const string Version = "v86";
+        public const string Version = "v87";
         static readonly string[] QualityNames = { "Fast", "Balanced", "High", "Ultra" };
 
         FrontEnd frontEnd; Label loadL, fpsL; HudBar hudBar; Control pauseOverlay; SettingsPanel pauseSettings;
@@ -190,7 +190,7 @@ namespace TNBCY
                 var extraLoco = new[] { new Color(.70f, .15f, .12f), new Color(.12f, .50f, .30f), new Color(.80f, .45f, .10f), new Color(.45f, .20f, .60f) };
                 for (int xi = 0; xi < sc.Extras.Count; xi++)
                     extraVis.Add(BuildTrain(sc.Extras[xi].T, extraLoco[xi % extraLoco.Length], new Color(.85f, .86f, .88f)));
-                BuildCab(); BuildHorn();
+                RefreshVisibilityAnchors(); BuildCab(); BuildHorn();
                 if (sounds == null) { sounds = new TrainSounds(); AddChild(sounds); }
 
                 electric = false;
