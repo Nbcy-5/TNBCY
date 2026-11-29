@@ -12,17 +12,18 @@ namespace TNBCY
     // v5.49: build fix. Mesh has no SurfaceGetPrimitiveType (only ArrayMesh does). The cut works on ArrayMesh and leaves any other mesh type as it is.
     // v5.50: green and white spikes were left across the windscreen (long frame triangles whose centre was outside the cut). A triangle was removed
     //        when any of 15 sample points on it was in the cut volume.
-    // v5.51: smooth edges. Removing whole triangles left ragged, jagged edges around the window opening. Triangles are now CLIPPED at the faces of
-    //        the cut volume (the part inside is dropped, the part outside stays), so the window opening has clean straight edges and nothing is left
-    //        standing in it. Surfaces that cannot be clipped (skinned or custom data) still use the whole-triangle cut of v5.50.
-    //        Cab view now works for every loco model that has a cab interior, not only WAP-7: Data/locos.json "cabInterior" = 1 (has one),
-    //        0 (no interior: the built-in cab is used) or -1 / missing (found out from the model itself, so new locos need no code change).
+    // v5.51: smooth edges. Triangles are CLIPPED at the faces of the cut volume (the part inside is dropped, the part outside stays), so the window
+    //        opening has clean straight edges. Surfaces that cannot be clipped (skinned or custom data) still use the whole-triangle cut of v5.50.
+    //        Cab view works for every loco model that has a cab interior: Data/locos.json "cabInterior" = 1 (has one), 0 (none: the built-in cab
+    //        is used) or -1 / missing (found out from the model itself, so new locos need no code change).
+    // v5.52: fuller view. The eye is raised more (the dash sits lower on the screen, so more of the outside world shows) and the loco nose
+    //        beyond the dash (grille, bonnet top, headlight box) is cut away in Cab view, so it no longer stands across the track.
     //
-    // To tune the view: CabModelEyeUp bigger = windows lower on the screen and more track visible (too big and the roof shows);
-    // CabModelPitch more negative = look further down. CabCut* set what is removed in front of the eye (metres).
+    // To tune the view: CabModelEyeUp bigger = dash lower on the screen and more of the outside visible (too big and the roof or the eye leaves the cab);
+    // CabModelPitch more negative = look further down. CabCut* set what is removed in front of the eye (metres); CabNose* the nose beyond the dash.
     public partial class Main
     {
-        const float CabModelEyeUp = .38f;       // metres the eye is raised inside the model cab
+        const float CabModelEyeUp = .62f;       // metres the eye is raised inside the model cab
         const float CabModelPitch = -.04f;      // radians; negative looks down
         const float CabBuiltinDrop = .10f;      // metres the built-in cab (dash and frame) is lowered, so more track shows above the dash
 
@@ -33,6 +34,12 @@ namespace TNBCY
         const float CabCutTop = .85f;           // top of the window cut, relative to eye height
         const float CabCutPillarW = .60f;       // half width of the centre post cut
         const float CabCutPillarTop = 1.00f;    // the centre post is cut up to here (just under the roof lining)
+
+        const float CabNoseNear = 2.3f;         // the nose cut starts this far in front of the eye (beyond the dash)
+        const float CabNoseFar = 8f;            // ... and ends this far in front of it
+        const float CabNoseBottom = -.70f;      // everything above this height (relative to the eye) beyond the dash is cut: grille, bonnet top, lamp box
+        const float CabNoseTop = 1.20f;
+        const float CabNoseHalfW = 1.80f;       // half width of the nose cut
 
         const float CabMinArea = 1e-7f;         // clipped pieces smaller than this (m2) are dropped
         const int CabInteriorMin = 40;          // a model counts as having a cab interior when this many triangles lie where the dash would be
@@ -95,7 +102,7 @@ namespace TNBCY
             if (n is MeshInstance3D mi && mi.Mesh != null)
             {
                 var t = CabRel(mi, holder);
-                var box = new Aabb(new Vector3(-1.4f, ye - 1.3f, ze + .4f), new Vector3(2.8f, 1.15f, 1.8f));
+                var box = new Aabb(new Vector3(-1.4f, ye - 1.6f, ze + .4f), new Vector3(2.8f, 1.45f, 1.8f));
                 var am = mi.Mesh as ArrayMesh;
                 if (am != null && (t * mi.Mesh.GetAabb()).Intersects(box))
                 {
@@ -176,24 +183,24 @@ namespace TNBCY
         static bool CabInCut(Vector3 p, float ze, float ye)
         {
             float dz = p.Z - ze, dy = p.Y - ye;
-            if (dz < CabCutNear || dz > CabCutFar || dy < CabCutBottom) return false;
             float ax = Mathf.Abs(p.X);
-            return (dy < CabCutTop && ax < CabCutHalfW) || (dy < CabCutPillarTop && ax < CabCutPillarW);
+            if (dz >= CabCutNear && dz <= CabCutFar && dy >= CabCutBottom && ((dy < CabCutTop && ax < CabCutHalfW) || (dy < CabCutPillarTop && ax < CabCutPillarW))) return true;
+            return dz >= CabNoseNear && dz <= CabNoseFar && dy >= CabNoseBottom && dy < CabNoseTop && ax < CabNoseHalfW;
         }
 
-        // Quick test: does the bounding box of the triangle touch the cut volume at all?
+        // Quick test: does the bounding box of the triangle touch the cut volumes at all?
         static bool CabTriNear(Vector3 a, Vector3 b, Vector3 c, float ze, float ye)
         {
             float minX = Mathf.Min(a.X, Mathf.Min(b.X, c.X)), maxX = Mathf.Max(a.X, Mathf.Max(b.X, c.X));
             float minY = Mathf.Min(a.Y, Mathf.Min(b.Y, c.Y)), maxY = Mathf.Max(a.Y, Mathf.Max(b.Y, c.Y));
             float minZ = Mathf.Min(a.Z, Mathf.Min(b.Z, c.Z)), maxZ = Mathf.Max(a.Z, Mathf.Max(b.Z, c.Z));
-            if (maxZ - ze < CabCutNear || minZ - ze > CabCutFar) return false;
-            if (maxY - ye < CabCutBottom || minY - ye > CabCutPillarTop) return false;
-            if (minX > CabCutHalfW || maxX < -CabCutHalfW) return false;
+            if (maxZ - ze < CabCutNear || minZ - ze > Mathf.Max(CabCutFar, CabNoseFar)) return false;
+            if (maxY - ye < Mathf.Min(CabCutBottom, CabNoseBottom) || minY - ye > Mathf.Max(CabCutPillarTop, CabNoseTop)) return false;
+            if (minX > Mathf.Max(CabCutHalfW, CabNoseHalfW) || maxX < -Mathf.Max(CabCutHalfW, CabNoseHalfW)) return false;
             return true;
         }
 
-        // Whole-triangle test (fallback for surfaces that cannot be clipped): any of 15 sample points of the triangle in the cut volume.
+        // Whole-triangle test (fallback for surfaces that cannot be clipped): any of 15 sample points of the triangle in the cut volumes.
         static bool CabTriInCut(Vector3 a, Vector3 b, Vector3 c, float ze, float ye)
         {
             if (!CabTriNear(a, b, c, ze, ye)) return false;
@@ -208,7 +215,7 @@ namespace TNBCY
             return false;
         }
 
-        // ------------------------------------------------------------------ clipping of triangles at the faces of the cut volume
+        // ------------------------------------------------------------------ clipping of triangles at the faces of the cut volumes
         static float CabAx(Vector3 p, int axis) { return axis == 0 ? p.X : (axis == 1 ? p.Y : p.Z); }
 
         static CabVx CabMix(CabVx a, CabVx b, float f)
@@ -291,18 +298,23 @@ namespace TNBCY
             }
         }
 
-        // The parts of a triangle that lie outside both cut boxes (window and centre post). False when the triangle is not touched by the cut.
-        static bool CabClipTri(CabVx a, CabVx b, CabVx c, Vector3 wMn, Vector3 wMx, Vector3 pMn, Vector3 pMx, List<List<CabVx>> pieces)
+        // The parts of a triangle that lie outside all the cut boxes (window, centre post, nose). False when the triangle is not touched by the cut.
+        static bool CabClipTri(CabVx a, CabVx b, CabVx c, Vector3[] mn, Vector3[] mx, List<List<CabVx>> pieces)
         {
-            var tri = new List<CabVx> { a, b, c };
-            bool tw = CabTouches(tri, wMn, wMx), tp = CabTouches(tri, pMn, pMx);
-            if (!tw && !tp) return false;
-            var first = new List<List<CabVx>>();
-            if (tw) CabSubtract(tri, wMn, wMx, first); else first.Add(tri);
-            foreach (var f in first)
+            var cur = new List<List<CabVx>> { new List<CabVx> { a, b, c } };
+            bool any = false;
+            for (int bi = 0; bi < mn.Length; bi++)
             {
-                if (tp && CabTouches(f, pMn, pMx)) CabSubtract(f, pMn, pMx, pieces); else pieces.Add(f);
+                var next = new List<List<CabVx>>();
+                foreach (var poly in cur)
+                {
+                    if (CabTouches(poly, mn[bi], mx[bi])) { CabSubtract(poly, mn[bi], mx[bi], next); any = true; }
+                    else next.Add(poly);
+                }
+                cur = next;
             }
+            if (!any) return false;
+            pieces.AddRange(cur);
             return true;
         }
 
@@ -359,10 +371,18 @@ namespace TNBCY
                 return a;
             }
 
-            var wMn = new Vector3(-CabCutHalfW, ye + CabCutBottom, ze + CabCutNear);
-            var wMx = new Vector3(CabCutHalfW, ye + CabCutTop, ze + CabCutFar);
-            var pMn = new Vector3(-CabCutPillarW, ye + CabCutBottom, ze + CabCutNear);
-            var pMx = new Vector3(CabCutPillarW, ye + CabCutPillarTop, ze + CabCutFar);
+            var boxMn = new Vector3[]
+            {
+                new Vector3(-CabCutHalfW, ye + CabCutBottom, ze + CabCutNear),         // window
+                new Vector3(-CabCutPillarW, ye + CabCutBottom, ze + CabCutNear),       // centre post
+                new Vector3(-CabNoseHalfW, ye + CabNoseBottom, ze + CabNoseNear)       // nose beyond the dash
+            };
+            var boxMx = new Vector3[]
+            {
+                new Vector3(CabCutHalfW, ye + CabCutTop, ze + CabCutFar),
+                new Vector3(CabCutPillarW, ye + CabCutPillarTop, ze + CabCutFar),
+                new Vector3(CabNoseHalfW, ye + CabNoseTop, ze + CabNoseFar)
+            };
 
             var oV = new List<Vector3>(verts);
             var oN = nrm != null ? new List<Vector3>(nrm) : null;
@@ -400,7 +420,7 @@ namespace TNBCY
                 int i0 = idx[i], i1 = idx[i + 1], i2 = idx[i + 2];
                 if (!CabTriNear(tv[i0], tv[i1], tv[i2], ze, ye)) { keep.Add(i0); keep.Add(i1); keep.Add(i2); continue; }
                 pieces.Clear();
-                if (!CabClipTri(Make(i0), Make(i1), Make(i2), wMn, wMx, pMn, pMx, pieces)) { keep.Add(i0); keep.Add(i1); keep.Add(i2); continue; }
+                if (!CabClipTri(Make(i0), Make(i1), Make(i2), boxMn, boxMx, pieces)) { keep.Add(i0); keep.Add(i1); keep.Add(i2); continue; }
                 changed = true;
                 foreach (var poly in pieces)
                 {
@@ -424,7 +444,7 @@ namespace TNBCY
             return a;
         }
 
-        // A copy of src with the cut volume cut out of it; null when nothing would be removed.
+        // A copy of src with the cut volumes cut out of it; null when nothing would be removed.
         // t = this mesh's transform relative to the loco node.
         ArrayMesh CabCutMesh(Mesh src, Transform3D t, float ze, float ye)
         {
@@ -432,7 +452,10 @@ namespace TNBCY
             {
                 var srcAm = src as ArrayMesh;       // only ArrayMesh reports the primitive type of a surface
                 if (srcAm == null) return null;
-                var box = new Aabb(new Vector3(-CabCutHalfW, ye + CabCutBottom, ze + CabCutNear), new Vector3(2f * CabCutHalfW, CabCutPillarTop - CabCutBottom, CabCutFar - CabCutNear));
+                float hw = Mathf.Max(CabCutHalfW, CabNoseHalfW);
+                float yLo = Mathf.Min(CabCutBottom, CabNoseBottom), yHi = Mathf.Max(CabCutPillarTop, CabNoseTop);
+                float zHi = Mathf.Max(CabCutFar, CabNoseFar);
+                var box = new Aabb(new Vector3(-hw, ye + yLo, ze + CabCutNear), new Vector3(2f * hw, yHi - yLo, zHi - CabCutNear));
                 if (!(t * src.GetAabb()).Intersects(box)) return null;
                 int cnt = src.GetSurfaceCount();
                 var arr = new Godot.Collections.Array[cnt];

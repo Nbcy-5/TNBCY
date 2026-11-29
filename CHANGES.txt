@@ -1,3 +1,9 @@
+TNBCY v5.52 / APK 97
+- Cab view: fuller view. The eye is raised more, so the dash sits lower on the screen and more of the outside world and the track ahead shows.
+- The loco nose beyond the dash (black grille bars, bonnet top and the lamp box) is cut away in Cab view with clean edges, so it no longer stands across the tracks.
+- Same cab view for every loco model with a cab interior (Data/locos.json "cabInterior").
+- Outside views, dash, gauges, controls, HUD and panels unchanged.
+
 TNBCY v5.51 / APK 96
 - Cab view: smooth edges. v5.50 removed whole triangles, which left ragged, jagged pieces around the window opening. Triangles are now clipped at the cut faces, so the window opening has clean straight edges and nothing is left standing in it. The track and outside world stay clear.
 - Cab view now works for every loco model that has a cab interior, not only WAP-7. Data/locos.json has a new "cabInterior" setting per loco: 1 = has an interior, 0 = none (the built-in cab is used, as for WAP-4), -1 or missing = the game finds out from the model. A new loco added later gets the same cab view with no code change.
