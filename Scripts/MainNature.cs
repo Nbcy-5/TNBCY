@@ -12,6 +12,7 @@ namespace TNBCY
 
         void NatureInit()
         {
+            try { RTGroundV89Schedule(); } catch (System.Exception ex) { GD.PrintErr("Ground v89: " + ex.Message); }   // v5.44: new natural ground
             if (natMesh != null) return;
             var data = NatureData.Pines;
             natMesh = new ArrayMesh[data.Length]; natMat = new StandardMaterial3D[data.Length];

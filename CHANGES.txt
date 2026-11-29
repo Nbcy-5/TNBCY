@@ -1,3 +1,8 @@
+TNBCY v5.44 / APK 89
+- New natural ground for the whole route: red-brown soil, dusty tan, dry straw grass and patches of green grass, like the Hyderabad area.
+- Soft noise at three sizes, each rotated: no repeating tiles, no hard-edged patches, no zone edge near Secunderabad or Ghatkesar.
+- Same textures and speed. Track formation, ballast, stations, trains, route and controls unchanged.
+
 TNBCY v5.43 / APK 88
 - Improved the Secunderabad cab forward view by moving the platform shelter roof farther out over the platform and narrowing it, reducing the roof area that intrudes into the windscreen view.
 - Shifted matching shelter lights, support columns and hanging platform boards with the roof.
