@@ -1,3 +1,9 @@
+TNBCY v5.48 / APK 93
+- Cab view: fixed the cut that removes the slatted bars across the glass and the centre post (CAB1 sign and gauge). In v5.47 it missed them, so they still blocked the view.
+- A triangle is now removed when its centre is inside the cut (before, all three corners had to be inside, which the big post and frame triangles never were); meshes without an index list are cut too.
+- The centre post cut is wider (0.60 m each side) and the window cut covers the full window opening; both are tuned at the top of Scripts/MainCabModel.cs.
+- Outside views, dash, gauges and controls unchanged.
+
 TNBCY v5.47 / APK 92
 - Cab view: the slatted bars across the windscreen glass and the centre post (CAB1 sign and gauge) are cut out of the model cab, so the track and scenery are seen clearly.
 - Cut by position from the driver's eye (not by material name); outside views keep the full loco.
