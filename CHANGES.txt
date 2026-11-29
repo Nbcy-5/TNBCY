@@ -1,3 +1,8 @@
+TNBCY v5.47 / APK 92
+- Cab view: the slatted bars across the windscreen glass and the centre post (CAB1 sign and gauge) are cut out of the model cab, so the track and scenery are seen clearly.
+- Cut by position from the driver's eye (not by material name); outside views keep the full loco.
+- The in-game version label now follows the updater's build number automatically.
+
 TNBCY v5.46 / APK 91
 - Cab view: the eye is raised well above the dash, so the window openings sit lower and the outside track and scenery show through them (before, the dash top was level with the eye and only sky was visible).
 - The model's glass, slatted window screens and other see-through window surfaces are cleared in Cab view; other views are unchanged.
