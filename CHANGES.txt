@@ -1,3 +1,8 @@
+TNBCY v5.49 / APK 94
+- Build fix: v5.47 and v5.48 did not compile (Mesh has no SurfaceGetPrimitiveType), so builds 92 and 93 were never published. The cab cut now reads the surface type from ArrayMesh and leaves other mesh types as they are.
+- Includes the v5.48 Cab view fix: the slatted bars on the glass and the centre post (CAB1 sign and gauge) are cut out of the model cab.
+- Outside views, dash, gauges and controls unchanged.
+
 TNBCY v5.48 / APK 93
 - Cab view: fixed the cut that removes the slatted bars across the glass and the centre post (CAB1 sign and gauge). In v5.47 it missed them, so they still blocked the view.
 - A triangle is now removed when its centre is inside the cut (before, all three corners had to be inside, which the big post and frame triangles never were); meshes without an index list are cut too.

@@ -12,6 +12,8 @@ namespace TNBCY
     // v5.48: the v5.47 cut missed the bars and the centre post. Fixes: a triangle is removed when its CENTRE is inside the cut
     //        (before, all three corners had to be inside, which the large post and frame triangles never were);
     //        meshes without an index list are cut too; the post cut is wider and the window cut covers the full opening.
+    // v5.49: build fix. Mesh has no SurfaceGetPrimitiveType (only ArrayMesh does), which broke the C# build of v5.47 and v5.48.
+    //        The cut now works on ArrayMesh and leaves any other mesh type as it is.
     // Locos without an interior (WAP-4, EOG-1, box-built locos) keep the built-in cab, lowered a little for the same reason.
     //
     // To tune the view: CabModelEyeUp bigger = windows lower on the screen and more track visible (too big and the roof shows);
@@ -110,6 +112,8 @@ namespace TNBCY
         {
             try
             {
+                var srcAm = src as ArrayMesh;       // only ArrayMesh reports the primitive type of a surface
+                if (srcAm == null) return null;
                 var box = new Aabb(new Vector3(-CabCutHalfW, ye + CabCutBottom, ze + CabCutNear), new Vector3(2f * CabCutHalfW, CabCutPillarTop - CabCutBottom, CabCutFar - CabCutNear));
                 if (!(t * src.GetAabb()).Intersects(box)) return null;
                 int cnt = src.GetSurfaceCount();
@@ -119,7 +123,7 @@ namespace TNBCY
                 for (int s = 0; s < cnt; s++)
                 {
                     arr[s] = src.SurfaceGetArrays(s);
-                    if (src.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
+                    if (srcAm.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
                     var vv = arr[s][(int)Mesh.ArrayType.Vertex];
                     if (vv.VariantType == Variant.Type.Nil) continue;
                     var verts = vv.AsVector3Array();
@@ -150,7 +154,7 @@ namespace TNBCY
                 for (int s = 0; s < cnt; s++)
                 {
                     if (idxNew[s] != null) arr[s][(int)Mesh.ArrayType.Index] = Variant.From(idxNew[s]);
-                    am.AddSurfaceFromArrays(src.SurfaceGetPrimitiveType(s), arr[s]);
+                    am.AddSurfaceFromArrays(srcAm.SurfaceGetPrimitiveType(s), arr[s]);
                     am.SurfaceSetMaterial(s, src.SurfaceGetMaterial(s));
                 }
                 return am;
