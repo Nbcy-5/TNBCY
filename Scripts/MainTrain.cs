@@ -169,54 +169,37 @@ namespace TNBCY
         // ------------------------------------------------------------------ driver's cab
         void BuildCab()
         {
+            // Shared photographic cab overlay: one cabin asset is used by every current and future locomotive.
             cabRig = new Node3D(); cam.AddChild(cabRig); cabRig.Visible = false;
-            var cream = Mat(new Color(.40f, .43f, .42f)); var dark = Mat(new Color(.055f, .065f, .075f)); var panelC = Mat(new Color(.10f, .15f, .16f));
-            var ceil = Mat(new Color(.25f, .28f, .28f)); var rubber = Mat(new Color(.025f, .03f, .035f)); var metal = Solid(new Color(.48f, .52f, .53f), .8f, .45f);
-            var trim = Solid(new Color(.16f, .19f, .20f), .25f, .55f);
-            var lamp = Solid(Colors.White); lamp.EmissionEnabled = true; lamp.Emission = new Color(.9f, .9f, .8f);
-            Box(cabRig, new Vector3(0f, -1.6f, -.3f), Basis.Identity, new Vector3(2.9f, .1f, 3.4f), rubber);
-            // Panoramic windscreen: one broad centre pane, thick outer pillars and a narrow roof header.
-            // The opening is empty so the live railway world remains fully visible.
-            foreach (float sx in new[] { -1f, 1f })
+            var cabTexture = GD.Load<Texture2D>("res://Assets/Cab/tnbcy_realistic_cab.webp");
+            if (cabTexture != null)
             {
-                Box(cabRig, new Vector3(sx * 1.43f, -.98f, -.05f), Basis.Identity, new Vector3(.14f, 1.18f, 2.9f), cream);
-                Box(cabRig, new Vector3(sx * 1.43f, .82f, -.05f), Basis.Identity, new Vector3(.14f, .28f, 2.9f), ceil);
-                Box(cabRig, new Vector3(sx * 1.43f, -.22f, .92f), Basis.Identity, new Vector3(.14f, 1.95f, .16f), dark);
-                Box(cabRig, new Vector3(sx * 1.43f, -.18f, -1.48f), Basis.Identity, new Vector3(.14f, 1.9f, .16f), dark);
-                Box(cabRig, new Vector3(sx * 1.27f, .28f, -1.58f), new Basis(Vector3.Back, -sx * .18f), new Vector3(.24f, 2.12f, .20f), dark);
-                Box(cabRig, new Vector3(sx * .82f, -.12f, -1.55f), new Basis(Vector3.Back, -sx * .86f), new Vector3(.026f, 1.18f, .018f), rubber);
-                Box(cabRig, new Vector3(sx * .30f, -.49f, -1.54f), Basis.Identity, new Vector3(.075f, .045f, .045f), metal);
-                Box(cabRig, new Vector3(sx * 1.40f, -.35f, -.24f), Basis.Identity, new Vector3(.20f, .055f, 2.42f), trim);
+                var cabMaterial = new StandardMaterial3D
+                {
+                    AlbedoTexture = cabTexture,
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                    NoDepthTest = true,
+                    TextureFilter = BaseMaterial3D.TextureFilterEnum.Linear
+                };
+                cabRig.AddChild(new MeshInstance3D
+                {
+                    Mesh = new QuadMesh { Size = new Vector2(2.9f, 1.631f) },
+                    MaterialOverride = cabMaterial,
+                    Position = new Vector3(0f, 0f, -1.0f)
+                });
             }
-            Box(cabRig, new Vector3(0f, .98f, -1.58f), Basis.Identity, new Vector3(2.72f, .16f, .24f), dark);
-            Box(cabRig, new Vector3(0f, -.16f, -1.58f), Basis.Identity, new Vector3(2.60f, .075f, .16f), trim);
-            Box(cabRig, new Vector3(0f, 1.0f, -.2f), Basis.Identity, new Vector3(2.9f, .12f, 2.8f), ceil);
-            Box(cabRig, new Vector3(0f, .91f, -.35f), Basis.Identity, new Vector3(2.72f, .035f, 1.7f), trim);
-            Box(cabRig, new Vector3(0f, .95f, -.3f), Basis.Identity, new Vector3(.5f, .04f, .2f), lamp);
-            Box(cabRig, new Vector3(0f, -1.05f, -1.15f), Basis.Identity, new Vector3(2.9f, 1.1f, 1.0f), dark);   // console body (top at -0.5)
-            Box(cabRig, new Vector3(0f, -.48f, -1.2f), new Basis(Vector3.Right, -.13f), new Vector3(2.92f, .10f, .98f), panelC);
-            Box(cabRig, new Vector3(0f, -.22f, -1.28f), new Basis(Vector3.Right, -.10f), new Vector3(1.45f, .5f, .32f), dark);
-            Box(cabRig, new Vector3(0f, -.56f, -.78f), Basis.Identity, new Vector3(2.86f, .10f, .34f), trim);
-            foreach (float sx in new[] { -1f, 1f }) Box(cabRig, new Vector3(sx * 1.0f, -.50f, -.88f), new Basis(Vector3.Right, .3f), new Vector3(.9f, .08f, .7f), panelC);
-
+            // Keep the simulator's live instrument data and control state initialized for all loco types.
             gaugeVp = new SubViewport { Size = new Vector2I(1536, 448), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, TransparentBg = false, Disable3D = true };
             AddChild(gaugeVp);
             gauge = new GaugeCluster { Position = Vector2.Zero, Size = new Vector2(1536f, 448f) }; gaugeVp.AddChild(gauge);
-            var gm = new StandardMaterial3D { AlbedoTexture = gaugeVp.GetTexture(), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, TextureFilter = BaseMaterial3D.TextureFilterEnum.Linear };
-            cabRig.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(1.9f, .5542f) }, MaterialOverride = gm, Position = new Vector3(0f, -.30f, -1.0f), Rotation = new Vector3(-.55f, 0f, 0f) });
-
-            matBtn1 = Solid(new Color(.1f, .3f, .12f)); matBtn1.EmissionEnabled = true; matBtn2 = Solid(new Color(.1f, .3f, .12f)); matBtn2.EmissionEnabled = true;
-            Box(cabRig, new Vector3(.82f, -.47f, -1.05f), Basis.Identity, new Vector3(.09f, .04f, .09f), matBtn1);
-            Box(cabRig, new Vector3(.96f, -.47f, -1.05f), Basis.Identity, new Vector3(.09f, .04f, .09f), matBtn2);
-            leverPower = new Node3D { Position = new Vector3(.98f, -.5f, -.85f) }; cabRig.AddChild(leverPower);
-            leverBrake = new Node3D { Position = new Vector3(-.98f, -.5f, -.85f) }; cabRig.AddChild(leverBrake);
-            leverRev = new Node3D { Position = new Vector3(.62f, -.5f, -.9f) }; cabRig.AddChild(leverRev);
-            foreach (var lv in new[] { leverPower, leverBrake, leverRev })
-            {
-                Box(lv, new Vector3(0f, .11f, 0f), Basis.Identity, new Vector3(.03f, .22f, .03f), metal);
-                Box(lv, new Vector3(0f, .25f, 0f), Basis.Identity, new Vector3(.09f, .08f, .09f), Mat(lv == leverPower ? new Color(.94f, .63f, .19f) : (lv == leverBrake ? new Color(.85f, .3f, .22f) : new Color(.3f, .5f, .8f))));
-            }
-            AddCabDetail(dark, panelC, metal);
+            matBtn1 = Solid(new Color(.1f, .3f, .12f)); matBtn1.EmissionEnabled = true;
+            matBtn2 = Solid(new Color(.1f, .3f, .12f)); matBtn2.EmissionEnabled = true;
+            leverPower = new Node3D(); cabRig.AddChild(leverPower);
+            leverBrake = new Node3D(); cabRig.AddChild(leverBrake);
+            leverRev = new Node3D(); cabRig.AddChild(leverRev);
+            cabDigi = null;
         }
 
         Label3D cabDigi;

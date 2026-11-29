@@ -1,3 +1,9 @@
+TNBCY v5.57 / APK 102
+- Replaced the procedural Cab view with a realistic photographic locomotive-cab overlay.
+- Transparent front and side window openings keep the live TNBCY route, tracks and scenery visible.
+- Shared cab asset and BuildCab path apply automatically to all existing locomotives and future locomotive additions.
+- Existing simulator HUD, train information, speed/brake/power controls and other camera modes are retained.
+
 TNBCY v5.56 / APK 101
 - Rebuilt Cab view around a dedicated panoramic driver's cabin for all locomotive types.
 - Hide the leading locomotive shell only in Cab view, preventing nose/body geometry from blocking the forward view.
