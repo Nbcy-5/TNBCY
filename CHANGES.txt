@@ -1,3 +1,8 @@
+TNBCY v5.40 / APK 85
+- Extended the realistic photo-based ground treatment from the 4 km Secunderabad area across the full Secunderabad–Moula Ali–Charlapalli–Ghatkesar corridor (21.5 km radius, softly blended at the edge).
+- Added restrained, naturally broken-up green vegetation tones mixed with dry Deccan soil and dusty ground; avoided a bright uniform green look.
+- Kept track formation, ballast, sleepers, stations, trains, route geometry and driving controls unchanged.
+
 TNBCY v5.39 / APK 84
 - Secunderabad, 4 km around the station: ground now uses your photo, dark with a little mud, plus grass-soil patches (more towards the edge).
 - Track formation under and beside the ballast uses the stone photo, no green; the strip beside the ballast is wider so it shows.

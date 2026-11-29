@@ -2,7 +2,7 @@ using Godot;
 
 namespace TNBCY
 {
-    // v5.39 / APK 84: photo textures around Secunderabad station (radius PhotoRadius, edge blended over PhotoFade).
+    // v5.39 / APK 84: photo textures across the Secunderabad–Ghatkesar corridor (radius PhotoRadius, edge blended over PhotoFade).
     //  - Ground: the dark ground photo with a little muddy dirt mixed in. The dry grass / soil photo comes in as patches,
     //    more and more towards the outer edge of the zone.
     //  - Track formation under and beside the ballast: the stone photo, with the green taken out. The formation strips are
@@ -12,7 +12,7 @@ namespace TNBCY
     // the old look simply stays.
     public partial class Main
     {
-        const float PhotoRadius = 4000f, PhotoFade = 300f, PhotoShoulder = 2.75f, PhotoGroundGain = 1.25f;
+        const float PhotoRadius = 21500f, PhotoFade = 1600f, PhotoShoulder = 2.75f, PhotoGroundGain = 1.25f;
 
         // 128 x 128 greyscale, dark ground
         const string PhotoGroundB64 = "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";
@@ -32,8 +32,8 @@ uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D city_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patch_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec2 stn_xz;
-uniform float radius = 4000.0;
-uniform float fade = 300.0;
+uniform float radius = 21500.0;
+uniform float fade = 1600.0;
 uniform float city_gain = 1.25;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -58,6 +58,10 @@ void fragment() {
     float outer = smoothstep(1200.0, radius, d);
     float pm = clamp(smoothstep(0.55, 0.72, m1.g * 0.5 + m2.b * 0.5) + outer * 0.55, 0.0, 1.0);
     city = mix(city, pt, pm * 0.9);
+    // Subtle monsoon-season grass tint: broken up by the macro noise so the ground stays a realistic Deccan mix of green, dust and dry soil.
+    float green = smoothstep(0.28, 0.76, m2.b) * 0.32;
+    vec3 naturalGreen = city * vec3(0.82, 1.08, 0.72) + vec3(0.012, 0.025, 0.004);
+    city = mix(city, naturalGreen, green);
     ALBEDO = mix(outside, city, zone);
     ROUGHNESS = 0.96;
 }";
