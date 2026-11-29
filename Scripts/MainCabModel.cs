@@ -4,20 +4,35 @@ using System.Collections.Generic;
 namespace TNBCY
 {
     // Cab view shows the real cab interior that is built into the WAP-7 loco models (photo panels, handles, gauges).
-    // v5.46: the eye is raised well above the dash (the dash top used to be level with the eye, so only sky showed through the windows),
-    // which brings the window openings down over the track and scenery. The model's glass, slatted and transparent window surfaces are cleared.
+    // v5.46: the eye is raised well above the dash so the window openings sit lower over the track and scenery.
+    // v5.47: the slatted bars across the glass and the centre post (CAB1 sign and gauge) are cut out of the model while in Cab view.
+    //        The cut is made by position, measured from the driver's eye, so it does not depend on material names:
+    //        every triangle that lies completely inside the cut volume is left out of a copy of the mesh, which is swapped in
+    //        for Cab view and swapped back for every other view (outside views are untouched).
     // Locos without an interior (WAP-4, EOG-1, box-built locos) keep the built-in cab, lowered a little for the same reason.
     //
     // To tune the view: CabModelEyeUp bigger = windows lower on the screen and more track visible (too big and the roof shows);
-    // CabModelPitch more negative = look further down.
+    // CabModelPitch more negative = look further down. CabCut* set what is removed in front of the eye (metres).
     public partial class Main
     {
         const float CabModelEyeUp = .38f;       // metres the eye is raised inside the model cab
         const float CabModelPitch = -.04f;      // radians; negative looks down
         const float CabBuiltinDrop = .10f;      // metres the built-in cab (dash and frame) is lowered, so more track shows above the dash
 
+        const float CabCutNear = .35f;          // the cut starts this far in front of the eye
+        const float CabCutFar = 6f;             // ... and ends this far in front of it
+        const float CabCutHalfW = 1.10f;        // half width of the window cut (slats, glass)
+        const float CabCutBottom = -.10f;       // bottom of the cut, relative to eye height: just above the dash ledge
+        const float CabCutTop = .60f;           // top of the window cut, relative to eye height
+        const float CabCutPillarW = .38f;       // half width of the centre post cut
+        const float CabCutPillarTop = 1.40f;    // the centre post is cut up to the roof
+
         readonly List<KeyValuePair<MeshInstance3D, int>> cabGlass = new List<KeyValuePair<MeshInstance3D, int>>();
         Node3D cabGlassOwner; bool cabGlassOn;
+
+        class CabCut { public MeshInstance3D Mi; public Mesh Orig, Cut; }
+        readonly List<CabCut> cabCuts = new List<CabCut>();
+        bool cabCutBuilt, cabCutOn;
 
         static bool CabNameExcluded(string s)
         {
@@ -77,17 +92,112 @@ namespace TNBCY
             foreach (Node ch in n.GetChildren()) CabCollectGlass(ch);
         }
 
-        // Clears (on = true) or restores (on = false) the glass surfaces of the player's loco model. Only does work when the state changes.
+        // p is a point in the loco's own space (+Z = front); ze / ye = where the driver's eye is in that space.
+        static bool CabInCut(Vector3 p, float ze, float ye)
+        {
+            float dz = p.Z - ze, dy = p.Y - ye;
+            if (dz < CabCutNear || dz > CabCutFar || dy < CabCutBottom) return false;
+            float ax = Mathf.Abs(p.X);
+            return (dy < CabCutTop && ax < CabCutHalfW) || (dy < CabCutPillarTop && ax < CabCutPillarW);
+        }
+
+        // A copy of src without the triangles that lie completely inside the cut volume; null when nothing would be removed.
+        // t = this mesh's transform relative to the loco node.
+        ArrayMesh CabCutMesh(Mesh src, Transform3D t, float ze, float ye)
+        {
+            var box = new Aabb(new Vector3(-CabCutHalfW, ye + CabCutBottom, ze + CabCutNear), new Vector3(2f * CabCutHalfW, CabCutPillarTop - CabCutBottom, CabCutFar - CabCutNear));
+            if (!(t * src.GetAabb()).Intersects(box)) return null;
+            int cnt = src.GetSurfaceCount();
+            var arr = new Godot.Collections.Array[cnt];
+            var idxNew = new int[cnt][];
+            bool changed = false;
+            for (int s = 0; s < cnt; s++)
+            {
+                arr[s] = src.SurfaceGetArrays(s);
+                if (src.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
+                var vv = arr[s][(int)Mesh.ArrayType.Vertex];
+                var iv = arr[s][(int)Mesh.ArrayType.Index];
+                if (vv.VariantType == Variant.Type.Nil || iv.VariantType == Variant.Type.Nil) continue;
+                var verts = vv.AsVector3Array();
+                var idx = iv.AsInt32Array();
+                var inside = new bool[verts.Length];
+                for (int i = 0; i < verts.Length; i++) inside[i] = CabInCut(t * verts[i], ze, ye);
+                var keep = new List<int>(idx.Length);
+                for (int i = 0; i + 2 < idx.Length; i += 3)
+                {
+                    if (inside[idx[i]] && inside[idx[i + 1]] && inside[idx[i + 2]]) continue;
+                    keep.Add(idx[i]); keep.Add(idx[i + 1]); keep.Add(idx[i + 2]);
+                }
+                if (keep.Count == idx.Length) continue;
+                if (keep.Count == 0) { keep.Add(idx[0]); keep.Add(idx[0]); keep.Add(idx[0]); }     // a surface may not be empty: one degenerate triangle
+                idxNew[s] = keep.ToArray(); changed = true;
+            }
+            if (!changed) return null;
+            var am = new ArrayMesh();
+            for (int s = 0; s < cnt; s++)
+            {
+                if (idxNew[s] != null) arr[s][(int)Mesh.ArrayType.Index] = Variant.From(idxNew[s]);
+                am.AddSurfaceFromArrays(src.SurfaceGetPrimitiveType(s), arr[s]);
+                am.SurfaceSetMaterial(s, src.SurfaceGetMaterial(s));
+            }
+            return am;
+        }
+
+        void CabCollectCuts(Node n, Node3D holder, float ze, float ye)
+        {
+            if (n is MeshInstance3D mi && mi.Mesh != null)
+            {
+                var t = Transform3D.Identity;
+                Node p = mi;
+                while (p != null && p != holder) { if (p is Node3D p3) t = p3.Transform * t; p = p.GetParent(); }
+                var cut = CabCutMesh(mi.Mesh, t, ze, ye);
+                if (cut != null) cabCuts.Add(new CabCut { Mi = mi, Orig = mi.Mesh, Cut = cut });
+            }
+            foreach (Node ch in n.GetChildren()) CabCollectCuts(ch, holder, ze, ye);
+        }
+
+        // Swaps a mesh and keeps the per-surface material overrides (hidden wheels, cleared glass).
+        static void CabSwapMesh(CabCut c, Mesh m)
+        {
+            var mi = c.Mi;
+            int cnt = m.GetSurfaceCount();
+            var ov = new Material[cnt];
+            int have = mi.Mesh != null ? mi.Mesh.GetSurfaceCount() : 0;
+            for (int s = 0; s < cnt && s < have; s++) ov[s] = mi.GetSurfaceOverrideMaterial(s);
+            mi.Mesh = m;
+            for (int s = 0; s < cnt; s++) if (ov[s] != null) mi.SetSurfaceOverrideMaterial(s, ov[s]);
+        }
+
+        // Cab view on (on = true) or off. Clears the glass surfaces and swaps in the cut meshes of the player's loco model.
+        // The meshes are prepared the first time Cab view is needed (during the briefing); after that it only does work when the state changes.
         void CabModelApply(bool on)
         {
             if (playerVis == null || playerVis.Cars.Count == 0) return;
             var node = playerVis.Cars[0];
             if (node == null) return;
-            if (node != cabGlassOwner) { cabGlass.Clear(); cabGlassOn = false; cabGlassOwner = node; CabCollectGlass(node); }
-            if (on == cabGlassOn) return;
-            cabGlassOn = on;
-            foreach (var kv in cabGlass)
-                if (IsInstanceValid(kv.Key)) kv.Key.SetSurfaceOverrideMaterial(kv.Value, on ? HideMat() : null);
+            if (node != cabGlassOwner)
+            {
+                cabGlass.Clear(); cabGlassOn = false; cabCuts.Clear(); cabCutBuilt = false; cabCutOn = false;
+                cabGlassOwner = node; CabCollectGlass(node);
+            }
+            if (on && !cabCutBuilt)
+            {
+                cabCutBuilt = true;
+                float len = sc.Train.Cars[0].Length;
+                CabCollectCuts(node, node, len * .5f - 2.8f, 3.3f + CabModelEyeUp);
+            }
+            if (on != cabCutOn)
+            {
+                cabCutOn = on;
+                foreach (var c in cabCuts)
+                    if (IsInstanceValid(c.Mi)) CabSwapMesh(c, on ? c.Cut : c.Orig);
+            }
+            if (on != cabGlassOn)
+            {
+                cabGlassOn = on;
+                foreach (var kv in cabGlass)
+                    if (IsInstanceValid(kv.Key)) kv.Key.SetSurfaceOverrideMaterial(kv.Value, on ? HideMat() : null);
+            }
         }
     }
 }
