@@ -1,3 +1,8 @@
+TNBCY v5.39 / APK 84
+- Secunderabad, 4 km around the station: ground now uses your photo, dark with a little mud, plus grass-soil patches (more towards the edge).
+- Track formation under and beside the ballast uses the stone photo, no green; the strip beside the ballast is wider so it shows.
+- Outside 4 km nothing changes; the edge blends in smoothly. The in-game label reads v84.
+
 TNBCY v5.38 / APK 83
 - Resized speedometer and clock into compact top-left chips matching the CAM button height.
 - Arranged speedometer, time and CAM side by side in one horizontal row.
