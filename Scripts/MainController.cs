@@ -79,6 +79,31 @@ namespace TNBCY
             if (ccPendingAi != null && trainsList.Remove(ccPendingAi)) trainsList.Insert(0, ccPendingAi);
         }
 
+        // v5.39: every timetable service that is not the player's train and not the first AI train is an extra AI train.
+        // It stops only where its timetable says, leaves at its departure time, and leaves the game after its last station.
+        void CcConfigureExtras()
+        {
+            if (sc == null || ccSchedules == null) return;
+            int clock = ScheduleStore.ParseTime(sc.Net.clockStart);
+            foreach (var xd in sc.Extras)
+            {
+                var entry = xd.Option != null ? ccSchedules.EntryFor(xd.Option) : null;
+                if (entry == null) continue;
+                if (entry.stops != null && entry.stops.Count > 0)
+                    foreach (var st in sc.Graph.Stations)
+                    {
+                        if (!st.Stop) continue;
+                        string b = RailTools.BaseName(st.Name); bool stops = false;
+                        foreach (var stp in entry.stops)
+                            if (string.Equals(RailTools.BaseName(stp.station), b, System.StringComparison.OrdinalIgnoreCase)) { stops = true; break; }
+                        if (!stops) xd.Served.Add(st);
+                    }
+                if (!string.IsNullOrEmpty(entry.finalStop)) xd.FinalBase = RailTools.BaseName(entry.finalStop);
+                int dep = ScheduleStore.ParseTime(ccSchedules.DepartureText(entry));
+                xd.DepartAt = (dep >= 0 && clock >= 0) ? Mathf.Clamp((dep - clock) * 60f, 60f, 900f) : 60f;
+            }
+        }
+
         void CcTick(float dt)
         {
             if (ccButton != null && ccCentre != null && pauseOverlay != null)
@@ -100,6 +125,7 @@ namespace TNBCY
                     ccPendingAi = null;
                     ccSchedules.ApplyToGame();                                      // normal list order again
                     ccDispatch.Begin(sc, player, ai);
+                    CcConfigureExtras();
                 }
                 else ccDispatch.End();
             }
