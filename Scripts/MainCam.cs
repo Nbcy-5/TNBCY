@@ -67,24 +67,25 @@ namespace TNBCY
 
             int mode = activeMode; var up = Vector3.Up;
             T.PointAt(T.Odo, out var p, out var d);
-            bool modelCab = mode == 0 && CabModelActive();         // v5.45: the loco model's own cab interior is used instead of the built-in cab
-            cam.Fov = mode == 0 ? 72f : 62f; cabRig.Visible = mode == 0 && !modelCab; touch.ShowCoachButtons = mode == 1 || mode == 5;
-            float nn = mode == 0 ? .12f : .5f;                    // a larger near plane in outside views gives the depth buffer 4x more precision (less flicker)
+            // Use one purpose-built panoramic cab interior for every locomotive. Hide only the leading loco shell in Cab view;
+            // the train, track, scenery and all exterior camera modes remain unchanged.
+            bool modelCab = false;
+            cam.Fov = mode == 0 ? 76f : 62f; cabRig.Visible = mode == 0; touch.ShowCoachButtons = mode == 1 || mode == 5;
+            float nn = mode == 0 ? .12f : .5f;
             if (!Mathf.IsEqualApprox(cam.Near, nn)) cam.Near = nn;
             RideUpdate(dt, T, Mathf.Atan2(d.X, d.Z));
-            CabModelApply(modelCab);                              // windscreen glass of the model: clear in Cab view, normal in other views
-            if (modelCab) playerVis.Cars[0].Visible = true;       // the loco model stays visible so its interior is seen
+            CabModelApply(false);
+            if (playerVis != null && playerVis.Cars.Count > 0) playerVis.Cars[0].Visible = mode != 0;
             Vector3 pos, look;
 
             if (mode == 0)
             {
                 T.PointAt(T.Odo - 2.8f, out var cp, out var cd);
                 var b = Basis.LookingAt(cd, up) * new Basis(Vector3.Back, ride.Rot.Z) * new Basis(Vector3.Right, ride.Rot.X);
-                if (modelCab) b = b * new Basis(Vector3.Right, CabModelPitch);                       // look a little down: more track in view
-                else cabRig.Position = new Vector3(0f, -CabBuiltinDrop, 0f);                        // built-in cab sits lower: more track above the dash
-                pos = cp + up * (3.3f + (modelCab ? CabModelEyeUp : 0f)) + b * new Vector3(ride.Pos.X, ride.Pos.Y, 0f);
+                cabRig.Position = new Vector3(0f, -0.08f, 0f);
+                pos = cp + up * 3.25f + b * new Vector3(ride.Pos.X, ride.Pos.Y, 0f);
                 cam.GlobalTransform = new Transform3D(b, pos);
-                UpdateCab(!modelCab);
+                UpdateCab(true);
                 return;
             }
             UpdateCab(false);

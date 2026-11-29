@@ -170,28 +170,33 @@ namespace TNBCY
         void BuildCab()
         {
             cabRig = new Node3D(); cam.AddChild(cabRig); cabRig.Visible = false;
-            var cream = Mat(new Color(.80f, .76f, .64f)); var dark = Mat(new Color(.09f, .10f, .12f)); var panelC = Mat(new Color(.16f, .18f, .21f));
-            var ceil = Mat(new Color(.86f, .85f, .80f)); var rubber = Mat(new Color(.06f, .06f, .07f)); var metal = Solid(new Color(.65f, .67f, .72f), .8f, .35f);
+            var cream = Mat(new Color(.40f, .43f, .42f)); var dark = Mat(new Color(.055f, .065f, .075f)); var panelC = Mat(new Color(.10f, .15f, .16f));
+            var ceil = Mat(new Color(.25f, .28f, .28f)); var rubber = Mat(new Color(.025f, .03f, .035f)); var metal = Solid(new Color(.48f, .52f, .53f), .8f, .45f);
+            var trim = Solid(new Color(.16f, .19f, .20f), .25f, .55f);
             var lamp = Solid(Colors.White); lamp.EmissionEnabled = true; lamp.Emission = new Color(.9f, .9f, .8f);
             Box(cabRig, new Vector3(0f, -1.6f, -.3f), Basis.Identity, new Vector3(2.9f, .1f, 3.4f), rubber);
+            // Panoramic windscreen: one broad centre pane, thick outer pillars and a narrow roof header.
+            // The opening is empty so the live railway world remains fully visible.
             foreach (float sx in new[] { -1f, 1f })
             {
-                Box(cabRig, new Vector3(sx * 1.45f, -.98f, -.2f), Basis.Identity, new Vector3(.1f, 1.25f, 2.6f), cream);
-                Box(cabRig, new Vector3(sx * 1.45f, .78f, -.2f), Basis.Identity, new Vector3(.1f, .45f, 2.6f), cream);
-                Box(cabRig, new Vector3(sx * 1.45f, -.3f, .8f), Basis.Identity, new Vector3(.1f, 2.6f, .8f), cream);
-                Box(cabRig, new Vector3(sx * 1.45f, .1f, -1.5f), Basis.Identity, new Vector3(.12f, 1.2f, .14f), dark);
-                Box(cabRig, new Vector3(sx * 1.26f, .28f, -1.6f), new Basis(Vector3.Back, -sx * .22f), new Vector3(.30f, 2.2f, .22f), dark);      // heavy raked windscreen pillars
-                Box(cabRig, new Vector3(sx * .81f, -.083f, -1.55f), new Basis(Vector3.Back, -sx * .95f), new Vector3(.03f, 1.3f, .02f), dark);    // long wiper arms
-                Box(cabRig, new Vector3(sx * .30f, -.45f, -1.55f), Basis.Identity, new Vector3(.07f, .05f, .05f), metal);                       // wiper pivots
+                Box(cabRig, new Vector3(sx * 1.43f, -.98f, -.05f), Basis.Identity, new Vector3(.14f, 1.18f, 2.9f), cream);
+                Box(cabRig, new Vector3(sx * 1.43f, .82f, -.05f), Basis.Identity, new Vector3(.14f, .28f, 2.9f), ceil);
+                Box(cabRig, new Vector3(sx * 1.43f, -.22f, .92f), Basis.Identity, new Vector3(.14f, 1.95f, .16f), dark);
+                Box(cabRig, new Vector3(sx * 1.43f, -.18f, -1.48f), Basis.Identity, new Vector3(.14f, 1.9f, .16f), dark);
+                Box(cabRig, new Vector3(sx * 1.27f, .28f, -1.58f), new Basis(Vector3.Back, -sx * .18f), new Vector3(.24f, 2.12f, .20f), dark);
+                Box(cabRig, new Vector3(sx * .82f, -.12f, -1.55f), new Basis(Vector3.Back, -sx * .86f), new Vector3(.026f, 1.18f, .018f), rubber);
+                Box(cabRig, new Vector3(sx * .30f, -.49f, -1.54f), Basis.Identity, new Vector3(.075f, .045f, .045f), metal);
+                Box(cabRig, new Vector3(sx * 1.40f, -.35f, -.24f), Basis.Identity, new Vector3(.20f, .055f, 2.42f), trim);
             }
-            Box(cabRig, new Vector3(0f, .3f, -1.6f), Basis.Identity, new Vector3(.12f, 2.0f, .18f), dark);       // centre pillar
-            Box(cabRig, new Vector3(0f, .98f, -1.6f), Basis.Identity, new Vector3(2.9f, .2f, .28f), dark);       // header
-            Box(cabRig, new Vector3(0f, .80f, -1.38f), new Basis(Vector3.Right, .10f), new Vector3(2.7f, .05f, .6f), Mat(new Color(.52f, .53f, .52f)));    // grey sun blind
-            Box(cabRig, new Vector3(0f, 1.0f, -.2f), Basis.Identity, new Vector3(2.9f, .08f, 2.8f), ceil);
+            Box(cabRig, new Vector3(0f, .98f, -1.58f), Basis.Identity, new Vector3(2.72f, .16f, .24f), dark);
+            Box(cabRig, new Vector3(0f, -.16f, -1.58f), Basis.Identity, new Vector3(2.60f, .075f, .16f), trim);
+            Box(cabRig, new Vector3(0f, 1.0f, -.2f), Basis.Identity, new Vector3(2.9f, .12f, 2.8f), ceil);
+            Box(cabRig, new Vector3(0f, .91f, -.35f), Basis.Identity, new Vector3(2.72f, .035f, 1.7f), trim);
             Box(cabRig, new Vector3(0f, .95f, -.3f), Basis.Identity, new Vector3(.5f, .04f, .2f), lamp);
             Box(cabRig, new Vector3(0f, -1.05f, -1.15f), Basis.Identity, new Vector3(2.9f, 1.1f, 1.0f), dark);   // console body (top at -0.5)
-            Box(cabRig, new Vector3(0f, -.48f, -1.2f), Basis.Identity, new Vector3(2.9f, .06f, .9f), panelC);
-            Box(cabRig, new Vector3(0f, -.22f, -1.28f), Basis.Identity, new Vector3(1.45f, .5f, .3f), dark);     // instrument hood
+            Box(cabRig, new Vector3(0f, -.48f, -1.2f), new Basis(Vector3.Right, -.13f), new Vector3(2.92f, .10f, .98f), panelC);
+            Box(cabRig, new Vector3(0f, -.22f, -1.28f), new Basis(Vector3.Right, -.10f), new Vector3(1.45f, .5f, .32f), dark);
+            Box(cabRig, new Vector3(0f, -.56f, -.78f), Basis.Identity, new Vector3(2.86f, .10f, .34f), trim);
             foreach (float sx in new[] { -1f, 1f }) Box(cabRig, new Vector3(sx * 1.0f, -.50f, -.88f), new Basis(Vector3.Right, .3f), new Vector3(.9f, .08f, .7f), panelC);
 
             gaugeVp = new SubViewport { Size = new Vector2I(1536, 448), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, TransparentBg = false, Disable3D = true };
