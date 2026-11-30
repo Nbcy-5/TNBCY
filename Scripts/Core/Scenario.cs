@@ -279,13 +279,12 @@ namespace TNBCY
                 };
                 var reverseVia = new List<List<float>>();
                 for (int i = via.Count - 1; i >= 0; i--) reverseVia.Add(new List<float>(via[i]));
-                bool reverseNeedsStartFrog = true;
-                foreach (var incoming in graph.AllEdges)
-                    if (incoming.To == to && !incoming.Turnout && incoming != toMain) { reverseNeedsStartFrog = false; break; }
+                // The reverse move is also a real diverging turnout. It needs its own blades,
+                // inner-rail clearance and frog even where another reverse route already enters this node.
                 var reverse = new EdgeSpec
                 {
                     id = twinId, fromNode = toMirror.Id, toNode = fromMirror.Id,
-                    turnout = reverseNeedsStartFrog ? "R" : "", via = reverseVia,
+                    turnout = "R", via = reverseVia,
                     gradientPermil = 0f, curveRadiusM = 800f, speedLimitKmh = 25f,
                     virt = true, crossover = true, twinOf = id, dir = "D", baseId = twinId, baseStart = 0f
                 };
@@ -293,6 +292,7 @@ namespace TNBCY
                 net.edges.Add(reverse);
                 AddYardApproachSignal(net, graph, from, fromMain.Dir, id + "-U");
                 AddYardApproachSignal(net, graph, toMirror, toMain.Twin.Dir, id + "-D");
+                float chord = from.Pos.DistanceTo(to.Pos);
                 GD.Print("Secunderabad station ladder: " + id + " (" + Mathf.RoundToInt(chord) + " m); default MAIN retained");
                 return true;
             }

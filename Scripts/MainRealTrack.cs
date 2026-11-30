@@ -352,18 +352,45 @@ void fragment() {
             var green = Mat(new Color(.15f, .35f, .22f)); var dark = Mat(new Color(.12f, .12f, .14f));
             foreach (var n in sc.Graph.Switches)
             {
-                var main = n.Outs[0]; var lp = n.Outs[1]; Vector3 d = main.DirAt(0f), r = Right(d);
-                if (main.Virtual && !lp.Crossover) continue;                // v5.29: the points of a hidden twin are the frog of the real track: nothing to draw
-                float ms = lp.InnerStart;                                    // the machine stands on the side away from the diverging track
-                Box(this, n.Pos + r * (3.0f * ms) + Vector3.Up * .45f, Basis.LookingAt(d, Vector3.Up), new Vector3(.5f, .9f, .7f), green);       // point machine
-                Box(this, n.Pos + r * (2.2f * ms) + Vector3.Up * .3f, Basis.LookingAt(d, Vector3.Up), new Vector3(1.8f, .08f, .15f), dark);      // drive rod
-                Vector3 ra = Right(lp.DirAt(0f));
-                RailPiece(lp.PosAt(0f) + ra * (RailG * lp.InnerStart), lp.PosAt(TongueLen) + Right(lp.DirAt(TongueLen)) * (RailG * lp.InnerStart));   // switch rail of the diverging line
-                Box(this, lp.PosAt(2.5f) + Vector3.Up * .42f, Basis.LookingAt(lp.DirAt(2.5f), Vector3.Up), new Vector3(2.0f, .05f, .12f), dark);   // stretcher bar
-                if (lp.Turnout && lp.SkipStart > 0f) RTAddFrog(lp, lp.SkipStart, main, Mathf.Min(lp.SkipStart, main.Length));
+                if (n.Outs == null || n.Outs.Count < 2) continue;
+                var main = n.Outs[0]; Vector3 d = main.DirAt(0f), r = Right(d);
+                // Every branch after MAIN is a separate turnout route. Drawing only Outs[1]
+                // left later ladder legs without blades or frog hardware.
+                for (int branchIndex = 1; branchIndex < n.Outs.Count; branchIndex++)
+                {
+                    var lp = n.Outs[branchIndex];
+                    if (lp == null || (!lp.Turnout && !lp.Crossover)) continue;
+                    if (main.Virtual && !lp.Crossover) continue; // hidden twin points are represented by the physical-direction turnout
+
+                    float ms = Mathf.Abs(lp.InnerStart) > .1f ? lp.InnerStart : 1f;
+                    // Keep each point machine and its short drive link outside every neighbouring rail envelope.
+                    float preferredSide = -3.0f * ms;
+                    float machineSide = FxFindSafeSide(main, 0f, preferredSide, 3.25f, 18f, 2.0f);
+                    if (Mathf.Abs(machineSide) < .1f) machineSide = preferredSide >= 0f ? 28f : -28f;
+                    Vector3 branchShift = d * ((branchIndex - 1) * 1.25f);
+                    Vector3 machinePos = n.Pos - r * machineSide + branchShift;
+                    Box(this, machinePos + Vector3.Up * .45f, Basis.LookingAt(d, Vector3.Up), new Vector3(.5f, .9f, .7f), green);
+
+                    Vector3 towardSwitch = (n.Pos + branchShift - machinePos).Normalized();
+                    Vector3 rodPos = machinePos + towardSwitch * .45f;
+                    Box(this, rodPos + Vector3.Up * .3f, Basis.LookingAt(d, Vector3.Up), new Vector3(.65f, .08f, .12f), dark);
+
+                    Vector3 ra = Right(lp.DirAt(0f));
+                    RailPiece(lp.PosAt(0f) + ra * (RailG * lp.InnerStart),
+                              lp.PosAt(TongueLen) + Right(lp.DirAt(TongueLen)) * (RailG * lp.InnerStart));
+                    Box(this, lp.PosAt(2.5f) + Vector3.Up * .42f, Basis.LookingAt(lp.DirAt(2.5f), Vector3.Up),
+                        new Vector3(2.0f, .05f, .12f), dark);
+                    if (lp.Turnout && lp.SkipStart > 0f)
+                        RTAddFrog(lp, lp.SkipStart, main, Mathf.Min(lp.SkipStart, main.Length));
+                }
             }
+            // Draw the merge-end frog/check rails for every turnout edge, in both running directions.
             foreach (var e in sc.Graph.Edges.Values)
-                if (e.Turnout && e.SkipEnd > 0f) { var m = MainOf(e, false); if (m != null) RTAddFrog(e, e.Length - e.SkipEnd, m, Mathf.Max(0f, m.Length - e.SkipEnd)); }
+                if (e.Turnout && e.SkipEnd > 0f)
+                {
+                    var m = MainOf(e, false);
+                    if (m != null) RTAddFrog(e, e.Length - e.SkipEnd, m, Mathf.Max(0f, m.Length - e.SkipEnd));
+                }
             try { RTCrossoverFrogs(); } catch (System.Exception ex) { GD.PrintErr("Crossover crossing frogs not added: " + ex.Message); }
         }
 

@@ -1,3 +1,10 @@
+TNBCY v5.71 / APK 116
+- Fixed the v115 C# build error by restoring the crossover length used in the station-ladder diagnostic.
+- Every route branching from a Secunderabad switch now receives its own switch rail, point mechanism, drive link and start/merge frog treatment; no additional crossover leg is left unrendered.
+- Both directions of each new crossover are treated as physical turnouts, so reverse movements also receive inner-rail clearance and frogs.
+- Point machines and drive links are placed clear of neighbouring running rails; added branch hardware is spaced along the switch instead of stacking at one spot.
+- Retained the v115 platform connections, approach-mounted guarded signals, MAIN defaults and dispatcher route control.
+
 TNBCY v5.70 / APK 115
 - Completed the Secunderabad throat ladder with a direct Platform 2–Platform 1 link and a direct Platform 3–Platform 4 crossover; corrected the Platform 1–Platform 4 throat attachment.
 - Platforms 1–6 have connected two-way route paths through the P1/P3/P4/P5/P6 ladders and the P2/P1/P4 links, all beyond platform stopping sections.
