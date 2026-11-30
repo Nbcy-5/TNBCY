@@ -133,7 +133,9 @@ void fragment() {
             }
             if (secIdx % 2 == 0)                                                                    // hanging platform number board
             {
-                string num = e.Id == "sc_yard_a" || e.Id == "sc_yard_b" ? "3" : (e.Id == "sc_yard_c" || e.Id == "sc_yard_d" ? "4" : (e.Id.Length > 0 && e.Id[0] == 'd' ? "1" : "2"));
+                int platformNo = PfNo(e.Id);
+                if (platformNo == 0) platformNo = 1;
+                string num = platformNo.ToString();
                 Vector3 bp = pp + rr * 5.7f + up * 4.2f;
                 secSign.Add(Xf(qq, bp, new Vector3(2.6f, 1.0f, .08f)));
                 FxInit();

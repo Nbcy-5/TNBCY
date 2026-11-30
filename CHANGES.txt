@@ -1,3 +1,10 @@
+TNBCY v5.69 / APK 114
+- Secunderabad platform faces are numbered independently from left to right: d0=1, u17=2, A=3, B=4, C=5 and D=6; signs show the correct number on each face.
+- Updated all forward and reverse Secunderabad stop names and dispatcher labels to match Platforms 1–6.
+- Added a second set of drawn crossover ladder legs in the Ghatkesar-side throat, outside the platform limits; kept the opposite throat's existing ladder.
+- Added paired reverse-direction links and guarded signals; all crossover legs default to MAIN, AI trains continue to avoid crossovers, and the dispatcher retains routing control.
+- Reused the cast-frog, wing-rail and check-rail meshes at turnout ends and added those same frogs at intermediate track intersections. No crossover is placed between platform sections.
+
 TNBCY v5.68 / APK 113
 - Secunderabad yard: removed all nine crossovers between adjacent platform tracks; platforms no longer have unwanted cross-links.
 - Removed yellow crossover boards and orange marker posts from the Secunderabad yard and its main-line junctions.

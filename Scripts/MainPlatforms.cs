@@ -47,27 +47,25 @@ namespace TNBCY
             return best;
         }
 
-        // Platform number of the track's face: P1 d0 | d0 u17 | P2 u17 A | A B | P3 B C | C D | P4 D
+        // One number per track face, left to right: d0=P1, u17=P2, A=P3, B=P4, C=P5, D=P6.
+        // Accept split edge ids and hidden reverse twins as well as the original route-file names.
         static int PfNo(string id)
         {
-            switch (id)
-            {
-                case "d0": return 1;
-                case "u17": return 2;
-                case "sc_yard_a": return 2;
-                case "sc_yard_b": case "sc_yard_c": return 3;
-                case "sc_yard_d": return 4;
-                default: return 0;
-            }
+            if (string.IsNullOrEmpty(id)) return 0;
+            if (id.StartsWith("r~", System.StringComparison.Ordinal)) id = id.Substring(2);
+            if (id == "d0" || id.StartsWith("d0~", System.StringComparison.Ordinal)) return 1;
+            if (id == "u17" || id.StartsWith("u17~", System.StringComparison.Ordinal)) return 2;
+            if (id.StartsWith("sc_yard_a", System.StringComparison.Ordinal)) return 3;
+            if (id.StartsWith("sc_yard_b", System.StringComparison.Ordinal)) return 4;
+            if (id.StartsWith("sc_yard_c", System.StringComparison.Ordinal)) return 5;
+            if (id.StartsWith("sc_yard_d", System.StringComparison.Ordinal)) return 6;
+            return 0;
         }
 
-        static string PfLabel(TEdge a, TEdge b)
+        static string PfLabel(TEdge edge)
         {
-            int x = PfNo(a.Id), y = b == null ? 0 : PfNo(b.Id);
-            if (x == 0) x = y;
-            if (y == 0) y = x;
-            if (x == 0) return null;
-            return x == y ? "PLATFORM " + x : "PLATFORM " + System.Math.Min(x, y) + " / " + System.Math.Max(x, y);
+            int n = edge == null ? 0 : PfNo(edge.Id);
+            return n == 0 ? null : "PLATFORM " + n;
         }
 
         // The foot-over-bridge stairs come down here: no roof, lights or benches.
@@ -80,7 +78,7 @@ namespace TNBCY
         }
 
         // One 40 m piece of a platform. w = width, far = a track runs along the far edge too.
-        void PfPiece(TEdge e, float s0, float e1, float sm, float w, bool far, bool endPiece, string label, TStation secSt)
+        void PfPiece(TEdge e, float s0, float e1, float sm, float w, bool far, bool endPiece, string label, string reverseLabel, TStation secSt)
         {
             if (secSt != null) RTSecInitFob(secSt);
             float len = e1 - s0, mid = (s0 + e1) * .5f; secIdx++;
@@ -166,9 +164,10 @@ namespace TNBCY
                 secSign.Add(Xf(qq, bp, new Vector3(Mathf.Min(2.6f, w - 1.0f), 1.0f, .08f)));
                 FxInit();
                 var r1 = FxRoot(Basis.LookingAt(dd, up), bp - dd * .05f); var r2 = FxRoot(Basis.LookingAt(-dd, up), bp + dd * .05f);
-                float em = label.Length > 12 ? .34f : .5f;
-                Far(FxText(r1, label, Vector3.Zero, em, Colors.White), 160f);
-                Far(FxText(r2, label, Vector3.Zero, em, Colors.White), 160f);
+                string otherFace = string.IsNullOrEmpty(reverseLabel) ? label : reverseLabel;
+                float em1 = label.Length > 12 ? .34f : .5f, em2 = otherFace.Length > 12 ? .34f : .5f;
+                Far(FxText(r1, label, Vector3.Zero, em1, Colors.White), 160f);
+                Far(FxText(r2, otherFace, Vector3.Zero, em2, Colors.White), 160f);
             }
         }
 
@@ -214,7 +213,8 @@ namespace TNBCY
                         }
                         else if (pass == 1) continue;
                         if (pass == 0) w0 = w;
-                        string label = sec ? PfLabel(st.Edge, far ? nb : null) : null;
+                        string label = sec ? PfLabel(st.Edge) : null;
+                        string reverseLabel = sec ? (far ? PfLabel(nb) : label) : null;
 
                         var e = st.Edge; float hi = Mathf.Min(e.Length, st.Offset + 10f), remain = PlatLen;
                         for (int guard = 0; remain > 1f && e != null && guard < 6; guard++)
@@ -223,7 +223,7 @@ namespace TNBCY
                             for (float s0 = lo; s0 < hi - 1f; s0 += Piece)
                             {
                                 float e1 = Mathf.Min(s0 + Piece, hi);
-                                PfPiece(e, s0, e1, sm, w, far, e1 >= hi - .5f || s0 <= lo + .5f, label, sec ? st : null);
+                                PfPiece(e, s0, e1, sm, w, far, e1 >= hi - .5f || s0 <= lo + .5f, label, reverseLabel, sec ? st : null);
                             }
                             if (guard == 0) PfRamp(e, hi, 1f, sm, w);
                             if (lo > 0f || remain - (hi - lo) <= 1f || PredOf(e) == null) PfRamp(e, lo, -1f, sm, w);

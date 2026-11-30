@@ -26,6 +26,7 @@ namespace TNBCY
             // v5.29: expand the route's "limits" (stations, loops, halts) into reverse-direction track, crossovers and signals. A fault here must never stop the game.
             try { LimitBuilder.Expand(net); } catch (System.Exception ex) { GD.PrintErr("Limits not applied: " + ex.Message); }
             try { AddYardLinks(net); } catch (System.Exception ex) { GD.PrintErr("Yard link not added: " + ex.Message); }
+            try { AddYardLadders(net); } catch (System.Exception ex) { GD.PrintErr("Yard ladders not added: " + ex.Message); }
             Graph = TrackGraph.Build(net);
             // v64: a train always starts ON its platform. If the route's start point is not at the platform of the non-stopping start station
             // on that edge (e.g. the platform was moved), the start is snapped to that platform's stop mark.
@@ -193,6 +194,99 @@ namespace TNBCY
                 net.signals.Add(new NetSignalSpec { id = "SC-YARD-DOWN-EXIT", edge = tailId, offsetM = 20f, held = false, holdSeconds = 20f, dir = "D", guard = true });
 
             GD.Print("Secunderabad: removed hidden shortcut; real " + Mathf.RoundToInt(start.DistanceTo(join)) + " m Down crossover joins d1");
+        }
+
+        // v5.69: extra Secunderabad Ghatkesar-throat ladders. All new legs are outside the platform limits.
+        // Existing through edges stay first in each node's Outs list, so every switch defaults to MAIN.
+        static TNode YardFreeNodeNear(TrackGraph graph, string prefix, float targetZ)
+        {
+            TNode best = null; float bestDist = float.MaxValue;
+            foreach (var n in graph.Nodes.Values)
+            {
+                if (n == null || n.Outs == null || n.Outs.Count != 1) continue;
+                if (!n.Id.StartsWith(prefix, System.StringComparison.Ordinal)) continue;
+                if (n.Pos.Z > -1500f || n.Pos.Z < -2200f) continue;
+                float d = Mathf.Abs(n.Pos.Z - targetZ);
+                if (d < bestDist) { best = n; bestDist = d; }
+            }
+            return best;
+        }
+
+        static bool AddYardCrossover(NetworkSpec net, string fromId, string toId, string id)
+        {
+            try
+            {
+                string twinId = "r~" + id;
+                if (net.edges.Exists(e => e.id == id) || net.edges.Exists(e => e.id == twinId)) return true;
+                var graph = TrackGraph.Build(net);
+                TNode from, to;
+                if (!graph.Nodes.TryGetValue(fromId, out from) || !graph.Nodes.TryGetValue(toId, out to))
+                    throw new System.Exception("required throat node is missing (" + fromId + " -> " + toId + ")");
+                if (from.Outs.Count != 1 || to.Outs.Count < 1)
+                    throw new System.Exception("junction is already occupied or has no through track (" + fromId + ")");
+                TEdge fromMain = from.Outs[0], toMain = to.Outs[0];
+                if (fromMain.Twin == null || toMain.Twin == null)
+                    throw new System.Exception("two-way track twin is missing (" + fromId + " -> " + toId + ")");
+                if (to.Pos.Z <= from.Pos.Z + 20f)
+                    throw new System.Exception("crossover does not progress toward the station (" + fromId + " -> " + toId + ")");
+                Vector3 fromDir = fromMain.DirAt(0f), toDir = toMain.DirAt(0f);
+                if (fromDir.Dot(toDir) < 0.35f)
+                    throw new System.Exception("throat tracks do not share a compatible running direction (" + id + ")");
+                TNode fromMirror = fromMain.Twin.To, toMirror = toMain.Twin.To;
+                if (fromMirror == null || toMirror == null)
+                    throw new System.Exception("reverse junction node is missing (" + id + ")");
+                var via = YardCrossoverSpline(from.Pos, to.Pos, fromDir, toDir);
+                float chord = from.Pos.DistanceTo(to.Pos);
+                var edge = new EdgeSpec
+                {
+                    id = id, fromNode = fromId, toNode = toId, turnout = "R", via = via,
+                    gradientPermil = 0f, curveRadiusM = 800f, speedLimitKmh = 25f,
+                    crossover = true, dir = "U", baseId = id, baseStart = 0f
+                };
+                var reverseVia = new List<List<float>>();
+                for (int i = via.Count - 1; i >= 0; i--) reverseVia.Add(new List<float>(via[i]));
+                bool reverseNeedsStartFrog = true;
+                foreach (var incoming in graph.AllEdges)
+                    if (incoming.To == to && !incoming.Turnout && incoming != toMain) { reverseNeedsStartFrog = false; break; }
+                var reverse = new EdgeSpec
+                {
+                    id = twinId, fromNode = toMirror.Id, toNode = fromMirror.Id,
+                    turnout = reverseNeedsStartFrog ? "R" : "", via = reverseVia,
+                    gradientPermil = 0f, curveRadiusM = 800f, speedLimitKmh = 25f,
+                    virt = true, crossover = true, twinOf = id, dir = "D", baseId = twinId, baseStart = 0f
+                };
+                net.edges.Add(edge);
+                net.edges.Add(reverse);
+                float sigOff = Mathf.Min(25f, Mathf.Max(8f, chord * 0.12f));
+                if (!net.signals.Exists(x => x.id == id + "-U"))
+                    net.signals.Add(new NetSignalSpec { id = id + "-U", edge = id, offsetM = sigOff, held = false, holdSeconds = 20f, dir = "U", guard = true });
+                if (!net.signals.Exists(x => x.id == id + "-D"))
+                    net.signals.Add(new NetSignalSpec { id = id + "-D", edge = twinId, offsetM = sigOff, held = false, holdSeconds = 20f, dir = "D", guard = true });
+                GD.Print("Secunderabad Ghatkesar ladder: " + id + " (" + Mathf.RoundToInt(chord) + " m); default MAIN retained");
+                return true;
+            }
+            catch (System.Exception ex) { GD.PrintErr("Secunderabad crossover " + id + " not added: " + ex.Message); return false; }
+        }
+
+        static void AddYardLadders(NetworkSpec net)
+        {
+            if (net == null || net.nodes == null || net.edges == null || net.signals == null) return;
+            try
+            {
+                // P1 -> P3, P4 and the P5/P6 throat; reverse twins provide the return moves.
+                AddYardCrossover(net, "U~r~D~d0@2030", "SC_YARD_A_J1700", "xo_SC_yard_p1_p3");
+                AddYardCrossover(net, "U~r~D~d0@1800", "SC_YARD_B_J1600", "xo_SC_yard_p1_p4");
+                AddYardCrossover(net, "U~r~D900", "SC_YARD_C_J1300", "xo_SC_yard_p1_p5_p6");
+                // P2 has its own leg to P4; its existing entry ladder still reaches P3, P5 and P6.
+                var g = TrackGraph.Build(net);
+                TNode p2 = YardFreeNodeNear(g, "U~u17@", -1900f);
+                if (p2 != null) AddYardCrossover(net, p2.Id, "SC_YARD_B_J1400", "xo_SC_yard_p2_p4");
+                else GD.PrintErr("Secunderabad Platform 2 crossover not added: no free Up-main throat node");
+                // Direct bypass legs from P3 and P4 into the P5/P6 ladder at C1.
+                AddYardCrossover(net, "SC_YARD_A_J1700", "SC_YARD_C_J1300", "xo_SC_yard_p3_p5_p6");
+                AddYardCrossover(net, "SC_YARD_B_J1600", "SC_YARD_C_J1300", "xo_SC_yard_p4_p5_p6");
+            }
+            catch (System.Exception ex) { GD.PrintErr("Secunderabad throat ladder setup stopped safely: " + ex.Message); }
         }
 
         // v5.59: a train never starts on top of another one. If t overlaps a train that is already placed on the same edge, t is moved back so that

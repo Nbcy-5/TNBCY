@@ -364,6 +364,61 @@ void fragment() {
             }
             foreach (var e in sc.Graph.Edges.Values)
                 if (e.Turnout && e.SkipEnd > 0f) { var m = MainOf(e, false); if (m != null) RTAddFrog(e, e.Length - e.SkipEnd, m, Mathf.Max(0f, m.Length - e.SkipEnd)); }
+            try { RTCrossoverFrogs(); } catch (System.Exception ex) { GD.PrintErr("Crossover crossing frogs not added: " + ex.Message); }
+        }
+
+        static float RTCross2(Vector2 a, Vector2 b) { return a.X * b.Y - a.Y * b.X; }
+
+        static bool RTSegmentCrossing(Vector3 a, Vector3 b, Vector3 c, Vector3 d, out float ta, out float tb)
+        {
+            Vector2 p = new Vector2(a.X, a.Z), r = new Vector2(b.X - a.X, b.Z - a.Z);
+            Vector2 q = new Vector2(c.X, c.Z), v = new Vector2(d.X - c.X, d.Z - c.Z);
+            float den = RTCross2(r, v);
+            ta = 0f; tb = 0f;
+            if (Mathf.Abs(den) < 0.0001f) return false;
+            Vector2 qp = q - p;
+            ta = RTCross2(qp, v) / den;
+            tb = RTCross2(qp, r) / den;
+            return ta >= 0f && ta <= 1f && tb >= 0f && tb <= 1f;
+        }
+
+        void RTCrossoverFrogs()
+        {
+            if (sc == null || sc.Graph == null) return;
+            var edges = new List<TEdge>(sc.Graph.Edges.Values);
+            var seen = new HashSet<string>(); int count = 0;
+            for (int i = 0; i < edges.Count; i++)
+            {
+                TEdge e = edges[i];
+                if (e == null || !e.Crossover || e.Virtual || e.Pts.Count < 2) continue;
+                for (int j = 0; j < edges.Count; j++)
+                {
+                    TEdge m = edges[j];
+                    if (m == null || m == e || m.Virtual || m.Pts.Count < 2 || m.BaseId == e.BaseId) continue;
+                    if (m.Crossover && string.CompareOrdinal(m.Id, e.Id) < 0) continue;
+                    for (int a = 0; a + 1 < e.Pts.Count; a++)
+                    {
+                        Vector3 a0 = e.Pts[a], a1 = e.Pts[a + 1]; float aLen = a0.DistanceTo(a1);
+                        if (aLen < 0.1f) continue;
+                        for (int b = 0; b + 1 < m.Pts.Count; b++)
+                        {
+                            float ta, tb; Vector3 b0 = m.Pts[b], b1 = m.Pts[b + 1];
+                            if (!RTSegmentCrossing(a0, a1, b0, b1, out ta, out tb)) continue;
+                            float se = e.Cum[a] + ta * aLen;
+                            float sm = m.Cum[b] + tb * b0.DistanceTo(b1);
+                            if (se < 18f || e.Length - se < 18f || sm < 18f || m.Length - sm < 18f) continue;
+                            Vector3 pe = e.PosAt(se), pm = m.PosAt(sm);
+                            if (pe.DistanceTo(pm) > 0.75f) continue;
+                            Vector3 de = e.DirAt(se), dm = m.DirAt(sm);
+                            if (Mathf.Abs(de.X * dm.Z - de.Z * dm.X) < 0.10f) continue;
+                            string key = e.Id + "|" + m.Id + "|" + Mathf.RoundToInt(pe.X * 2f) + "|" + Mathf.RoundToInt(pe.Z * 2f);
+                            if (!seen.Add(key)) continue;
+                            RTAddFrog(e, se, m, sm); count++;
+                        }
+                    }
+                }
+            }
+            GD.Print("Additional cast frogs at crossover intersections: " + count);
         }
 
         float RTZoneStart(TEdge e, TEdge m)

@@ -2634,7 +2634,7 @@
   ],
   "stations": [
     {
-      "name": "Secunderabad Jn (SC)",
+      "name": "Secunderabad Jn (SC) Platform 1",
       "edge": "d0",
       "offsetM": 1275,
       "stop": false,
@@ -2690,7 +2690,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC)",
+      "name": "Secunderabad Jn (SC) Platform 2",
       "edge": "u17",
       "offsetM": 1575,
       "stop": true,
@@ -2698,7 +2698,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC) Platform 2",
+      "name": "Secunderabad Jn (SC) Platform 3",
       "edge": "sc_yard_a_exit_seg1",
       "offsetM": 65,
       "stop": true,
@@ -2706,7 +2706,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC) Platform 3",
+      "name": "Secunderabad Jn (SC) Platform 4",
       "edge": "sc_yard_b_seg4",
       "offsetM": 125,
       "stop": true,
@@ -2714,7 +2714,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC) Platform 3",
+      "name": "Secunderabad Jn (SC) Platform 5",
       "edge": "sc_yard_c_exit_seg2",
       "offsetM": 25,
       "stop": true,
@@ -2722,7 +2722,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC) Platform 4",
+      "name": "Secunderabad Jn (SC) Platform 6",
       "edge": "sc_yard_d_seg2",
       "offsetM": 125,
       "stop": true,
@@ -2730,7 +2730,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC) Platform 2",
+      "name": "Secunderabad Jn (SC) Platform 3",
       "edge": "r~sc_yard_a_exit_seg1",
       "offsetM": 400,
       "stop": true,
@@ -2738,7 +2738,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC) Platform 3",
+      "name": "Secunderabad Jn (SC) Platform 4",
       "edge": "r~sc_yard_b_seg4",
       "offsetM": 425,
       "stop": true,
@@ -2746,7 +2746,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC) Platform 3",
+      "name": "Secunderabad Jn (SC) Platform 5",
       "edge": "r~sc_yard_c_exit_seg2",
       "offsetM": 80,
       "stop": true,
@@ -2754,7 +2754,7 @@
       "dwellS": 30
     },
     {
-      "name": "Secunderabad Jn (SC) Platform 4",
+      "name": "Secunderabad Jn (SC) Platform 6",
       "edge": "r~sc_yard_d_seg2",
       "offsetM": 25,
       "stop": true,

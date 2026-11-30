@@ -8,7 +8,7 @@ namespace TNBCY
     //  * New app version (C# code changes): shows a message and opens the APK download link.
     public partial class Updater : Node
     {
-        public const int ApkVersion = 113;   // v5.68: Secunderabad yard crossover geometry and platform track cleanup   // keep equal to version/code in the Android export preset
+        public const int ApkVersion = 114;   // v5.69: six platform faces and Ghatkesar-side crossover ladders   // keep equal to version/code in the Android export preset
         const int ContentScale = 100;      // content version = app version * 100 + patch number (content_patch.txt)
         static int BuiltInContent { get { return ApkVersion * ContentScale; } }
         const string CfgPath = "user://update.cfg", PackFile = "content.pck", PackPath = "user://content.pck";
