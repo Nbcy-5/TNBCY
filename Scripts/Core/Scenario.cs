@@ -25,19 +25,23 @@ namespace TNBCY
             Net = net;
             // v5.29: expand the route's "limits" (stations, loops, halts) into reverse-direction track, crossovers and signals. A fault here must never stop the game.
             try { LimitBuilder.Expand(net); } catch (System.Exception ex) { GD.PrintErr("Limits not applied: " + ex.Message); }
+            try { AddYardLinks(net); } catch (System.Exception ex) { GD.PrintErr("Yard link not added: " + ex.Message); }
             Graph = TrackGraph.Build(net);
             // v64: a train always starts ON its platform. If the route's start point is not at the platform of the non-stopping start station
             // on that edge (e.g. the platform was moved), the start is snapped to that platform's stop mark.
             float startOff = PlatformStart(net.start.edge, net.start.offsetM);
             float aiOff = net.ai != null ? PlatformStart(net.ai.edge, net.ai.offsetM) : 0f;
-            Train = new Train(consist, Graph.Edges[net.start.edge], startOff);
+            Train = new Train(consist, StartEdge(net.start.edge), startOff);
             TimeScale = Mathf.Max(0.1f, net.timeScale);
-            if (net.ai != null && net.ai.enabled && Graph.Edges.ContainsKey(net.ai.edge))
-                Ai = new AiDriver(new Train(aiConsist ?? consist, Graph.Edges[net.ai.edge], aiOff), Graph, net.ai.departAfterS, net.defaultLimitKmh);
+            if (net.ai != null && net.ai.enabled && HasEdge(net.ai.edge))
+                Ai = new AiDriver(new Train(aiConsist ?? consist, StartEdge(net.ai.edge), aiOff), Graph, net.ai.departAfterS, net.defaultLimitKmh);
             if (Ai != null) Ai.T.NoCrossover = true;
             // v5.59: no two trains may start on top of each other (two Secunderabad services were both snapped to the Platform 1 mark on d0).
             // A later train that would overlap a train already placed on the same track is moved back behind it, with a gap.
             ActiveTrains.Add(Train);
+            // v5.63: a train that starts on a reverse-direction platform track has already left the stop marks behind its front: they are not "passed" later.
+            if (Train.FrontSeg.Edge.Virtual)
+                foreach (var ps in Graph.Stations) if (ps.Stop && ps.Edge == Train.FrontSeg.Edge && ps.Offset < startOff - 1f) ps.Done = true;
             bool aiMoved = false;
             if (Ai != null) { float aiBefore = Ai.T.Odo; KeepClear(Ai.T); aiMoved = Mathf.Abs(Ai.T.Odo - aiBefore) > .5f; }
             // Long trains start further along the platform: move the start platforms to where the fronts really are.
@@ -56,7 +60,7 @@ namespace TNBCY
                     try
                     {
                         TEdge xe;
-                        if (spec == null || spec.Consist == null || !Graph.Edges.TryGetValue(spec.Edge, out xe)) continue;
+                        if (spec == null || spec.Consist == null || !Graph.ById.TryGetValue(spec.Edge, out xe)) continue;
                         float xo = PlatformStart(spec.Edge, spec.OffsetM);
                         var xt = new Train(spec.Consist, xe, xo);
                         xt.NoCrossover = true;
@@ -67,11 +71,36 @@ namespace TNBCY
                             if (st.Edge != xe) continue;
                             if (!st.Stop) { if (!xMoved && Mathf.Abs(st.Offset - xo) < 20f) st.Offset = xt.Odo; }
                             else if (Mathf.Abs(st.Offset - xt.Odo) < 30f) drv.Served.Add(st);      // the platform it starts on: no stop there
+                            else if (xe.Virtual && st.Offset < xo - 1f) drv.Served.Add(st);       // v5.63: stop marks behind a train that starts on a reverse-direction track
                         }
                         Extras.Add(drv); ActiveTrains.Add(xt);
                     }
                     catch (System.Exception ex) { GD.PrintErr("Extra AI train not added: " + ex.Message); }
                 }
+        }
+
+        // v5.63: a start point may be on a hidden reverse-direction track ("r~" + the platform track's id), so a service can start southbound from any Secunderabad platform.
+        bool HasEdge(string id) { return !string.IsNullOrEmpty(id) && Graph.ById.ContainsKey(id); }
+
+        TEdge StartEdge(string id)
+        {
+            TEdge e;
+            if (Graph.ById.TryGetValue(id, out e)) return e;
+            if (id.StartsWith("r~") && Graph.ById.TryGetValue(id.Substring(2), out e)) return e;      // limits were not applied: use the real track instead
+            return Graph.Edges[id];
+        }
+
+        // v5.63: a train that runs south out of a Secunderabad platform track ends up at the south end of the Up main's hidden reverse twin
+        // (node D~r~U900), where nothing led on. This hidden link (never drawn) carries it on to the Down main, so every platform can send trains south
+        // while Down trains keep to the Down main and Up trains to the Up main.
+        static void AddYardLinks(NetworkSpec net)
+        {
+            if (net == null || net.nodes == null || net.edges == null) return;
+            const string id = "xo_SC_yard_south";
+            if (net.edges.Exists(e => e.id == id)) return;
+            NodeSpec a = net.nodes.Find(n => n.id == "D~r~U900"), b = net.nodes.Find(n => n.id == "D900");
+            if (a == null || b == null) return;
+            net.edges.Add(new EdgeSpec { id = id, fromNode = a.id, toNode = b.id, virt = true, dir = "D", speedLimitKmh = 25f });
         }
 
         // v5.59: a train never starts on top of another one. If t overlaps a train that is already placed on the same edge, t is moved back so that
