@@ -106,6 +106,16 @@ namespace TNBCY
             consist.name = chosen.name + " + " + baseName.Substring(0, cut > 0 ? cut : baseName.Length);
         }
 
+        // v5.67: a service may start on a hidden reverse-direction track ("r~" + a real edge id, e.g. r~sc_yard_b_seg4 = Platform 3 southbound).
+        // Those twins are only created when the limits are expanded (inside Scenario), so here the real edge they are made from is checked.
+        // Before this, such a start was rejected (the twin did not exist yet) and the train was put on Platform 1 instead.
+        static bool StartEdgeKnown(NetworkSpec n, string id)
+        {
+            if (n == null || n.edges == null || string.IsNullOrEmpty(id)) return false;
+            if (n.edges.Exists(x => x.id == id)) return true;
+            return id.StartsWith("r~") && n.edges.Exists(x => x.id == id.Substring(2));
+        }
+
         async void StartGame(RouteInfo route, TrainOption train, SessionData resume)
         {
             try
@@ -126,7 +136,7 @@ namespace TNBCY
                 hudAiNo = ""; hudAiName = "";
                 // Each service carries its own playable start point. The selected service is manual;
                 // the other service starts at its own end and runs in the opposite direction as AI.
-                if (!string.IsNullOrEmpty(train.routeStartEdge) && net.edges.Exists(x => x.id == train.routeStartEdge))
+                if (StartEdgeKnown(net, train.routeStartEdge))
                 {
                     net.start.edge = train.routeStartEdge;
                     net.start.offsetM = train.routeStartOffsetM;
@@ -137,7 +147,7 @@ namespace TNBCY
                     {
                         aiConsist = LoadJson<ConsistSpec>("res://Data/" + aiOption.file + ".json");
                         PrepareRandomElectricLoco(aiConsist);
-                        if (!string.IsNullOrEmpty(aiOption.routeStartEdge) && net.edges.Exists(x => x.id == aiOption.routeStartEdge))
+                        if (StartEdgeKnown(net, aiOption.routeStartEdge))
                         {
                             net.ai.enabled = true;
                             net.ai.edge = aiOption.routeStartEdge;
@@ -162,7 +172,7 @@ namespace TNBCY
                 {
                     if (opt == null || string.IsNullOrEmpty(opt.file) || opt.file == train.file) continue;
                     if (aiOption != null && opt.file == aiOption.file) continue;
-                    if (string.IsNullOrEmpty(opt.routeStartEdge) || !net.edges.Exists(e0 => e0.id == opt.routeStartEdge)) continue;
+                    if (!StartEdgeKnown(net, opt.routeStartEdge)) continue;
                     try
                     {
                         var xc = LoadJson<ConsistSpec>("res://Data/" + opt.file + ".json");
