@@ -18,7 +18,7 @@ namespace TNBCY
                 var board = Mat(new Color(.98f, .86f, .10f));
                 foreach (var e in sc.Graph.Edges.Values)
                 {
-                    if (!e.Crossover || e.Length < 10f) continue;
+                    if (!e.Crossover || e.Length < 10f || e.Id.StartsWith("sc_xover_") || e.Id.StartsWith("xo_SC_")) continue;
                     count++;
                     for (float s = 8f; s < e.Length - 4f; s += 14f)
                     {

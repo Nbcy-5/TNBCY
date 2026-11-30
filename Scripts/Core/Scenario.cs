@@ -90,17 +90,109 @@ namespace TNBCY
             return Graph.Edges[id];
         }
 
-        // v5.63: a train that runs south out of a Secunderabad platform track ends up at the south end of the Up main's hidden reverse twin
-        // (node D~r~U900), where nothing led on. This hidden link (never drawn) carries it on to the Down main, so every platform can send trains south
-        // while Down trains keep to the Down main and Up trains to the Up main.
+        // v5.68: the platform tracks' reverse twins converge at D~r~U900.
+        // Continue from there to the Down main with a REAL, drawn S-curve (not a hidden 4.5 m virtual edge).
+        // The join is 120 m into d1, giving both ends a proper parallel-track tangent and a visible merge/frog.
+        static List<List<float>> YardTrackSamples(TEdge edge, float from, float to, float maxStep = 10f)
+        {
+            int steps = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(to - from) / maxStep));
+            var points = new List<List<float>>();
+            for (int i = 1; i < steps; i++)
+            {
+                Vector3 p = edge.PosAt(Mathf.Lerp(from, to, i / (float)steps));
+                points.Add(new List<float> { p.X, p.Z });
+            }
+            return points;
+        }
+
+        static List<List<float>> YardCrossoverSpline(Vector3 from, Vector3 to, Vector3 fromDir, Vector3 toDir)
+        {
+            int steps = 20;
+            float chord = from.DistanceTo(to);
+            Vector3 m0 = fromDir.Normalized() * chord, m1 = toDir.Normalized() * chord;
+            var points = new List<List<float>>();
+            for (int i = 1; i < steps; i++)
+            {
+                float u = i / (float)steps, u2 = u * u, u3 = u2 * u;
+                Vector3 p = from * (2f * u3 - 3f * u2 + 1f)
+                    + m0 * (u3 - 2f * u2 + u)
+                    + to * (-2f * u3 + 3f * u2)
+                    + m1 * (u3 - u2);
+                points.Add(new List<float> { p.X, p.Z });
+            }
+            return points;
+        }
+
         static void AddYardLinks(NetworkSpec net)
         {
-            if (net == null || net.nodes == null || net.edges == null) return;
+            if (net == null || net.nodes == null || net.edges == null || net.signals == null) return;
             const string id = "xo_SC_yard_south";
             if (net.edges.Exists(e => e.id == id)) return;
-            NodeSpec a = net.nodes.Find(n => n.id == "D~r~U900"), b = net.nodes.Find(n => n.id == "D900");
-            if (a == null || b == null) return;
-            net.edges.Add(new EdgeSpec { id = id, fromNode = a.id, toNode = b.id, virt = true, dir = "D", speedLimitKmh = 25f });
+
+            var graph = TrackGraph.Build(net);
+            TEdge down, yardReverse;
+            EdgeSpec downSpec = net.edges.Find(e => e.id == "d1");
+            NodeSpec fromNode = net.nodes.Find(n => n.id == "D~r~U900");
+            if (downSpec == null || fromNode == null || !graph.ById.TryGetValue("d1", out down)
+                || !graph.ById.TryGetValue("r~sc_yard_entry", out yardReverse))
+            {
+                GD.PrintErr("Secunderabad Down crossover not added: required platform/Down track is missing");
+                return;
+            }
+            if (yardReverse.To == null || yardReverse.To.Id != fromNode.id || down.Length < 240f)
+            {
+                GD.PrintErr("Secunderabad Down crossover not added: junction geometry is not safe");
+                return;
+            }
+
+            const float joinOffset = 120f;
+            const string joinNodeId = "SC_DOWN_XO_JOIN";
+            const string tailId = "d1_sc_yard_tail";
+            if (net.nodes.Exists(n => n.id == joinNodeId) || net.edges.Exists(e => e.id == tailId)) return;
+
+            string oldDownTo = downSpec.toNode;
+            Vector3 join = down.PosAt(joinOffset);
+            net.nodes.Add(new NodeSpec { id = joinNodeId, x = join.X, z = join.Z, type = "plain" });
+
+            // Split d1 without changing its route geometry; remap any signals/stops beyond the new point.
+            float oldBaseStart = downSpec.baseStart;
+            string oldBaseId = string.IsNullOrEmpty(downSpec.baseId) ? downSpec.id : downSpec.baseId;
+            var prefixVia = YardTrackSamples(down, 0f, joinOffset);
+            var tailVia = YardTrackSamples(down, joinOffset, down.Length);
+            downSpec.toNode = joinNodeId;
+            downSpec.via = prefixVia;
+
+            var tail = new EdgeSpec
+            {
+                id = tailId, fromNode = joinNodeId, toNode = oldDownTo, turnout = downSpec.turnout,
+                via = tailVia, gradientPermil = downSpec.gradientPermil, curveRadiusM = downSpec.curveRadiusM,
+                speedLimitKmh = downSpec.speedLimitKmh, baseId = oldBaseId, baseStart = oldBaseStart + joinOffset,
+                dir = string.IsNullOrEmpty(downSpec.dir) ? "D" : downSpec.dir
+            };
+            net.edges.Add(tail);
+
+            foreach (var sg in net.signals) if (sg.edge == "d1" && sg.offsetM > joinOffset) { sg.edge = tailId; sg.offsetM -= joinOffset; }
+            foreach (var st in net.stations) if (st.edge == "d1" && st.offsetM > joinOffset) { st.edge = tailId; st.offsetM -= joinOffset; }
+            if (net.start != null && net.start.edge == "d1" && net.start.offsetM > joinOffset) { net.start.edge = tailId; net.start.offsetM -= joinOffset; }
+            if (net.ai != null && net.ai.edge == "d1" && net.ai.offsetM > joinOffset) { net.ai.edge = tailId; net.ai.offsetM -= joinOffset; }
+
+            Vector3 start = graph.Nodes[fromNode.id].Pos;
+            Vector3 startDir = yardReverse.DirAt(yardReverse.Length);
+            Vector3 endDir = down.DirAt(joinOffset);
+            net.edges.Add(new EdgeSpec
+            {
+                id = id, fromNode = fromNode.id, toNode = joinNodeId, turnout = "R",
+                via = YardCrossoverSpline(start, join, startDir, endDir),
+                gradientPermil = 0f, curveRadiusM = 800f, speedLimitKmh = 25f,
+                crossover = true, dir = "D", baseId = id, baseStart = 0f
+            });
+
+            if (!net.signals.Exists(s => s.id == "SC-YARD-DOWN-ENTRY"))
+                net.signals.Add(new NetSignalSpec { id = "SC-YARD-DOWN-ENTRY", edge = "r~sc_yard_entry", offsetM = Mathf.Max(5f, yardReverse.Length - 45f), held = false, holdSeconds = 20f, dir = "D", guard = true });
+            if (!net.signals.Exists(s => s.id == "SC-YARD-DOWN-EXIT"))
+                net.signals.Add(new NetSignalSpec { id = "SC-YARD-DOWN-EXIT", edge = tailId, offsetM = 20f, held = false, holdSeconds = 20f, dir = "D", guard = true });
+
+            GD.Print("Secunderabad: removed hidden shortcut; real " + Mathf.RoundToInt(start.DistanceTo(join)) + " m Down crossover joins d1");
         }
 
         // v5.59: a train never starts on top of another one. If t overlaps a train that is already placed on the same edge, t is moved back so that

@@ -1,3 +1,10 @@
+TNBCY v5.68 / APK 113
+- Secunderabad yard: removed all nine crossovers between adjacent platform tracks; platforms no longer have unwanted cross-links.
+- Removed yellow crossover boards and orange marker posts from the Secunderabad yard and its main-line junctions.
+- Replaced the invisible virtual platform-to-Down link with a drawn, smooth S-curve crossover that joins the Down main on d1 through a proper track merge.
+- Kept the Up-main platform entry ladder and reverse-direction platform tracks, so all four platform roads remain reachable and can route out to the Down main.
+- Added guarded entry/exit signals for the platform-to-Down connection.
+
 TNBCY v5.62 / APK 107
 - Dispatcher now routes through station crossovers so Down-line and Up-line trains can reach every Secunderabad platform.
 - Added reverse-direction platform stop markers so trains can stop at the same platforms in either direction.
