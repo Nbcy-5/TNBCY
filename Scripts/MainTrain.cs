@@ -11,6 +11,7 @@ namespace TNBCY
         StandardMaterial3D carMat;
         Node3D cabRig, leverPower, leverBrake, leverRev;
         SubViewport gaugeVp; GaugeCluster gauge; StandardMaterial3D matBtn1, matBtn2;
+        CanvasLayer cabOverlay; TextureRect cabPic;
 
         static void VC(SurfaceTool st, Vector3 p, Vector3 n, Color c) { st.SetColor(c); st.SetNormal(n); st.AddVertex(p); }
         static void QC(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Color col)
@@ -167,29 +168,50 @@ namespace TNBCY
         }
 
         // ------------------------------------------------------------------ driver's cab
+        // v5.58: the cab picture is a full-screen 2D overlay (CanvasLayer behind the HUD) instead of a 3D quad.
+        //   - Crisp: 2D textures are imported lossless and drawn at the screen's native resolution (a 3D texture gets VRAM-compressed and blurred).
+        //   - Fits the screen: scaled to COVER the whole screen on any aspect ratio, keeping the picture's proportions and the dashboard at the bottom.
+        //   - HD: loads Assets/Cab/tnbcy_realistic_cab_hd.png when it exists, otherwise the older tnbcy_realistic_cab.webp.
+        void BuildCabOverlay()
+        {
+            Texture2D tex = null;
+            foreach (var path in new[] { "res://Assets/Cab/tnbcy_realistic_cab_hd.png", "res://Assets/Cab/tnbcy_realistic_cab.webp" })
+            {
+                if (!ResourceLoader.Exists(path)) continue;
+                tex = GD.Load<Texture2D>(path);
+                if (tex != null) break;
+            }
+            cabOverlay = new CanvasLayer { Layer = -1, Visible = false };      // behind the HUD and touch controls, in front of the 3D world
+            AddChild(cabOverlay);
+            if (tex == null) return;
+            cabPic = new TextureRect
+            {
+                Texture = tex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale,
+                MouseFilter = Control.MouseFilterEnum.Ignore,                  // touches pass through to the controls
+                TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps
+            };
+            cabOverlay.AddChild(cabPic);
+        }
+
+        void LayoutCabOverlay()
+        {
+            if (cabPic == null || cabPic.Texture == null) return;
+            Vector2 vs = GetViewport().GetVisibleRect().Size;
+            Vector2 ts = cabPic.Texture.GetSize();
+            if (vs.X < 1f || vs.Y < 1f || ts.X < 1f || ts.Y < 1f) return;
+            float k = Mathf.Max(vs.X / ts.X, vs.Y / ts.Y);                     // cover: no empty edges on any screen shape
+            Vector2 sz = ts * k;
+            cabPic.Size = sz;
+            cabPic.Position = new Vector2((vs.X - sz.X) * .5f, vs.Y - sz.Y);   // centred sideways, dashboard kept at the bottom
+        }
+
         void BuildCab()
         {
             // Shared photographic cab overlay: one cabin asset is used by every current and future locomotive.
             cabRig = new Node3D(); cam.AddChild(cabRig); cabRig.Visible = false;
-            var cabTexture = GD.Load<Texture2D>("res://Assets/Cab/tnbcy_realistic_cab.webp");
-            if (cabTexture != null)
-            {
-                var cabMaterial = new StandardMaterial3D
-                {
-                    AlbedoTexture = cabTexture,
-                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-                    NoDepthTest = true,
-                    TextureFilter = BaseMaterial3D.TextureFilterEnum.Linear
-                };
-                cabRig.AddChild(new MeshInstance3D
-                {
-                    Mesh = new QuadMesh { Size = new Vector2(2.9f, 1.631f) },
-                    MaterialOverride = cabMaterial,
-                    Position = new Vector3(0f, 0f, -1.0f)
-                });
-            }
+            BuildCabOverlay();
             // Keep the simulator's live instrument data and control state initialized for all loco types.
             gaugeVp = new SubViewport { Size = new Vector2I(1536, 448), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, TransparentBg = false, Disable3D = true };
             AddChild(gaugeVp);
@@ -225,6 +247,8 @@ namespace TNBCY
 
         void UpdateCab(bool active)
         {
+            if (cabOverlay != null) cabOverlay.Visible = active;
+            if (active) LayoutCabOverlay();
             gaugeVp.RenderTargetUpdateMode = active ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
             if (!active) return;
             var T = sc.Train; var P = T.Phys; float L = P.BrakeLevel;
