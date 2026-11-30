@@ -35,16 +35,20 @@ namespace TNBCY
             if (net.ai != null && net.ai.enabled && Graph.Edges.ContainsKey(net.ai.edge))
                 Ai = new AiDriver(new Train(aiConsist ?? consist, Graph.Edges[net.ai.edge], aiOff), Graph, net.ai.departAfterS, net.defaultLimitKmh);
             if (Ai != null) Ai.T.NoCrossover = true;
+            // v5.59: no two trains may start on top of each other (two Secunderabad services were both snapped to the Platform 1 mark on d0).
+            // A later train that would overlap a train already placed on the same track is moved back behind it, with a gap.
+            ActiveTrains.Add(Train);
+            bool aiMoved = false;
+            if (Ai != null) { float aiBefore = Ai.T.Odo; KeepClear(Ai.T); aiMoved = Mathf.Abs(Ai.T.Odo - aiBefore) > .5f; }
             // Long trains start further along the platform: move the start platforms to where the fronts really are.
             foreach (var st in Graph.Stations)
             {
                 if (st.Stop) continue;
                 if (st.Edge == Train.FrontSeg.Edge && Mathf.Abs(st.Offset - startOff) < 20f) st.Offset = Train.Odo;
-                if (Ai != null && st.Edge == Ai.T.FrontSeg.Edge && Mathf.Abs(st.Offset - aiOff) < 20f) st.Offset = Ai.T.Odo;
+                if (Ai != null && !aiMoved && st.Edge == Ai.T.FrontSeg.Edge && Mathf.Abs(st.Offset - aiOff) < 20f) st.Offset = Ai.T.Odo;
             }
 
             // v5.39: every train in the game, so the computer-driven trains can keep clear of each other
-            ActiveTrains.Add(Train);
             if (Ai != null) { ActiveTrains.Add(Ai.T); Ai.Others = ActiveTrains; }
             if (extras != null)
                 foreach (var spec in extras)
@@ -56,17 +60,46 @@ namespace TNBCY
                         float xo = PlatformStart(spec.Edge, spec.OffsetM);
                         var xt = new Train(spec.Consist, xe, xo);
                         xt.NoCrossover = true;
+                        float xBefore = xt.Odo; KeepClear(xt); bool xMoved = Mathf.Abs(xt.Odo - xBefore) > .5f;
                         var drv = new AiDriver(xt, Graph, spec.DepartAfterS, net.defaultLimitKmh) { Name = spec.Name, Option = spec.Option, Legacy = false, Others = ActiveTrains };
                         foreach (var st in Graph.Stations)
                         {
                             if (st.Edge != xe) continue;
-                            if (!st.Stop) { if (Mathf.Abs(st.Offset - xo) < 20f) st.Offset = xt.Odo; }
+                            if (!st.Stop) { if (!xMoved && Mathf.Abs(st.Offset - xo) < 20f) st.Offset = xt.Odo; }
                             else if (Mathf.Abs(st.Offset - xt.Odo) < 30f) drv.Served.Add(st);      // the platform it starts on: no stop there
                         }
                         Extras.Add(drv); ActiveTrains.Add(xt);
                     }
                     catch (System.Exception ex) { GD.PrintErr("Extra AI train not added: " + ex.Message); }
                 }
+        }
+
+        // v5.59: a train never starts on top of another one. If t overlaps a train that is already placed on the same edge, t is moved back so that
+        // its front stands 45 m behind the other train's rear; when there is no room behind, it is moved ahead of the other train instead.
+        void KeepClear(Train t)
+        {
+            const float gap = 45f;
+            var edge = t.FrontSeg.Edge;
+            for (int pass = 0; pass < 4; pass++)
+            {
+                bool moved = false;
+                foreach (var o in ActiveTrains)
+                {
+                    if (o == null || o == t || o.FrontSeg.Edge != edge) continue;
+                    float oF = o.Odo - o.FrontSeg.StartOdo, oR = oF - o.Length;     // the other train: front and rear on this edge
+                    float tF = t.Odo - t.FrontSeg.StartOdo, tR = tF - t.Length;     // this train
+                    if (tF < oR - gap || tR > oF + gap) continue;                   // already clear of it
+                    float behind = oR - gap;                                        // where the front would stand just behind the other train
+                    if (behind - t.Length >= 2f) t.Odo = t.FrontSeg.StartOdo + behind;
+                    else
+                    {
+                        float ahead = oF + gap + t.Length;                          // no room behind: stand ahead of it, if the edge is long enough
+                        if (ahead < edge.Length - 5f) t.Odo = t.FrontSeg.StartOdo + ahead;
+                    }
+                    moved = true;
+                }
+                if (!moved) break;
+            }
         }
 
         // Stop mark of the non-stopping (start) station on this edge that lies within one platform length of the given offset; the offset itself when there is none.

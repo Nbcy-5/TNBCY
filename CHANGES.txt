@@ -1,3 +1,8 @@
+TNBCY v5.59 / APK 104
+- Fixed two trains starting on top of each other at Secunderabad Platform 1.
+- The second train now waits behind the first on the same track and follows it out.
+- Your own train always keeps the platform stop mark.
+
 TNBCY v5.58 / APK 103
 - Cab view picture is now a full-screen overlay that fits any phone screen.
 - Sharper cab image: drawn at native screen resolution, not compressed.
