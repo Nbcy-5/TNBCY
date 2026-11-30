@@ -196,20 +196,55 @@ namespace TNBCY
             GD.Print("Secunderabad: removed hidden shortcut; real " + Mathf.RoundToInt(start.DistanceTo(join)) + " m Down crossover joins d1");
         }
 
-        // v5.69: extra Secunderabad Ghatkesar-throat ladders. All new legs are outside the platform limits.
+        // v5.70: complete the six-platform Secunderabad throat ladder. All new legs are outside the platform limits.
         // Existing through edges stay first in each node's Outs list, so every switch defaults to MAIN.
-        static TNode YardFreeNodeNear(TrackGraph graph, string prefix, float targetZ)
+        // v5.70: find a throat node while preserving the first outgoing edge as MAIN.
+        // A node may already have another crossover route; extra ladder legs are added after MAIN.
+        static TNode YardNodeNear(TrackGraph graph, string prefix, float targetZ)
         {
             TNode best = null; float bestDist = float.MaxValue;
             foreach (var n in graph.Nodes.Values)
             {
-                if (n == null || n.Outs == null || n.Outs.Count != 1) continue;
+                if (n == null || n.Outs == null || n.Outs.Count < 1) continue;
+                if (n.Outs[0] == null || n.Outs[0].Turnout || n.Outs[0].Crossover) continue;
                 if (!n.Id.StartsWith(prefix, System.StringComparison.Ordinal)) continue;
                 if (n.Pos.Z > -1500f || n.Pos.Z < -2200f) continue;
                 float d = Mathf.Abs(n.Pos.Z - targetZ);
                 if (d < bestDist) { best = n; bestDist = d; }
             }
             return best;
+        }
+
+        // Put each crossover's guard signal on the incoming approach, not on the crossing rails.
+        static void AddYardApproachSignal(NetworkSpec net, TrackGraph graph, TNode node, char dir, string id)
+        {
+            TEdge approach = null;
+            foreach (var e in graph.AllEdges)
+            {
+                if (e == null || e.To != node || e.Dir != dir || e.Turnout || e.Crossover || e.Length < 18f) continue;
+                if (approach == null || e.Length > approach.Length) approach = e;
+            }
+            if (approach == null)
+            {
+                GD.PrintErr("Secunderabad signal " + id + " not added: no clear incoming approach edge");
+                return;
+            }
+
+            float setback = Mathf.Min(45f, Mathf.Max(8f, approach.Length * .15f));
+            bool placed = false;
+            for (int attempt = 0; attempt < 7; attempt++)
+            {
+                float off = approach.Length - setback - attempt * 24f;
+                if (off < 1f) break;
+                bool crowded = false;
+                foreach (var old in net.signals)
+                    if (old.edge == approach.Id && Mathf.Abs(old.offsetM - off) < 28f) { crowded = true; break; }
+                if (crowded) continue;
+                net.signals.Add(new NetSignalSpec { id = id, edge = approach.Id, offsetM = off, held = false, holdSeconds = 20f, dir = dir.ToString(), guard = true });
+                placed = true;
+                break;
+            }
+            if (!placed) GD.PrintErr("Secunderabad signal " + id + " not added: approach has no free signal spacing");
         }
 
         static bool AddYardCrossover(NetworkSpec net, string fromId, string toId, string id)
@@ -222,8 +257,8 @@ namespace TNBCY
                 TNode from, to;
                 if (!graph.Nodes.TryGetValue(fromId, out from) || !graph.Nodes.TryGetValue(toId, out to))
                     throw new System.Exception("required throat node is missing (" + fromId + " -> " + toId + ")");
-                if (from.Outs.Count != 1 || to.Outs.Count < 1)
-                    throw new System.Exception("junction is already occupied or has no through track (" + fromId + ")");
+                if (from.Outs.Count < 1 || to.Outs.Count < 1 || from.Outs[0].Turnout || from.Outs[0].Crossover || to.Outs[0].Turnout || to.Outs[0].Crossover)
+                    throw new System.Exception("junction has no MAIN through track (" + fromId + " -> " + toId + ")");
                 TEdge fromMain = from.Outs[0], toMain = to.Outs[0];
                 if (fromMain.Twin == null || toMain.Twin == null)
                     throw new System.Exception("two-way track twin is missing (" + fromId + " -> " + toId + ")");
@@ -236,7 +271,6 @@ namespace TNBCY
                 if (fromMirror == null || toMirror == null)
                     throw new System.Exception("reverse junction node is missing (" + id + ")");
                 var via = YardCrossoverSpline(from.Pos, to.Pos, fromDir, toDir);
-                float chord = from.Pos.DistanceTo(to.Pos);
                 var edge = new EdgeSpec
                 {
                     id = id, fromNode = fromId, toNode = toId, turnout = "R", via = via,
@@ -257,12 +291,9 @@ namespace TNBCY
                 };
                 net.edges.Add(edge);
                 net.edges.Add(reverse);
-                float sigOff = Mathf.Min(25f, Mathf.Max(8f, chord * 0.12f));
-                if (!net.signals.Exists(x => x.id == id + "-U"))
-                    net.signals.Add(new NetSignalSpec { id = id + "-U", edge = id, offsetM = sigOff, held = false, holdSeconds = 20f, dir = "U", guard = true });
-                if (!net.signals.Exists(x => x.id == id + "-D"))
-                    net.signals.Add(new NetSignalSpec { id = id + "-D", edge = twinId, offsetM = sigOff, held = false, holdSeconds = 20f, dir = "D", guard = true });
-                GD.Print("Secunderabad Ghatkesar ladder: " + id + " (" + Mathf.RoundToInt(chord) + " m); default MAIN retained");
+                AddYardApproachSignal(net, graph, from, fromMain.Dir, id + "-U");
+                AddYardApproachSignal(net, graph, toMirror, toMain.Twin.Dir, id + "-D");
+                GD.Print("Secunderabad station ladder: " + id + " (" + Mathf.RoundToInt(chord) + " m); default MAIN retained");
                 return true;
             }
             catch (System.Exception ex) { GD.PrintErr("Secunderabad crossover " + id + " not added: " + ex.Message); return false; }
@@ -273,16 +304,25 @@ namespace TNBCY
             if (net == null || net.nodes == null || net.edges == null || net.signals == null) return;
             try
             {
-                // P1 -> P3, P4 and the P5/P6 throat; reverse twins provide the return moves.
+                // P1 reaches P3, P4 and the P5/P6 throat; reverse twins provide the return moves.
                 AddYardCrossover(net, "U~r~D~d0@2030", "SC_YARD_A_J1700", "xo_SC_yard_p1_p3");
-                AddYardCrossover(net, "U~r~D~d0@1800", "SC_YARD_B_J1600", "xo_SC_yard_p1_p4");
+                AddYardCrossover(net, "U~r~D~d0@2000", "SC_YARD_B_J1600", "xo_SC_yard_p1_p4");
                 AddYardCrossover(net, "U~r~D900", "SC_YARD_C_J1300", "xo_SC_yard_p1_p5_p6");
-                // P2 has its own leg to P4; its existing entry ladder still reaches P3, P5 and P6.
+
+                // P2 -> P1 (Down main through the Platform 1 track), plus a separate P2 -> P4 route.
                 var g = TrackGraph.Build(net);
-                TNode p2 = YardFreeNodeNear(g, "U~u17@", -1900f);
-                if (p2 != null) AddYardCrossover(net, p2.Id, "SC_YARD_B_J1400", "xo_SC_yard_p2_p4");
-                else GD.PrintErr("Secunderabad Platform 2 crossover not added: no free Up-main throat node");
-                // Direct bypass legs from P3 and P4 into the P5/P6 ladder at C1.
+                TNode p2ToP1 = YardNodeNear(g, "U~u17@", -2030f);
+                if (p2ToP1 != null)
+                    AddYardCrossover(net, "U~r~D900", p2ToP1.Id, "xo_SC_yard_p2_p1");
+                else GD.PrintErr("Secunderabad P2-to-P1 crossover not added: Up-main throat node missing");
+
+                g = TrackGraph.Build(net);
+                TNode p2ToP4 = YardNodeNear(g, "U~u17@", -1900f);
+                if (p2ToP4 != null) AddYardCrossover(net, p2ToP4.Id, "SC_YARD_B_J1400", "xo_SC_yard_p2_p4");
+                else GD.PrintErr("Secunderabad Platform 2 to P4 crossover not added: Up-main throat node missing");
+
+                // Platform 3 directly reaches P4 and the shared P5/P6 ladder; P4 also connects to P5/P6.
+                AddYardCrossover(net, "SC_YARD_A_J1700", "SC_YARD_B_J1400", "xo_SC_yard_p3_p4");
                 AddYardCrossover(net, "SC_YARD_A_J1700", "SC_YARD_C_J1300", "xo_SC_yard_p3_p5_p6");
                 AddYardCrossover(net, "SC_YARD_B_J1600", "SC_YARD_C_J1300", "xo_SC_yard_p4_p5_p6");
             }

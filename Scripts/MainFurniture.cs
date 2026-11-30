@@ -118,14 +118,55 @@ namespace TNBCY
             return false;
         }
 
-        // Side offset (metres from the track centre, positive = driver's left, negative = right) that avoids masts and platforms.
+        // A physical trackside position must clear every other rail centreline, not just platforms and OHE masts.
+        bool FxClearOfTracks(Vector3 p, TEdge owner, float minClear)
+        {
+            foreach (var other in sc.Graph.Edges.Values)
+            {
+                if (other == owner || other == owner.Twin || other.BaseId == owner.BaseId) continue;
+                if (DistToPts(p, other.Pts) < minClear) return false;
+            }
+            return true;
+        }
+
+        // Signed lateral offset from the track centre. The search tries the driver's preferred side first,
+        // then the opposite side, and uses inter-track space only when the signal base clears both tracks.
+        float FxFindSafeSide(TEdge e, float off, float preferredSide, float minSide, float maxSide, float trackClear)
+        {
+            Vector3 p = e.PosAt(off), d = e.DirAt(off);
+            float preferredSign = preferredSide >= 0f ? 1f : -1f;
+            bool mastNear = minSide < 5f && FxMastNear(e, off, 2.2f);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float sign = pass == 0 ? preferredSign : -preferredSign;
+                for (float lat = minSide; lat <= maxSide; lat += .25f)
+                {
+                    Vector3 candidate = p - Right(d) * (sign * lat);
+                    if (FxOnPlatform(candidate)) continue;
+                    if (mastNear && lat < 4.5f) continue;
+                    if (FxClearOfTracks(candidate, e, trackClear)) return sign * lat;
+                }
+            }
+            return 0f;
+        }
+
+        // Side offset (metres from the track centre, positive = driver's left, negative = right).
         float FxSide(TEdge e, float off, float baseSide)
         {
             float side = baseSide;
             if (FxMastNear(e, off, 2.2f)) side += 1.3f;
             var p = e.PosAt(off); var d = e.DirAt(off);
-            if (FxOnPlatform(p - Right(d) * side)) side = -baseSide;   // platform on the left: stand on the right instead
-            return side;
+            if (FxOnPlatform(p - Right(d) * side)) side = -baseSide;
+            float safe = FxFindSafeSide(e, off, side, 2.25f, 24f, 2.0f);
+            if (Mathf.Abs(safe) > .1f) return safe;
+            // Last resort is well outside the full yard track fan, never in the 4.5 m inter-track gap.
+            return (side >= 0f ? 1f : -1f) * 32f;
+        }
+
+        // Relay cabinets are larger than a signal post; place them beyond the ballast/platform envelope.
+        float FxEquipmentSide(TEdge e, float off, float preferredSide)
+        {
+            return FxFindSafeSide(e, off, preferredSide, 9f, 55f, 3.4f);
         }
 
         // ------------------------------------------------------------------ colour-light signals
@@ -136,7 +177,8 @@ namespace TNBCY
             foreach (var s in sc.Graph.Signals)
             {
                 var p = s.Edge.PosAt(s.Offset); var d = s.Edge.DirAt(s.Offset); var q = Basis.LookingAt(d, Vector3.Up);
-                float side = s.Edge.Virtual ? -3.4f : FxSide(s.Edge, s.Offset, 3.4f);    // v5.29: a signal for the wrong-road direction stands on the outer (driver's right) side, never between the two mains
+                float side = FxSide(s.Edge, s.Offset, s.Edge.Virtual ? -3.4f : 3.4f);    // track-aware placement; inter-track positions require clear space on both sides
+                if (Mathf.Abs(side) < .1f) continue;
                 var root = FxRoot(q, p - Right(d) * side);
                 root.AddChild(new MeshInstance3D { Mesh = fxSigMesh, MaterialOverride = fxVert });
                 var mats = new StandardMaterial3D[3];

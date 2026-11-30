@@ -1,3 +1,10 @@
+TNBCY v5.70 / APK 115
+- Completed the Secunderabad throat ladder with a direct Platform 2–Platform 1 link and a direct Platform 3–Platform 4 crossover; corrected the Platform 1–Platform 4 throat attachment.
+- Platforms 1–6 have connected two-way route paths through the P1/P3/P4/P5/P6 ladders and the P2/P1/P4 links, all beyond platform stopping sections.
+- Moved the added crossover guard signals to incoming approach tracks before their switches, rather than placing signal poles on crossover rails.
+- Made signal and relay-cabinet placement check neighboring track clearances; inter-track signal positions are used only when clear of both running tracks.
+- Retained cast frogs, wing rails and check rails at turnout and crossover intersections; MAIN remains the default and dispatcher control is unchanged.
+
 TNBCY v5.69 / APK 114
 - Secunderabad platform faces are numbered independently from left to right: d0=1, u17=2, A=3, B=4, C=5 and D=6; signs show the correct number on each face.
 - Updated all forward and reverse Secunderabad stop names and dispatcher labels to match Platforms 1–6.

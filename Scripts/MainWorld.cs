@@ -575,7 +575,9 @@ void fragment() {
             foreach (var sg in sc.Graph.Signals)
             {
                 var p = sg.Edge.PosAt(sg.Offset); var d = sg.Edge.DirAt(sg.Offset); var q = Basis.LookingAt(d, Vector3.Up);
-                var side = -Right(d) * 15f;
+                float hutOffset = FxEquipmentSide(sg.Edge, sg.Offset, -15f);
+                if (Mathf.Abs(hutOffset) < .1f) continue;
+                var side = -Right(d) * hutOffset;
                 Box(this, p + side + Vector3.Up * 1.25f, q, new Vector3(2.4f, 2.5f, 2.0f), hutMat);
                 Box(this, p + side + Vector3.Up * 2.58f, q, new Vector3(2.55f, .18f, 2.15f), roofMat);
                 Box(this, p + side * .916f + Vector3.Up * 1.05f, q, new Vector3(.08f, .9f, .65f), boardWhite);
