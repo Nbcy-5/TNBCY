@@ -170,8 +170,11 @@ namespace TNBCY
         // ------------------------------------------------------------------ driver's cab
         // v5.58: the cab picture is a full-screen 2D overlay (CanvasLayer behind the HUD) instead of a 3D quad.
         //   - Crisp: 2D textures are imported lossless and drawn at the screen's native resolution (a 3D texture gets VRAM-compressed and blurred).
-        //   - Fits the screen: scaled to COVER the whole screen on any aspect ratio, keeping the picture's proportions and the dashboard at the bottom.
+        //   - Fits the screen: scaled to COVER the whole screen on any aspect ratio, keeping the picture's proportions.
         //   - HD: loads Assets/Cab/tnbcy_realistic_cab_hd.png when it exists, otherwise the older tnbcy_realistic_cab.webp.
+        // v5.60: the cab glass comes DOWN. The picture is anchored near the top instead of the bottom, so the windscreen opens far lower
+        //   and the track and scenery outside are visible; only the bottom edge of the dashboard (under the HUD buttons) is cropped.
+        const float CabCropTop = .15f;     // share of the hidden overflow that is cropped from the TOP (the rest is cropped from the bottom)
         void BuildCabOverlay()
         {
             Texture2D tex = null;
@@ -203,8 +206,9 @@ namespace TNBCY
             if (vs.X < 1f || vs.Y < 1f || ts.X < 1f || ts.Y < 1f) return;
             float k = Mathf.Max(vs.X / ts.X, vs.Y / ts.Y);                     // cover: no empty edges on any screen shape
             Vector2 sz = ts * k;
+            float over = Mathf.Max(0f, sz.Y - vs.Y);                           // picture height that does not fit on the screen
             cabPic.Size = sz;
-            cabPic.Position = new Vector2((vs.X - sz.X) * .5f, vs.Y - sz.Y);   // centred sideways, dashboard kept at the bottom
+            cabPic.Position = new Vector2((vs.X - sz.X) * .5f, -over * CabCropTop);   // centred sideways, glass pulled down so the track shows
         }
 
         void BuildCab()
