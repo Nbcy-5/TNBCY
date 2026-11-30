@@ -88,6 +88,8 @@ namespace TNBCY
                 matRail.Uv1WorldTriplanar = true;
                 matRail.Uv1Scale = new Vector3(.16f, .16f, .16f);
             }
+
+            RTXoverMarks();      // v5.66: visible markers at every crossover
         }
     }
 }
