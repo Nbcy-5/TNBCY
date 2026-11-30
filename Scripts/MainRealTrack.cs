@@ -359,7 +359,7 @@ void fragment() {
                 for (int branchIndex = 1; branchIndex < n.Outs.Count; branchIndex++)
                 {
                     var lp = n.Outs[branchIndex];
-                    if (lp == null || (!lp.Turnout && !lp.Crossover)) continue;
+                    if (lp == null || !lp.Turnout) continue; // a non-turnout reverse merge uses the forward edge's single physical frog; no duplicate point machine
                     if (main.Virtual && !lp.Crossover) continue; // hidden twin points are represented by the physical-direction turnout
 
                     float ms = Mathf.Abs(lp.InnerStart) > .1f ? lp.InnerStart : 1f;

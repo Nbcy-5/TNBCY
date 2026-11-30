@@ -279,12 +279,15 @@ namespace TNBCY
                 };
                 var reverseVia = new List<List<float>>();
                 for (int i = via.Count - 1; i >= 0; i--) reverseVia.Add(new List<float>(via[i]));
-                // The reverse move is also a real diverging turnout. It needs its own blades,
-                // inner-rail clearance and frog even where another reverse route already enters this node.
+                // At a physical merge the reverse edge joins the existing track: the forward merge-end
+                // frog already serves it, so do not invent a second reverse start frog there.
+                bool reverseNeedsStartFrog = true;
+                foreach (var incoming in graph.AllEdges)
+                    if (incoming.To == to && !incoming.Turnout && incoming != toMain) { reverseNeedsStartFrog = false; break; }
                 var reverse = new EdgeSpec
                 {
                     id = twinId, fromNode = toMirror.Id, toNode = fromMirror.Id,
-                    turnout = "R", via = reverseVia,
+                    turnout = reverseNeedsStartFrog ? "R" : "", via = reverseVia,
                     gradientPermil = 0f, curveRadiusM = 800f, speedLimitKmh = 25f,
                     virt = true, crossover = true, twinOf = id, dir = "D", baseId = twinId, baseStart = 0f
                 };

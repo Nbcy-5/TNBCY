@@ -1,3 +1,8 @@
+TNBCY v5.72 / APK 117
+- Prevented duplicate switch machines and frogs on reverse crossover edges that are merges into existing track; the forward merge frog remains the single physical frog.
+- Kept full multi-branch turnout rendering: every actual branch is processed, with its own switch blades, point mechanism and start frog where a real turnout exists.
+- Retained safe trackside placement for point machines, all Secunderabad platform connections, approach-mounted guard signals and dispatcher control.
+
 TNBCY v5.71 / APK 116
 - Fixed the v115 C# build error by restoring the crossover length used in the station-ladder diagnostic.
 - Every route branching from a Secunderabad switch now receives its own switch rail, point mechanism, drive link and start/merge frog treatment; no additional crossover leg is left unrendered.
