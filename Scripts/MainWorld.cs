@@ -501,6 +501,7 @@ void fragment() {
             var slabs = new List<Transform3D>(); var lines = new List<Transform3D>(); var roofs = new List<Transform3D>(); var poles = new List<Transform3D>();
             foreach (var st in sc.Graph.Stations)
             {
+                if (st.Edge.Virtual) continue; // reverse-direction stop marks must not create duplicate platform geometry
                 float sm = st.Side == "L" ? -1f : 1f; bool sec = RTIsSec(st); bool secVisual = sec && st.Edge.Id != "sc_yard_b" && st.Edge.Id != "sc_yard_d";     // Render one island per paired track set; the partner track supplies the opposite platform face.
                 var e = st.Edge; float hi = Mathf.Min(e.Length, st.Offset + 10f), remain = PlatLen;
                 for (int guard = 0; remain > 1f && e != null && guard < 6; guard++)
@@ -567,6 +568,7 @@ void fragment() {
             var roofMat = Mat(new Color(.25f, .25f, .27f));
             foreach (var st in sc.Graph.Stations)
             {
+                if (st.Edge.Virtual) continue; // keep one physical station board per platform
                 FxStationBoard(st);   // yellow trilingual name board on two posts (MainFurniture.cs)
             }
             // Signal relay/equipment huts, positioned outside the running clearance.

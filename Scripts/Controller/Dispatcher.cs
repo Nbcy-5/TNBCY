@@ -174,7 +174,7 @@ namespace TNBCY
             var names = Sc.ServedNames();
             if (!names.Contains(s.Name)) { names.Add(s.Name); Sc.SetServed(names); }
             foreach (var st in Sc.Graph.Stations)
-                if (st.Name == s.Name && st.Edge.From.Id[0] == s.Edge.From.Id[0]) st.Done = true;
+                if (st.Name == s.Name) st.Done = true;
         }
 
         void FinalStop()
@@ -561,7 +561,7 @@ namespace TNBCY
 
         static string PosName(TNode n, int i)
         {
-            return i == 0 ? "MAIN" : (n.Outs.Count == 2 ? "LOOP" : "ROUTE " + (i + 1));
+            return n.PosLabel(i);
         }
 
         // sets the switches on the way to the slot (only the ones still far enough ahead and free of trains)

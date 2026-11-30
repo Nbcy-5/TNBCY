@@ -1,3 +1,8 @@
+TNBCY v5.62 / APK 107
+- Dispatcher now routes through station crossovers so Down-line and Up-line trains can reach every Secunderabad platform.
+- Added reverse-direction platform stop markers so trains can stop at the same platforms in either direction.
+- Added direction-specific starter signals for Platforms 2, 3 and 4; existing approach and crossover guard signals remain.
+
 TNBCY v5.59 / APK 104
 - Fixed two trains starting on top of each other at Secunderabad Platform 1.
 - The second train now waits behind the first on the same track and follows it out.

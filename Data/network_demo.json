@@ -3104,6 +3104,54 @@
       "offsetM": 500,
       "held": true,
       "holdSeconds": 20
+    },
+    {
+      "id": "SC-P2-START-U",
+      "edge": "sc_yard_a_exit_seg1",
+      "offsetM": 100,
+      "dir": "U"
+    },
+    {
+      "id": "SC-P2-START-D",
+      "edge": "r~sc_yard_a_exit_seg1",
+      "offsetM": 435,
+      "dir": "D"
+    },
+    {
+      "id": "SC-P3A-START-U",
+      "edge": "sc_yard_b_seg4",
+      "offsetM": 160,
+      "dir": "U"
+    },
+    {
+      "id": "SC-P3A-START-D",
+      "edge": "r~sc_yard_b_seg4",
+      "offsetM": 460,
+      "dir": "D"
+    },
+    {
+      "id": "SC-P3B-START-U",
+      "edge": "sc_yard_c_exit_seg2",
+      "offsetM": 60,
+      "dir": "U"
+    },
+    {
+      "id": "SC-P3B-START-D",
+      "edge": "r~sc_yard_c_exit_seg2",
+      "offsetM": 95,
+      "dir": "D"
+    },
+    {
+      "id": "SC-P4-START-U",
+      "edge": "sc_yard_d_seg2",
+      "offsetM": 135,
+      "dir": "U"
+    },
+    {
+      "id": "SC-P4-START-D",
+      "edge": "r~sc_yard_d_seg2",
+      "offsetM": 60,
+      "dir": "D"
     }
   ],
   "stations": [
@@ -3199,6 +3247,38 @@
       "name": "Secunderabad Jn (SC) Platform 4",
       "edge": "sc_yard_d_seg2",
       "offsetM": 125,
+      "stop": true,
+      "side": "L",
+      "dwellS": 30
+    },
+    {
+      "name": "Secunderabad Jn (SC) Platform 2",
+      "edge": "r~sc_yard_a_exit_seg1",
+      "offsetM": 400,
+      "stop": true,
+      "side": "R",
+      "dwellS": 30
+    },
+    {
+      "name": "Secunderabad Jn (SC) Platform 3",
+      "edge": "r~sc_yard_b_seg4",
+      "offsetM": 425,
+      "stop": true,
+      "side": "L",
+      "dwellS": 30
+    },
+    {
+      "name": "Secunderabad Jn (SC) Platform 3",
+      "edge": "r~sc_yard_c_exit_seg2",
+      "offsetM": 80,
+      "stop": true,
+      "side": "R",
+      "dwellS": 30
+    },
+    {
+      "name": "Secunderabad Jn (SC) Platform 4",
+      "edge": "r~sc_yard_d_seg2",
+      "offsetM": 25,
       "stop": true,
       "side": "L",
       "dwellS": 30

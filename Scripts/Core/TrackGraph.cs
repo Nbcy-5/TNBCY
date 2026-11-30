@@ -208,8 +208,9 @@ namespace TNBCY
             }
             foreach (var s in n.stations)
             {
-                if (!g.Edges.ContainsKey(s.edge)) continue;
-                g.Stations.Add(new TStation { Name = s.name, Edge = g.Edges[s.edge], Offset = s.offsetM, Stop = s.stop, Side = s.side ?? "R", Dwell = s.dwellS });
+                TEdge stationEdge;
+                if (!g.ById.TryGetValue(s.edge, out stationEdge)) continue; // include hidden reverse twins so both directions can stop at the same platforms
+                g.Stations.Add(new TStation { Name = s.name, Edge = stationEdge, Offset = s.offsetM, Stop = s.stop, Side = s.side ?? "R", Dwell = s.dwellS });
             }
             foreach (var sg in g.Signals)
             {
