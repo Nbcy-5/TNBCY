@@ -47,6 +47,7 @@ namespace TNBCY
             net.nodes = work.nodes; net.edges = work.edges; net.signals = work.signals; net.stations = work.stations; net.start = work.start; net.ai = work.ai;
             GD.Print("Limits applied: " + applied + " of " + net.limits.Count);
             YardExtension.AddCrossovers(net);   // v5.75: Platform 1 / 2 crossovers to the new tracks (they need the reverse twins made above)
+            SecunderabadSketchLayout.AddSketchCrossovers(net);   // DRAFT: sketch throat scissors (P5/P6, P9/P10); all-or-nothing per link, SecunderabadSketchLayout.Enabled = false switches it off
         }
 
         // ------------------------------------------------------------------------------------------------ helpers
