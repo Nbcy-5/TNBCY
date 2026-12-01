@@ -34,6 +34,7 @@ namespace TNBCY
             net.limitsDone = true;
             if (net.limits == null || net.limits.Count == 0) return;
             YardExtension.AddTracks(net);       // v5.75: Secunderabad Platforms 7-10 (tracks E-H) join the limit before it is expanded
+            CharlapalliYard.AddTracks(net);     // v5.76: Charlapalli Platforms 1-2 (two more loop-style platform tracks); plain track, outside every limit
             var work = Clone(net);
             foreach (var e in work.edges) if (string.IsNullOrEmpty(e.baseId)) { e.baseId = e.id; e.baseStart = 0f; }
             int applied = 0;
