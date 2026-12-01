@@ -1,3 +1,9 @@
+TNBCY v5.73 / APK 118
+- Fixed the Cherlapalli Intercity Passenger 45617 start position: it started at 540 m on the Platform 4 track, 115 m past the platform stop mark (425 m) and ahead of its own starter signal, so about half the train stood beyond the platform end.
+- It now starts with its front on the Platform 4 stop mark, the whole 10-coach train on the platform and behind its starter signal.
+- Corrected its platform number to 4 (the B track was Platform 3 before the v5.69 renumbering). Platform numbers of the other timetable services were checked and already match: Platform 1 (Simhapuri Express) and Platform 2 (Deccan Express, Hyderabad Intercity).
+- Data-only change: crossovers, frogs, signals, MAIN defaults and dispatcher control are unchanged.
+
 TNBCY v5.72 / APK 117
 - Prevented duplicate switch machines and frogs on reverse crossover edges that are merges into existing track; the forward merge frog remains the single physical frog.
 - Kept full multi-branch turnout rendering: every actual branch is processed, with its own switch blades, point mechanism and start frog where a real turnout exists.
