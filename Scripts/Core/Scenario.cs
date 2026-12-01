@@ -324,6 +324,17 @@ namespace TNBCY
                 if (p2ToP4 != null) AddYardCrossover(net, p2ToP4.Id, "SC_YARD_B_J1400", "xo_SC_yard_p2_p4");
                 else GD.PrintErr("Secunderabad Platform 2 to P4 crossover not added: Up-main throat node missing");
 
+                // v5.74: Platform 2 also reaches P5 (Track C, at its throat) and P6 (Track D, at its first node), from the same Up-main node as P2-P4,
+                // just before the platforms start. Each is a separate guarded crossover; every switch still defaults to MAIN.
+                g = TrackGraph.Build(net);
+                TNode p2ToP56 = YardNodeNear(g, "U~u17@", -1900f);
+                if (p2ToP56 != null)
+                {
+                    AddYardCrossover(net, p2ToP56.Id, "SC_YARD_C_J1300", "xo_SC_yard_p2_p5");
+                    AddYardCrossover(net, p2ToP56.Id, "SCY_D", "xo_SC_yard_p2_p6");
+                }
+                else GD.PrintErr("Secunderabad Platform 2 to P5/P6 crossovers not added: Up-main throat node missing");
+
                 // Platform 3 directly reaches P4 and the shared P5/P6 ladder; P4 also connects to P5/P6.
                 AddYardCrossover(net, "SC_YARD_A_J1700", "SC_YARD_B_J1400", "xo_SC_yard_p3_p4");
                 AddYardCrossover(net, "SC_YARD_A_J1700", "SC_YARD_C_J1300", "xo_SC_yard_p3_p5_p6");
