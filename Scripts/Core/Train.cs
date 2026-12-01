@@ -32,11 +32,12 @@ namespace TNBCY
         }
 
         // The edge this train takes out of node n: the switch setting, except that a computer-driven train skips crossovers.
+        // DRAFT (sketch station): the Secunderabad throat is made only of crossovers (xo_SK_*), so the computer-driven train follows them when the switch is set to one.
         public TEdge PickNext(TNode n)
         {
             if (n.Outs.Count == 0) return null;
             var e = n.Outs[n.Sel < n.Outs.Count ? n.Sel : 0];
-            if (NoCrossover && e.Crossover)
+            if (NoCrossover && e.Crossover && !e.Id.StartsWith("xo_SK_") && !e.Id.StartsWith("r~xo_SK_"))
                 foreach (var o in n.Outs) if (!o.Crossover) return o;
             return e;
         }
