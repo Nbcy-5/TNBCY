@@ -33,6 +33,7 @@ namespace TNBCY
             if (net == null || net.limitsDone) return;
             net.limitsDone = true;
             if (net.limits == null || net.limits.Count == 0) return;
+            YardExtension.AddTracks(net);       // v5.75: Secunderabad Platforms 7-10 (tracks E-H) join the limit before it is expanded
             var work = Clone(net);
             foreach (var e in work.edges) if (string.IsNullOrEmpty(e.baseId)) { e.baseId = e.id; e.baseStart = 0f; }
             int applied = 0;
@@ -45,6 +46,7 @@ namespace TNBCY
             if (applied == 0) return;
             net.nodes = work.nodes; net.edges = work.edges; net.signals = work.signals; net.stations = work.stations; net.start = work.start; net.ai = work.ai;
             GD.Print("Limits applied: " + applied + " of " + net.limits.Count);
+            YardExtension.AddCrossovers(net);   // v5.75: Platform 1 / 2 crossovers to the new tracks (they need the reverse twins made above)
         }
 
         // ------------------------------------------------------------------------------------------------ helpers
