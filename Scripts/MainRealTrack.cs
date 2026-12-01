@@ -392,6 +392,8 @@ void fragment() {
                     if (m != null) RTAddFrog(e, e.Length - e.SkipEnd, m, Mathf.Max(0f, m.Length - e.SkipEnd));
                 }
             try { RTCrossoverFrogs(); } catch (System.Exception ex) { GD.PrintErr("Crossover crossing frogs not added: " + ex.Message); }
+            // v5.78: diamond crossings between ordinary tracks and any placed by hand in Data/diamonds.json
+            try { RTPlainCrossings(); RTDataDiamonds(); } catch (System.Exception ex) { GD.PrintErr("Diamond crossings not added: " + ex.Message); }
         }
 
         static float RTCross2(Vector2 a, Vector2 b) { return a.X * b.Y - a.Y * b.X; }
@@ -440,12 +442,12 @@ void fragment() {
                             if (Mathf.Abs(de.X * dm.Z - de.Z * dm.X) < 0.10f) continue;
                             string key = e.Id + "|" + m.Id + "|" + Mathf.RoundToInt(pe.X * 2f) + "|" + Mathf.RoundToInt(pe.Z * 2f);
                             if (!seen.Add(key)) continue;
-                            RTAddFrog(e, se, m, sm); count++;
+                            RTDiamond(e, se, m, sm); count++;      // v5.78: a full diamond crossing (four cast crossings and check rails) instead of a single frog
                         }
                     }
                 }
             }
-            GD.Print("Additional cast frogs at crossover intersections: " + count);
+            GD.Print("Diamond crossings at crossover intersections: " + count);
         }
 
         float RTZoneStart(TEdge e, TEdge m)
