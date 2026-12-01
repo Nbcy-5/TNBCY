@@ -68,7 +68,7 @@
       "platform": 4,
       "trainNumber": 45617,
       "routeStartEdge": "r~sc_yard_b_seg4",
-      "routeStartOffsetM": 425,
+      "routeStartOffsetM": 1225,
       "routeSection": "Secunderabad Jn → Charlapalli (playable section)",
       "days": "Daily",
       "distanceKm": 12,
