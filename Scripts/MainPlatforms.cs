@@ -47,7 +47,7 @@ namespace TNBCY
             return best;
         }
 
-        // One number per track face, left to right: d0=P1, u17=P2, A=P3, B=P4, C=P5, D=P6.
+        // One number per track face, left to right: d0=P1, u17=P2, A=P3, B=P4, C=P5, D=P6, E=P7, F=P8, G=P9, H=P10.
         // Accept split edge ids and hidden reverse twins as well as the original route-file names.
         static int PfNo(string id)
         {
@@ -59,7 +59,18 @@ namespace TNBCY
             if (id.StartsWith("sc_yard_b", System.StringComparison.Ordinal)) return 4;
             if (id.StartsWith("sc_yard_c", System.StringComparison.Ordinal)) return 5;
             if (id.StartsWith("sc_yard_d", System.StringComparison.Ordinal)) return 6;
+            if (id.StartsWith("sc_yard_e", System.StringComparison.Ordinal)) return 7;      // v5.75: tracks E-H (YardExtension.cs) are Platforms 7-10
+            if (id.StartsWith("sc_yard_f", System.StringComparison.Ordinal)) return 8;
+            if (id.StartsWith("sc_yard_g", System.StringComparison.Ordinal)) return 9;
+            if (id.StartsWith("sc_yard_h", System.StringComparison.Ordinal)) return 10;
             return 0;
+        }
+
+        // v5.75: Platforms 6, 7 and 10 are shorter, so they stay clear of the points where the new tracks branch off (the others keep the full length).
+        static float PfPlatLen(string id, float full)
+        {
+            int n = PfNo(id);
+            return n == 6 ? 420f : (n == 7 ? 400f : (n == 10 ? 540f : full));
         }
 
         static string PfLabel(TEdge edge)
@@ -200,7 +211,8 @@ namespace TNBCY
                     for (int pass = 0; pass < 1; pass++)       // v62: only the station's own side (a platform between two tracks is built once, from either track)
                     {
                         float sm = (st.Side == "L" ? -1f : 1f) * (pass == 0 ? 1f : -1f);
-                        float midS = Mathf.Clamp(st.Offset - PlatLen * .5f, 1f, Mathf.Max(1f, st.Edge.Length - 1f));
+                        float platLen = PfPlatLen(st.Edge.Id, PlatLen);
+                        float midS = Mathf.Clamp(st.Offset - platLen * .5f, 1f, Mathf.Max(1f, st.Edge.Length - 1f));
                         TEdge nb; float lat = PfNeighbour(st.Edge, midS, sm, out nb);
                         float w = SecW; bool far = false;
                         if (lat > 0f && nb != null && lat - 2f * SecEdge <= 12f)
@@ -216,7 +228,7 @@ namespace TNBCY
                         string label = sec ? PfLabel(st.Edge) : null;
                         string reverseLabel = sec ? (far ? PfLabel(nb) : label) : null;
 
-                        var e = st.Edge; float hi = Mathf.Min(e.Length, st.Offset + 10f), remain = PlatLen;
+                        var e = st.Edge; float hi = Mathf.Min(e.Length, st.Offset + 10f), remain = platLen;
                         for (int guard = 0; remain > 1f && e != null && guard < 6; guard++)
                         {
                             float lo = Mathf.Max(0f, hi - remain);
