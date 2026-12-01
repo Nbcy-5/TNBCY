@@ -32,6 +32,7 @@ namespace TNBCY
         {
             if (net == null || net.limitsDone) return;
             net.limitsDone = true;
+            SecunderabadSketchStation.Apply(net);   // DRAFT: Secunderabad tracks rebuilt from the sketch (removes the old yard and the SC limit); if it stops safely the old station runs. SecunderabadSketchStation.Enabled = false switches it off
             if (net.limits == null || net.limits.Count == 0) return;
             YardExtension.AddTracks(net);       // v5.75: Secunderabad Platforms 7-10 (tracks E-H) join the limit before it is expanded
             var work = Clone(net);
