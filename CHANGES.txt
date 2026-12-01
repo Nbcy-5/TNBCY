@@ -1,3 +1,10 @@
+TNBCY v5.78 / APK 123
+- Diamond crossings: wherever two tracks cross flat without a switch between them, the game now draws a proper diamond: four cast crossings (one where each rail of one track meets each rail of the other), flush with the rail heads, plus check rails on both tracks. Before, only a single frog was drawn at such a crossing.
+- It applies automatically where a crossover crosses another track (all the Secunderabad ladders and the Charlapalli loops) and where two ordinary tracks cross. A crossing at a different height (a bridge) is left alone, and a crossing flatter than about 5 degrees keeps the old single frog.
+- For future routes a diamond can be placed by hand in the new file Data/diamonds.json (two track ids and the distance along each to the crossing point). The file is empty for now.
+- Two-way running is unchanged: every diamond lies on tracks that already have reverse twins, so trains cross in both directions.
+- Drawing only: switches, signals, MAIN defaults, AI crossover rules and the dispatcher are unchanged. Everything runs inside try/catch, so a fault leaves a diamond out instead of stopping the game.
+
 TNBCY v5.76 / APK 121
 - Charlapalli now has two more platform tracks after the station sketch: Platform 1 (Down direction) and Platform 2 (Up direction), west of the existing Down loop. A new platform stands on each side of Platform 2 (Platform 1 | Platform 2 and Platform 2 | Platform 3), with the same blue shed, railing, benches and edge markings as the other platforms.
 - Both tracks are loop lines like the existing ones: they leave and rejoin the mains at the same points, every switch still defaults to MAIN, and the controller lists them as loop platforms. Platform 2 crosses the Down main and the Down loop near the points, as in the sketch.
