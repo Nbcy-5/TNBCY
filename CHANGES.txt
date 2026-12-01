@@ -1,3 +1,10 @@
+TNBCY v5.75 / APK 120
+- Secunderabad now has Platforms 7, 8, 9 and 10 (new yard tracks E, F, G and H, east of Platform 6). Platform 6 and 7 share an island, Platforms 8 and 9 share one, and Platform 10 is a side platform with its own number boards.
+- The new tracks branch off the yard entry ladder (D to E to F to G to H), so the Up main reaches all of them and, through the reverse running tracks, every one of them can also leave toward the Down main. They run north and merge into one exit line.
+- Each new track also gets its own crossovers from Platform 1 (Down main) and Platform 2 (Up main), guarded like the existing ones. Every switch still defaults to MAIN and AI trains never take a crossover.
+- Platforms 6, 7 and 10 are a little shorter so they stay clear of the new junctions. Stop marks, starter signals and platform labels were added for 7 to 10.
+- All new track is built at start-up by YardExtension.cs inside a try/catch: if anything fails the old route is left unchanged.
+
 TNBCY v5.74 / APK 119
 - Added the missing Platform 2 to Platform 5 and Platform 2 to Platform 6 crossovers at the Secunderabad yard throat. They leave the Up main at the node about 1900 m from the station end, just before the platforms start, and land on Track C at its throat and on Track D at its first node; nothing crosses between platform sections.
 - The Platform 1 to 3 and Platform 1 to 4 crossovers (v5.70) are kept as they are.
