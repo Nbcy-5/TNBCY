@@ -73,9 +73,25 @@ namespace TNBCY
             return n == 6 ? 420f : (n == 7 ? 400f : (n == 10 ? 540f : full));
         }
 
+        // v5.76: Charlapalli platform numbers, west to east: 1 and 2 are the new tracks, 3 the Down loop, 4 the Down main, 5 the Up main, 6 the Up loop.
+        static int PfChzNo(string id)
+        {
+            switch (id)
+            {
+                case "dl_chz_p1": return 1;
+                case "ul_chz_p2": return 2;
+                case "dl_two": return 3;
+                case "d12": return 4;
+                case "u5": return 5;
+                case "ul_two": return 6;
+            }
+            return 0;
+        }
+
         static string PfLabel(TEdge edge)
         {
             int n = edge == null ? 0 : PfNo(edge.Id);
+            if (n == 0 && edge != null) n = PfChzNo(edge.Id);
             return n == 0 ? null : "PLATFORM " + n;
         }
 
@@ -225,8 +241,9 @@ namespace TNBCY
                         }
                         else if (pass == 1) continue;
                         if (pass == 0) w0 = w;
-                        string label = sec ? PfLabel(st.Edge) : null;
-                        string reverseLabel = sec ? (far ? PfLabel(nb) : label) : null;
+                        bool named = sec || st.Name.StartsWith("Char");      // v5.76: Charlapalli platforms carry number boards too
+                        string label = named ? PfLabel(st.Edge) : null;
+                        string reverseLabel = named ? (far ? PfLabel(nb) : label) : null;
 
                         var e = st.Edge; float hi = Mathf.Min(e.Length, st.Offset + 10f), remain = platLen;
                         for (int guard = 0; remain > 1f && e != null && guard < 6; guard++)
