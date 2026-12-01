@@ -1,3 +1,9 @@
+TNBCY v5.76 / APK 121
+- Charlapalli now has two more platform tracks after the station sketch: Platform 1 (Down direction) and Platform 2 (Up direction), west of the existing Down loop. A new platform stands on each side of Platform 2 (Platform 1 | Platform 2 and Platform 2 | Platform 3), with the same blue shed, railing, benches and edge markings as the other platforms.
+- Both tracks are loop lines like the existing ones: they leave and rejoin the mains at the same points, every switch still defaults to MAIN, and the controller lists them as loop platforms. Platform 2 crosses the Down main and the Down loop near the points, as in the sketch.
+- Charlapalli platforms now carry number boards on both faces: Platform 1 and 2 (new), Platform 3 (Down loop), Platform 4 (Down main), Platform 5 (Up main) and Platform 6 (Up loop). The controller's platform list uses the same numbers.
+- The new track is built at start-up by CharlapalliYard.cs inside a try/catch: if anything fails the old route is left unchanged. Saved drives from before this version start fresh.
+
 TNBCY v5.75 / APK 120
 - Secunderabad now has Platforms 7, 8, 9 and 10 (new yard tracks E, F, G and H, east of Platform 6). Platform 6 and 7 share an island, Platforms 8 and 9 share one, and Platform 10 is a side platform with its own number boards.
 - The new tracks branch off the yard entry ladder (D to E to F to G to H), so the Up main reaches all of them and, through the reverse running tracks, every one of them can also leave toward the Down main. They run north and merge into one exit line.
