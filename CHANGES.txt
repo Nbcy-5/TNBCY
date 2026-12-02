@@ -1,3 +1,8 @@
+TNBCY v5.81 / APK 126
+- Platform choice chip: after you choose a platform, the small "PLATFORM: ..." chip now hides itself 5 seconds later. Before, it stayed on the screen until you passed the station. Choosing again (CHANGE) shows it for 5 seconds again.
+- New HUD chip next to the clock: TO STOP MARK shows the distance from the front of the train to the stop mark of the platform you are heading for. It appears within 2 km, counts down in metres (one decimal in the last 30 m), is amber inside 100 m, green inside 12 m, and turns red as PAST STOP MARK with a + distance if you run past it (up to 40 m). It follows the way the switches are set and works for loop platforms too.
+- Drawing and display only: platform choice rules, signals, switches, triggers and the dispatcher are unchanged. The new distance code runs inside try/catch, so a fault only leaves the chip out.
+
 TNBCY v5.80 / APK 125
 - New TRIGGERS feature in the Controller Centre. A trigger is an invisible zone on the track (20 m long by default) that fires when a train reaches it, or when the whole train has left it. Nothing is drawn for a trigger in the game.
 - What a trigger can do: change a signal to red or green (for a set time if you like), set a switch, show a message, play a sound from Data/train_sounds.json, close or open a level crossing, mark a station as served, end the scenario, or enable, disable or fire another trigger. Any action can be delayed.
