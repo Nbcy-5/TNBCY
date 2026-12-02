@@ -222,7 +222,7 @@ namespace TNBCY
         void PlanPlayer(Dictionary<TSignal, string> wants)
         {
             var t = Sc.Train;
-            var routes = RailTools.Ahead(Slots, t, 7000f);
+            var routes = RailTools.Ahead(Slots, t, 7000f, t.AssignedDirection);
             string baseName = null; float nearest = 1e9f;
             foreach (var r in routes)
                 if (!PlayerServed(r.Slot.Base) && r.Dist < nearest) { nearest = r.Dist; baseName = r.Slot.Base; }
@@ -350,7 +350,7 @@ namespace TNBCY
             }
             if (ai.Finished) { ReleaseOwn(false); aiKey = null; aiBase = null; return null; }
 
-            var routes = RailTools.Ahead(Slots, ai, 7000f);
+            var routes = RailTools.Ahead(Slots, ai, 7000f, ai.AssignedDirection);
             string baseName = null; float nearest = 1e9f;
             foreach (var r in routes) if (r.Dist < nearest) { nearest = r.Dist; baseName = r.Slot.Base; }
             if (baseName == null) { aiBase = null; aiKey = null; return null; }
