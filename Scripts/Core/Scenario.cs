@@ -16,6 +16,7 @@ namespace TNBCY
         public readonly AiDriver Ai;
         public readonly List<AiDriver> Extras = new List<AiDriver>();      // v5.39: the other timetable services, all driven by the computer
         public readonly List<Train> ActiveTrains = new List<Train>();      // every train that is still in the game
+        public readonly List<Diamond> Diamonds = new List<Diamond>();      // v5.79: every diamond crossing, each with its crossing lock
         public float SimTime, TimeScale = 1f; public bool Ended; public string EndMessage = "";
         public System.Action<string, string> OnEvent;   // (message, "ok" | "bad")
         readonly HashSet<string> served = new HashSet<string>();
@@ -27,7 +28,11 @@ namespace TNBCY
             try { LimitBuilder.Expand(net); } catch (System.Exception ex) { GD.PrintErr("Limits not applied: " + ex.Message); }
             try { AddYardLinks(net); } catch (System.Exception ex) { GD.PrintErr("Yard link not added: " + ex.Message); }
             try { AddYardLadders(net); } catch (System.Exception ex) { GD.PrintErr("Yard ladders not added: " + ex.Message); }
+            // v5.79: find every diamond crossing and put a guard signal in front of the crossed tracks. A fault here only leaves the lock out.
+            List<DiamondRef> diamondRefs = null;
+            try { diamondRefs = AddDiamondSignals(net); } catch (System.Exception ex) { GD.PrintErr("Diamond signals not added: " + ex.Message); }
             Graph = TrackGraph.Build(net);
+            try { ResolveDiamonds(diamondRefs); } catch (System.Exception ex) { GD.PrintErr("Diamond crossings not locked: " + ex.Message); }
             // v64: a train always starts ON its platform. If the route's start point is not at the platform of the non-stopping start station
             // on that edge (e.g. the platform was moved), the start is snapped to that platform's stop mark.
             float startOff = PlatformStart(net.start.edge, net.start.offsetM);
@@ -343,6 +348,66 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("Secunderabad throat ladder setup stopped safely: " + ex.Message); }
         }
 
+        // v5.79: find every diamond crossing and put one guard signal in front of the first diamond on each crossed track (each real track and its hidden reverse twin).
+        // A crossover already has guard signals at its points, so only the tracks that cross it get new ones. Returns the diamonds by track id.
+        static List<DiamondRef> AddDiamondSignals(NetworkSpec net)
+        {
+            var refs = new List<DiamondRef>();
+            if (net == null || net.edges == null || net.signals == null) return refs;
+            var g = TrackGraph.Build(net);
+            var found = DiamondFinder.Find(g);
+            foreach (var d in found) refs.Add(new DiamondRef { A = d.A.Id, B = d.B.Id, AOff = d.AOff, BOff = d.BOff });
+            var first = new Dictionary<TEdge, float>();       // edge -> distance to the first diamond along that edge's direction of travel
+            foreach (var d in found)
+                for (int gi = 0; gi < 2; gi++)
+                {
+                    TEdge te = d.EdgeOf(gi); float doff = d.OffOf(gi);
+                    if (te.Crossover) continue;
+                    float prev;
+                    if (!first.TryGetValue(te, out prev) || doff < prev) first[te] = doff;
+                    if (te.Twin != null)
+                    {
+                        float tw = te.Length - doff;
+                        if (!first.TryGetValue(te.Twin, out prev) || tw < prev) first[te.Twin] = tw;
+                    }
+                }
+            int added = 0;
+            foreach (var kv in first)
+            {
+                TEdge se = kv.Key;
+                if (se.Length < 12f) continue;
+                string sid = "DX-" + se.Id;
+                if (net.signals.Exists(s => s.id == sid)) continue;
+                float start = Mathf.Min(Mathf.Max(5f, kv.Value - Diamond.Zone - 250f), se.Length - 2f);
+                bool placed = false;
+                for (int attempt = 0; attempt < 6 && !placed; attempt++)
+                {
+                    float o = start - attempt * 25f;
+                    if (o < 1f) break;
+                    bool crowded = false;
+                    foreach (var other in net.signals)
+                        if (other.edge == se.Id && Mathf.Abs(other.offsetM - o) < 20f) { crowded = true; break; }
+                    if (crowded) continue;
+                    net.signals.Add(new NetSignalSpec { id = sid, edge = se.Id, offsetM = o, held = false, holdSeconds = 20f, dir = se.Dir.ToString(), guard = true });
+                    placed = true; added++;
+                }
+            }
+            GD.Print("Diamond crossings: " + found.Count + ", guard signals added: " + added);
+            return refs;
+        }
+
+        // Look the diamonds up again in the final track graph.
+        void ResolveDiamonds(List<DiamondRef> refs)
+        {
+            if (refs == null) return;
+            foreach (var r in refs)
+            {
+                TEdge ea, eb;
+                if (!Graph.Edges.TryGetValue(r.A, out ea) || !Graph.Edges.TryGetValue(r.B, out eb)) continue;
+                Diamonds.Add(new Diamond { A = ea, AOff = r.AOff, B = eb, BOff = r.BOff });
+            }
+        }
+
         // v5.59: a train never starts on top of another one. If t overlaps a train that is already placed on the same edge, t is moved back so that
         // its front stands 45 m behind the other train's rear; when there is no room behind, it is moved ahead of the other train instead.
         void KeepClear(Train t)
@@ -441,6 +506,12 @@ namespace TNBCY
         void UpdateSignals(float dt)
         {
             float off = Train.FrontOffset;
+            // v5.79: refresh the crossing lock of every diamond before the guard signals are decided
+            if (Diamonds.Count > 0)
+            {
+                try { var all = new List<Train>(AllTrains()); foreach (var dm in Diamonds) dm.Update(all); }
+                catch (System.Exception) { }
+            }
             foreach (var s in Graph.Signals)
             {
                 if (s.Guard) { try { s.Blocked = GuardBlocked(s); } catch (System.Exception) { s.Blocked = false; } }
@@ -547,13 +618,29 @@ namespace TNBCY
             return false;
         }
 
-        // A guard (limit / crossover) signal is held red while a train runs towards it on the rails ahead: opposing trains never meet head-on inside a limit.
+        // v5.79: true when a diamond on edge e (acc = distance from the signal to the start of e) is claimed by a train on the other track.
+        bool DiamondBlocked(TEdge e, float acc)
+        {
+            foreach (var d in Diamonds)
+            {
+                float off; int g = d.GroupOf(e, out off);
+                if (g < 0) continue;
+                float ahead = acc + off;                           // metres from the signal to the crossing
+                if (ahead < -Diamond.Zone || ahead > 400f) continue;
+                if (d.Blocked[g]) return true;
+            }
+            return false;
+        }
+
+        // A guard (limit / crossover / diamond) signal is held red while a train runs towards it on the rails ahead: opposing trains never meet head-on inside a limit,
+        // and (v5.79) no train enters a diamond crossing that a train of the other track is using or has claimed.
         bool GuardBlocked(TSignal s)
         {
             var e = s.Edge; float acc = -s.Offset;
             for (int hop = 0; hop < 5 && e != null && acc < 700f; hop++)
             {
                 if (OpposingOn(e)) return true;
+                if (DiamondBlocked(e, acc)) return true;
                 acc += e.Length; var n = e.To; e = n.Outs.Count > 0 ? n.Outs[n.Sel] : null;
             }
             return false;
