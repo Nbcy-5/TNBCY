@@ -1,13 +1,17 @@
 using Godot;
+using System.Globalization;
 
 namespace TNBCY
 {
     // Top information bar: speedometer and clock, drawn as glass chips.
     // v5.34: the speed limit and next stop chips were removed; the Train Information panel already shows them.
+    // v5.81: a third chip shows the distance from the front of the train to the platform stop mark ahead (StopShow / StopDist), to help stop accurately.
     public partial class HudBar : Control
     {
         public float SpeedKmh, LimitKmh;
         public string NextName = "", NextDist = "", Clock = "";      // NextName / NextDist are still filled by Main but no longer drawn
+        public bool StopShow;            // v5.81: show the stop mark chip
+        public float StopDist;           // metres from the front of the train to the stop mark; negative = the train is past it
         static StyleBoxFlat chipStyle;
 
         float U { get { return Mathf.Clamp(Mathf.Min(Size.X / 1000f, Size.Y / 600f), .72f, 1.45f); } }
@@ -24,6 +28,17 @@ namespace TNBCY
         {
             if (chipStyle == null) chipStyle = Ui.Panel(new Color(.05f, .09f, .15f, .80f), new Color(.93f, .70f, .25f, .40f), 14, 1, 0);
             DrawStyleBox(chipStyle, r);
+        }
+
+        // 1.2 km, 345 m, and one decimal inside the last 30 m so the last metres can be judged
+        static string FmtStop(float d)
+        {
+            float a = Mathf.Abs(d);
+            string s;
+            if (a >= 1000f) s = (a / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km";
+            else if (a < 30f) s = a.ToString("0.0", CultureInfo.InvariantCulture) + " m";
+            else s = Mathf.RoundToInt(a) + " m";
+            return d < -0.5f ? "+" + s : s;
         }
 
         public override void _Draw()
@@ -56,6 +71,21 @@ namespace TNBCY
             DrawLine(cc, cc + new Vector2(0f, -7f * u), Colors.White, 1.6f * u, true); DrawLine(cc, cc + new Vector2(5f * u, 2f * u), Colors.White, 1.6f * u, true);
             Txt("TIME", new Vector2(x + 29f * u, y + h * .38f), 8f * u, Ui.Dim, false);
             Txt(Clock, new Vector2(x + 29f * u, y + h * .76f), fs, Colors.White);
+            x += wTime + gap;
+
+            // ---- v5.81: distance to the platform stop mark (green inside 12 m, amber inside 100 m, red once the mark is passed)
+            if (StopShow)
+            {
+                float wStop = 132f * u;
+                r = new Rect2(x, y, wStop, h); Chip(r);
+                bool past = StopDist < -0.5f;
+                Color sc = past ? new Color(1f, .40f, .35f) : (StopDist <= 12f ? new Color(.35f, .95f, .5f) : (StopDist <= 100f ? new Color(1f, .78f, .25f) : Colors.White));
+                // a small stop-mark post: a bar with a cross piece on top
+                DrawRect(new Rect2(x + 13f * u, y + h * .26f, 3f * u, h * .48f), sc);
+                DrawRect(new Rect2(x + 8f * u, y + h * .26f, 13f * u, 3.4f * u), sc);
+                Txt(past ? "PAST STOP MARK" : "TO STOP MARK", new Vector2(x + 28f * u, y + h * .38f), 7.5f * u, Ui.Dim, false);
+                Txt(FmtStop(StopDist), new Vector2(x + 28f * u, y + h * .80f), 16f * u, sc);
+            }
         }
     }
 }

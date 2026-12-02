@@ -28,11 +28,14 @@ namespace TNBCY
 
     // The "choose your platform" panel shown while driving. It does not pause the game and lets every touch outside the panel through.
     // v5.34: compact panel (buttons side by side). Once a platform is chosen it folds down to one small chip with a CHANGE button.
+    // v5.81: that chip hides itself ChipMs after the platform was chosen (it used to stay until the station was passed).
     public partial class PlatformPrompt : Control
     {
         public System.Action<string> OnChoose;
         public System.Action OnChange;
-        PanelContainer panel; Label titleL, subL; VBoxContainer list; string sig = "";
+        PanelContainer panel; Label titleL, subL; VBoxContainer list; string sig = "", chipId = "";
+        ulong chipSince;
+        const ulong ChipMs = 5000;       // how long the "PLATFORM: ..." chip stays after you choose (milliseconds)
 
         public void Setup()
         {
@@ -55,6 +58,14 @@ namespace TNBCY
         public void ShowModel(PromptModel m)
         {
             if (panel == null) return;
+            if (!m.ChooseMode)
+            {
+                // v5.81: the small chip folds away a few seconds after the platform was chosen; a new choice starts the time again
+                string id = m.Title + "|" + (m.Options.Count > 0 ? m.Options[0].Key : "");
+                if (id != chipId) { chipId = id; chipSince = Godot.Time.GetTicksMsec(); }
+                if (Godot.Time.GetTicksMsec() - chipSince >= ChipMs) { HideModel(); return; }
+            }
+            else chipId = "";
             panel.Visible = true;
             titleL.Visible = m.ChooseMode; subL.Visible = m.ChooseMode;      // folded chip: no title or distance line
             titleL.Text = m.Title; subL.Text = m.Sub;

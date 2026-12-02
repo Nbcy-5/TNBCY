@@ -114,6 +114,27 @@ namespace TNBCY
             }
         }
 
+        // v5.81: metres from the front of the player's train to the stop mark of the platform it is heading for, along the way the switches are set now.
+        // Negative = the train has just run past the mark (up to 40 m). Normal stop marks and loop platforms both count. False when no mark is within 2 km.
+        bool CcStopMark(out float dist)
+        {
+            dist = 0f;
+            if (sc == null || sc.Ended || sc.Train == null) return false;
+            var t = sc.Train; var e = t.FrontSeg.Edge; float acc = -t.FrontOffset;
+            for (int hop = 0; hop < 12 && e != null && acc < 2500f; hop++)
+            {
+                float best = 1e9f;
+                foreach (var st in sc.Graph.Stations)
+                    if (st.Stop && !st.Done && st.Edge == e && acc + st.Offset >= -40f && acc + st.Offset < best) best = acc + st.Offset;
+                if (ccDispatch != null)
+                    foreach (var s in ccDispatch.Slots)
+                        if (s.IsLoop && !s.Done && s.Edge == e && acc + s.Offset >= -40f && acc + s.Offset < best) best = acc + s.Offset;
+                if (best < 1e8f) { dist = best; return best <= 2000f; }
+                var n = e.To; acc += e.Length; e = n.Outs.Count > 0 ? n.Outs[n.Sel] : null;
+            }
+            return false;
+        }
+
         void CcTick(float dt)
         {
             if (ccButton != null && ccCentre != null && pauseOverlay != null)
@@ -163,6 +184,15 @@ namespace TNBCY
                 // say what the controller is doing with the other train (waiting to depart, held at a signal ...)
                 if (ccDispatch.AiNote != null && aiL != null && sc.Ai != null)
                     aiL.Text = aiL.Text.Replace("Opposing train: " + sc.Ai.Status, "Opposing train: " + ccDispatch.AiNote);
+            }
+
+            // v5.81: distance to the platform stop mark on the HUD (a fault here only leaves the chip out)
+            if (hudBar != null)
+            {
+                float stopD = 0f; bool show = false;
+                try { show = sc != null && CcStopMark(out stopD); }
+                catch (System.Exception ex) { GD.PrintErr("Stop mark distance: " + ex.Message); }
+                hudBar.StopShow = show; hudBar.StopDist = stopD;
             }
         }
     }
