@@ -6,7 +6,7 @@ namespace TNBCY
     // Opened from the home screen (CONTROLLER CENTRE button) and, during a drive, from the pause screen (CONTROLLER button, top right).
     public partial class Main
     {
-        ControllerCentre ccCentre; ScheduleStore ccSchedules; Dispatcher ccDispatch; PlatformPrompt ccPrompt;
+        ControllerCentre ccCentre; ScheduleStore ccSchedules; Dispatcher ccDispatch; PlatformPrompt ccPrompt; TriggerSystem ccTriggers;
         Button ccButton; Scenario ccSeen; TrainOption ccPendingAi; float ccOrderT;
 
         // Called once by ControllerHost (a child node in Main.tscn) after Main._Ready has built the menu and the HUD.
@@ -29,12 +29,21 @@ namespace TNBCY
             ccPrompt.OnChoose = key => ccDispatch.Pick(key);
             ccPrompt.OnChange = () => ccDispatch.Change();
 
+            // v5.80: the trigger system - invisible zones on the track that start actions when a train reaches them (Data/triggers.json)
+            ccTriggers = new TriggerSystem
+            {
+                Say = (m, ok) => Toast(m, ok, 4f),
+                PlaySound = id => sounds != null && sounds.Play(id),
+                SwitchesChanged = () => { if (sc != null) RefreshSwitchTags(); }
+            };
+
             var ctx = new ControllerContext
             {
                 GetScenario = () => sc,
                 SwitchesChanged = () => { if (sc != null) RefreshSwitchTags(); },
                 Schedules = ccSchedules,
-                Dispatch = ccDispatch
+                Dispatch = ccDispatch,
+                Triggers = ccTriggers
             };
 
             var layer = new CanvasLayer { Layer = 10 }; AddChild(layer);
@@ -45,6 +54,7 @@ namespace TNBCY
             ccCentre.AddModule(new PlatformModule());
             ccCentre.AddModule(new SignalModule());
             ccCentre.AddModule(new SwitchModule());
+            ccCentre.AddModule(new TriggerModule());
             ctx.Say = ccCentre.Say;
             ccCentre.Setup(ctx);
             ccCentre.Tick = CcTick;
@@ -126,13 +136,22 @@ namespace TNBCY
                     ccSchedules.ApplyToGame();                                      // normal list order again
                     ccDispatch.Begin(sc, player, ai);
                     CcConfigureExtras();
+                    // v5.80: load the route's triggers and draw its level crossings (a fault here never stops the drive)
+                    try { ccTriggers.Begin(sc); CcBuildCrossings(ccTriggers); }
+                    catch (System.Exception ex) { GD.PrintErr("Triggers not started: " + ex.Message); }
                 }
-                else ccDispatch.End();
+                else
+                {
+                    ccDispatch.End();
+                    try { ccTriggers.End(); CcBuildCrossings(null); }
+                    catch (System.Exception ex) { GD.PrintErr("Triggers not stopped cleanly: " + ex.Message); }
+                }
             }
 
             if (sc != null && !paused)
             {
                 ccDispatch.Update(dt);
+                ccTriggers.Update(dt); CcUpdateCrossings(dt);      // v5.80: triggers fire, level crossings open and close
 
                 // a loop platform is a stop too: the HUD's "next stop" would not know it
                 string loopName; float loopDist;

@@ -11,6 +11,7 @@ namespace TNBCY
         public System.Action Rebuild = () => { };                   // rebuild the open screen (keeps the scroll position)
         public ScheduleStore Schedules;
         public Dispatcher Dispatch;                                 // the automatic controller
+        public TriggerSystem Triggers;                              // v5.80: invisible track zones that start actions
         public Scenario Sc { get { return GetScenario(); } }
     }
 
