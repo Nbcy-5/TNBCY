@@ -486,15 +486,17 @@ namespace TNBCY
             bool power = electric ? (touch.PantoUp && touch.Breaker) : touch.PantoUp;
             if (touch.Reverser != lastRev)
             {
-                if (touch.Reverser == -1) { touch.Reverser = lastRev; Note("Reverse running is not available yet"); }
-                else if (T.Speed > .5f || touch.Notch > 0) { touch.Reverser = lastRev; Note("Stop and set power to 0 to change direction"); }
+                if (T.Speed > .5f || touch.Notch > 0) { touch.Reverser = lastRev; Note("Stop and set power to 0 to change direction"); }
                 else lastRev = touch.Reverser;
             }
+            // v5.82: REV runs the train backwards (the direction only changes while the train stands)
+            int wantDir = lastRev == -1 ? -1 : 1;
+            if (P.Dir != wantDir) { if (P.Speed < .6f) P.Speed = 0f; P.Dir = wantDir; }
             if (touch.Notch > 0)
             {
                 string why = null;
                 if (!power) why = electric ? "No power: raise the pantograph and close the VCB" : "Start the engine first";
-                else if (touch.Reverser != 1) why = "Set the reverser to FWD";
+                else if (touch.Reverser == 0) why = "Set the reverser to FWD or REV";
                 else if (touch.BrakeStep >= 2) why = "Release the train brake before applying power";
                 if (why != null) { touch.Notch = 0; Note(why); }
             }
@@ -502,7 +504,7 @@ namespace TNBCY
             if (!touch.Emergency && P.Emergency && P.Speed > .1f) { touch.ForceEmergency(); Note("Stop before releasing the emergency brake"); }
             P.Emergency = touch.Emergency;
             P.BrakeHandle = Mathf.MoveToward(P.BrakeHandle, touch.BrakeValue, 1.8f * dt);
-            float tgt = (power && touch.Reverser == 1) ? touch.Throttle : 0f;
+            float tgt = (power && touch.Reverser != 0) ? touch.Throttle : 0f;
             P.Throttle = Mathf.MoveToward(P.Throttle, tgt, (tgt > P.Throttle ? .4f : 1.2f) * dt);      // traction builds up and drops off gradually
             pantK = Mathf.MoveToward(pantK, touch.PantoUp ? 1f : 0f, dt / 2f);
         }
@@ -531,6 +533,7 @@ namespace TNBCY
             var T = sc.Train; var P = T.Phys;
             ApplyControls(dt);
             sc.Update(dt); toastT -= dt; if (toastT <= 0f) toastL.Text = "";
+            DriveUpdate(dt);                                 // v5.82: reverse running rules and signal holds for trains ahead
 
             UpdateTrain(playerVis, activeMode == 0, pantK);
             if (aiVis != null) UpdateTrain(aiVis, false, 1f);
@@ -562,6 +565,7 @@ namespace TNBCY
             infoL.Text = rv + "  N" + touch.Notch + "  Brake " + Mathf.RoundToInt(P.BrakeLevel * 100f) + "%  Stop " + Mathf.RoundToInt(P.BrakingDistance(0f)) + " m  "
                 + km.ToString("0.0") + (tot > 0f ? " / " + tot.ToString("0.0") : "") + " km" + (touch.ShowCoachButtons ? "  Coach " + (focusCar + 1) + "/" + T.Cars.Count : "");
             HudUpdatePanels(spd, lim, nsName, nsDist, km);   // route map and train information panels
+            DriveFrontInfo();                                // v5.82: "In Front Train" row: the train ahead on the same line
             var sw = sc.NextSwitch(out float sd);
             touch.SwitchLabel = sw == null ? "none ahead" : sw.Name + (sw.Sel == 0 ? " main" : " loop") + " " + Mathf.RoundToInt(sd) + "m";
             if (sc.Ended && !endPanel.Visible) { endL.Text = sc.EndMessage; endPanel.Visible = true; touch.Enabled = false; Session.Delete(); }
