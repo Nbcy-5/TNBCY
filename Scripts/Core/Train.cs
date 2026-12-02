@@ -51,6 +51,11 @@ namespace TNBCY
             return true;
         }
 
+        public bool IsDirectionBlockedAt(TNode node)
+        {
+            return DirectionBlocked && DirectionBlockedNode == node;
+        }
+
         bool DirectionMatches(TEdge edge)
         {
             return edge != null && (AssignedDirection != 'D' && AssignedDirection != 'U' || edge.Dir == AssignedDirection);
