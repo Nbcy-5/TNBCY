@@ -5,6 +5,7 @@ namespace TNBCY
 {
     // Cameras. Switching views fades through black (the camera never flies through the train).
     // Chase and Free orbit around any coach: drag to look around, pinch to zoom, buttons to change coach.
+    // v5.82: while reversing, Cab view looks out of the rear of the train, the way it is moving.
     public partial class Main
     {
         int activeMode, fadePhase, wantFocus = -1, focusCar;
@@ -67,7 +68,7 @@ namespace TNBCY
 
             int mode = activeMode; var up = Vector3.Up;
             T.PointAt(T.Odo, out var p, out var d);
-            // Use one purpose-built panoramic cab interior for every locomotive. Hide only the leading loco shell in Cab view;
+            // Use one purpose-built panoramic cab interior for every locomotive. Hide only the leading locomotive shell in Cab view;
             // the train, track, scenery and all exterior camera modes remain unchanged.
             bool modelCab = false;
             cam.Fov = mode == 0 ? 76f : 62f; cabRig.Visible = mode == 0; touch.ShowCoachButtons = mode == 1 || mode == 5;
@@ -75,12 +76,21 @@ namespace TNBCY
             if (!Mathf.IsEqualApprox(cam.Near, nn)) cam.Near = nn;
             RideUpdate(dt, T, Mathf.Atan2(d.X, d.Z));
             CabModelApply(false);
-            if (playerVis != null && playerVis.Cars.Count > 0) playerVis.Cars[0].Visible = mode != 0;
+            // v5.82: reversing in Cab view: the eye moves to the rear of the train, so the loco shows again and the last coach is hidden
+            bool revView = T.Phys.Dir < 0 && T.Cars.Count > 1;
+            if (playerVis != null && playerVis.Cars.Count > 0)
+            {
+                playerVis.Cars[0].Visible = mode != 0 || revView;
+                int lastCar = playerVis.Cars.Count - 1;
+                if (lastCar > 0) playerVis.Cars[lastCar].Visible = !(mode == 0 && revView);
+            }
             Vector3 pos, look;
 
             if (mode == 0)
             {
-                T.PointAt(T.Odo - 2.8f, out var cp, out var cd);
+                Vector3 cp, cd;
+                if (revView) { T.PointAt(T.Odo - T.Length + 2.8f, out cp, out cd); cd = -cd; }
+                else T.PointAt(T.Odo - 2.8f, out cp, out cd);
                 var b = Basis.LookingAt(cd, up) * new Basis(Vector3.Back, ride.Rot.Z) * new Basis(Vector3.Right, ride.Rot.X);
                 cabRig.Position = new Vector3(0f, -0.08f, 0f);
                 pos = cp + up * 3.25f + b * new Vector3(ride.Pos.X, ride.Pos.Y, 0f);

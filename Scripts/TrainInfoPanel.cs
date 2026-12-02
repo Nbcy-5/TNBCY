@@ -6,9 +6,12 @@ namespace TNBCY
     // the signal and limit after that, and the next station. Main.HudUpdatePanels fills it every frame from the live game.
     // v5.33: the signal, limit and station rows also show the distance left in metres (counting down live),
     // and the header has a minimise button (- / +): tap the title bar to fold the panel down to its header and tap again to open it.
+    // v5.82: "In Front Train" shows the number, name and distance of a train ahead on the same line (yellow, red inside 400 m).
     public partial class TrainInfoPanel : Control
     {
         public string TrainName = "", FrontTrain = "Clear", OppositeNo = "", OppositeName = "", OppositeLine = "", NextStation = "", NextStationDist = "";
+        public string FrontNo = "", FrontName = "";       // v5.82: the train ahead on the same line (empty name = clear)
+        public float FrontDist = -1f;                      // v5.82: metres to its rear, < 0 = not known
         public int NextAspect = -1, AfterAspect = -1;      // 0 green, 1 yellow, 2 red, -1 no signal ahead
         public int NextLimit, AfterLimit;                   // km/h, 0 = unknown
         public float NextSigDist = -1f, NextLimDist = -1f, AfterSigDist = -1f, AfterLimDist = -1f;   // metres to go, < 0 = not known
@@ -136,7 +139,15 @@ namespace TNBCY
             SignalRow(by[0], px, vx, right, u, NextAspect, NextSigDist);
             LimitRow(by[1], px, vx, right, u, NextLimit, NextLimDist);
 
-            Txt(string.IsNullOrEmpty(FrontTrain) ? "Clear" : FrontTrain, new Vector2(vx, by[2]), 12f * u, new Color(.55f, .92f, .62f));
+            if (!string.IsNullOrEmpty(FrontName))
+            {
+                // a train ahead on the same line: number, name and the distance to its rear (red when it is close)
+                float fx = vx, ffs = 11.5f * u, fdw = FrontDist >= 0f ? 58f * u : 0f;
+                if (!string.IsNullOrEmpty(FrontNo)) { Txt(FrontNo, new Vector2(fx, by[2]), ffs, Cyan); fx += W(FrontNo, ffs) + 5f * u; }
+                Txt(Fit(FrontName, ffs, right - fx - fdw), new Vector2(fx, by[2]), ffs, (FrontDist >= 0f && FrontDist < 400f) ? Red : Yellow);
+                Dist(by[2], right, u, FrontDist);
+            }
+            else Txt(string.IsNullOrEmpty(FrontTrain) ? "Clear" : FrontTrain, new Vector2(vx, by[2]), 12f * u, new Color(.55f, .92f, .62f));
 
             if (string.IsNullOrEmpty(OppositeName)) Txt("None", new Vector2(vx, by[3]), 12f * u, Ui.Dim, false);
             else

@@ -31,7 +31,8 @@ namespace TNBCY
                 string hold = d != null ? d.HoldReason(sg) : "";
                 string where = LineName(sg) + "  ·  " + sg.Edge.Id + " at " + Mathf.RoundToInt(sg.Offset) + " m" + (hold != "" ? "  ·  held by the controller: " + hold : "");
                 info.AddChild(CcUi.Text(where, 15, hold != "" ? CcUi.Warn : Ui.Dim));
-                if (sg.Blocked) info.AddChild(CcUi.Text("HELD RED by the interlocking: an opposing train is on the track ahead", 15, CcUi.Warn, true));
+                // v5.82: ordinary signals are also held red while another train stands in the block beyond them
+                if (sg.Blocked) info.AddChild(CcUi.Text(sg.Guard ? "HELD RED by the interlocking: an opposing train is on the track ahead" : "HELD RED: another train is in the block ahead", 15, CcUi.Warn, true));
                 var aspect = Ui.MakeLabel(AspectText(sg.Aspect), 22, AspectColor(sg.Aspect), true, HorizontalAlignment.Right);
                 aspect.CustomMinimumSize = new Vector2(120, 0); aspect.VerticalAlignment = VerticalAlignment.Center; h.AddChild(aspect);
             }
