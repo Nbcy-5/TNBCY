@@ -15,7 +15,8 @@ namespace TNBCY
         public bool Finished; public int EndKind; public float EndSpeed;   // EndKind 1 = end of line, 2 = buffer stop
         public bool NoCrossover;                                            // v5.29: the computer-driven train normally avoids crossovers
         public char AssignedDirection { get; private set; }                  // D or U for this service leg; independent of cab/reverser position
-        public bool DirectionBlocked { get; private set; }                  // true when the selected switch route violates the service direction
+        public bool DirectionBlocked { get; private set; }                  // true only when movement is held at an invalid junction
+        public TNode DirectionBlockedNode { get; private set; }
         public float TrailKeep = 30f;                                       // v5.82: metres of track behind the rear that the trail remembers (the player's train keeps more so it can back up)
         public System.Func<TEdge, TEdge> PrevEdge;                          // v5.82: the track piece that leads into an edge (set for the player's train, used when backing up past the trail)
         public bool BackStopped;                                            // v5.82: a reversing train reached the end of the track behind it and was stopped
@@ -46,6 +47,7 @@ namespace TNBCY
             if (direction != 'D' && direction != 'U') return false;
             AssignedDirection = direction;
             DirectionBlocked = false;
+            DirectionBlockedNode = null;
             return true;
         }
 
@@ -71,13 +73,7 @@ namespace TNBCY
                 }
                 if (alternative != null) e = alternative; // retain the original fallback if no straight edge exists
             }
-            if (!DirectionMatches(e))
-            {
-                DirectionBlocked = true;
-                return null;
-            }
-            DirectionBlocked = false;
-            return e;
+            return DirectionMatches(e) ? e : null;
         }
 
         // True while any part of this train (front to rear) is on edge e.
@@ -132,8 +128,10 @@ namespace TNBCY
                 TEdge next = PickNext(n);
                 if (next == null)
                 {
-                    // Hold at the junction. A later valid switch setting can release the train without
-                    // changing its assigned direction or creating a null path segment.
+                    // Hold at the junction. The dispatcher may correct this train's switch route here;
+                    // no null path segment is added and the assigned service direction is preserved.
+                    DirectionBlocked = AssignedDirection == 'D' || AssignedDirection == 'U';
+                    DirectionBlockedNode = DirectionBlocked ? n : null;
                     EndSpeed = Phys.Speed;
                     Odo = nodeOdo;
                     Phys.Speed = 0f;
@@ -141,6 +139,8 @@ namespace TNBCY
                     Phys.BrakeHandle = 1f;
                     return;
                 }
+                DirectionBlocked = false;
+                DirectionBlockedNode = null;
                 Trail.Add(new PathSeg { Edge = next, StartOdo = nodeOdo });
             }
         }
