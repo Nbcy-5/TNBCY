@@ -88,10 +88,11 @@ namespace TNBCY
         }
 
         // Every slot ahead of the train within maxDist (along any route its switches could be set to), nearest first.
-        public static List<SlotRoute> Ahead(List<PlatformSlot> slots, Train t, float maxDist)
+        public static List<SlotRoute> Ahead(List<PlatformSlot> slots, Train t, float maxDist, char assignedDirection = '\0')
         {
             var found = new List<SlotRoute>();
-            Walk(slots, t.FrontSeg.Edge, -t.FrontOffset, maxDist, new List<TNode>(), new List<int>(), new List<float>(), found, 0);
+            assignedDirection = char.ToUpperInvariant(assignedDirection);
+            Walk(slots, t.FrontSeg.Edge, -t.FrontOffset, maxDist, new List<TNode>(), new List<int>(), new List<float>(), found, 0, assignedDirection);
             var best = new Dictionary<string, SlotRoute>();      // one route per slot: the one that needs the fewest switch changes
             foreach (var r in found)
             {
@@ -103,9 +104,12 @@ namespace TNBCY
             return list;
         }
 
-        static void Walk(List<PlatformSlot> slots, TEdge e, float acc, float maxDist, List<TNode> nodes, List<int> sels, List<float> nd, List<SlotRoute> found, int depth)
+        static void Walk(List<PlatformSlot> slots, TEdge e, float acc, float maxDist, List<TNode> nodes, List<int> sels, List<float> nd, List<SlotRoute> found, int depth, char assignedDirection)
         {
             if (e == null || depth > 18 || acc > maxDist) return;
+            // Explore only edges that carry this service's assigned direction. Generated reverse twins
+            // and correctly directed station crossovers remain available, so platform choice stays flexible.
+            if ((assignedDirection == 'D' || assignedDirection == 'U') && e.Dir != assignedDirection) return;
             foreach (var s in slots)
             {
                 if (s.Edge != e) continue;
@@ -119,11 +123,11 @@ namespace TNBCY
             if (n.Outs.Count == 0) return;
             // The controller can route through station crossovers as well as ordinary turnouts.
             // This lets trains arriving from either main line reach every two-way platform.
-            if (n.Outs.Count == 1) { Walk(slots, n.Outs[0], next, maxDist, nodes, sels, nd, found, depth + 1); return; }
+            if (n.Outs.Count == 1) { Walk(slots, n.Outs[0], next, maxDist, nodes, sels, nd, found, depth + 1, assignedDirection); return; }
             for (int i = 0; i < n.Outs.Count; i++)
             {
                 nodes.Add(n); sels.Add(i); nd.Add(next);
-                Walk(slots, n.Outs[i], next, maxDist, nodes, sels, nd, found, depth + 1);
+                Walk(slots, n.Outs[i], next, maxDist, nodes, sels, nd, found, depth + 1, assignedDirection);
                 nodes.RemoveAt(nodes.Count - 1); sels.RemoveAt(sels.Count - 1); nd.RemoveAt(nd.Count - 1);
             }
         }

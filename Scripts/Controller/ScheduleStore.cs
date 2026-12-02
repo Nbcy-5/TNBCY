@@ -149,10 +149,27 @@ namespace TNBCY
             if (pe != null && pe.aiPartner > 0)
                 foreach (var t in cands) if (t.trainNumber == pe.aiPartner) return t;
             char dir = Dir(player);
-            foreach (var t in cands) if (Dir(t) != dir) return t;
+            if (dir == 'D' || dir == 'U')
+                foreach (var t in cands)
+                {
+                    char candidateDir = Dir(t);
+                    if ((candidateDir == 'D' || candidateDir == 'U') && candidateDir != dir) return t;
+                }
+            // Unknown edge-name directions are not guessed (for example, r~sc_yard_*).
             return cands[0];
         }
-        static char Dir(TrainOption t) { return string.IsNullOrEmpty(t.routeStartEdge) ? '?' : char.ToLowerInvariant(t.routeStartEdge[0]); }
+        static char Dir(TrainOption t)
+        {
+            if (t == null || string.IsNullOrEmpty(t.routeStartEdge)) return '?';
+            string edge = t.routeStartEdge;
+            bool reverseTwin = edge.StartsWith("r~", System.StringComparison.OrdinalIgnoreCase);
+            if (reverseTwin) edge = edge.Substring(2);
+            if (edge.Length == 0) return '?';
+            char dir = char.ToUpperInvariant(edge[0]);
+            if (dir != 'D' && dir != 'U') return '?'; // names such as sc_yard_* need the built graph to resolve
+            if (reverseTwin) dir = dir == 'D' ? 'U' : 'D';
+            return dir;
+        }
 
         // ------------------------------------------------------------------ shown times and status
         public bool HasTimetable(ScheduleEntry e) { return ParseTime(e.departure) >= 0; }

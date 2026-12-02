@@ -222,7 +222,7 @@ namespace TNBCY
         void PlanPlayer(Dictionary<TSignal, string> wants)
         {
             var t = Sc.Train;
-            var routes = RailTools.Ahead(Slots, t, 7000f);
+            var routes = RailTools.Ahead(Slots, t, 7000f, t.AssignedDirection);
             string baseName = null; float nearest = 1e9f;
             foreach (var r in routes)
                 if (!PlayerServed(r.Slot.Base) && r.Dist < nearest) { nearest = r.Dist; baseName = r.Slot.Base; }
@@ -279,7 +279,7 @@ namespace TNBCY
             if (chosenKey != null)
             {
                 var cur = FindRoute(group, chosenKey);
-                if (cur != null) { Reserve(cur.Slot, PlayerName, true); ApplyRoute(cur); }
+                if (cur != null) { Reserve(cur.Slot, PlayerName, true); ApplyRoute(cur, t); }
             }
             if (single || entry > 2000f || isPaused()) { HidePrompt(); return; }
             ShowPrompt(group, baseName, entry, chosenKey);
@@ -350,7 +350,7 @@ namespace TNBCY
             }
             if (ai.Finished) { ReleaseOwn(false); aiKey = null; aiBase = null; return null; }
 
-            var routes = RailTools.Ahead(Slots, ai, 7000f);
+            var routes = RailTools.Ahead(Slots, ai, 7000f, ai.AssignedDirection);
             string baseName = null; float nearest = 1e9f;
             foreach (var r in routes) if (r.Dist < nearest) { nearest = r.Dist; baseName = r.Slot.Base; }
             if (baseName == null) { aiBase = null; aiKey = null; return null; }
@@ -367,7 +367,7 @@ namespace TNBCY
             if (aiKey != null)
             {
                 var cur = FindRoute(group, aiKey);
-                if (cur != null) { Reserve(cur.Slot, AiName, false); ApplyRoute(cur); return null; }
+                if (cur != null) { Reserve(cur.Slot, AiName, false); ApplyRoute(cur, ai); return null; }
                 aiKey = null;
             }
             SlotRoute pick = null;
@@ -379,7 +379,7 @@ namespace TNBCY
             }
             if (pick != null)
             {
-                aiKey = pick.Slot.Key; Reserve(pick.Slot, AiName, false); ApplyRoute(pick);
+                aiKey = pick.Slot.Key; Reserve(pick.Slot, AiName, false); ApplyRoute(pick, ai);
                 AddLog(AiName + (stops ? " stops at " : " runs through ") + baseName + " on " + pick.Slot.Label);
                 return null;
             }
@@ -544,10 +544,16 @@ namespace TNBCY
             foreach (var k in drop) resv.Remove(k);
         }
 
-        // true when a train is on or very close to the switch
-        bool SwitchBusy(TNode n)
+        // true when a train is on or very close to the switch. A train that the dispatcher
+        // has deliberately held at this exact node for a direction mismatch may be rerouted by
+        // the dispatcher; the other train still keeps the switch locked.
+        bool SwitchBusy(TNode n, Train requester = null)
         {
-            return TrainAtNode(Sc.Train, n, 60f) || TrainAtNode(Sc.AiTrain, n, 90f);
+            var player = Sc.Train;
+            if (TrainAtNode(player, n, 60f) && !(player == requester && player.IsDirectionBlockedAt(n))) return true;
+            var ai = Sc.AiTrain;
+            if (TrainAtNode(ai, n, 90f) && !(ai == requester && ai.IsDirectionBlockedAt(n))) return true;
+            return false;
         }
 
         static bool TrainAtNode(Train t, TNode n, float approach)
@@ -564,14 +570,17 @@ namespace TNBCY
             return n.PosLabel(i);
         }
 
-        // sets the switches on the way to the slot (only the ones still far enough ahead and free of trains)
-        void ApplyRoute(SlotRoute r)
+        // Sets the switches on the way to the slot. Normally the 60 m safety margin is kept;
+        // it is waived only for the requesting train when it is already held at this exact node
+        // by the direction guard, allowing the dispatcher to recover the route safely.
+        void ApplyRoute(SlotRoute r, Train requester)
         {
             bool changed = false;
             for (int i = 0; i < r.Nodes.Count; i++)
             {
                 var n = r.Nodes[i];
-                if (n.Sel == r.Sels[i] || r.NodeDist[i] < 60f || SwitchBusy(n)) continue;
+                bool heldHere = requester != null && requester.IsDirectionBlockedAt(n);
+                if (n.Sel == r.Sels[i] || (r.NodeDist[i] < 60f && !heldHere) || SwitchBusy(n, requester)) continue;
                 n.Sel = r.Sels[i]; changed = true;
                 AddLog("Switch " + n.Name + " set to " + PosName(n, n.Sel));
             }

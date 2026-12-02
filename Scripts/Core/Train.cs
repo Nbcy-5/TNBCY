@@ -13,7 +13,10 @@ namespace TNBCY
         public List<Car> Cars = new List<Car>();
         public List<PathSeg> Trail = new List<PathSeg>();
         public bool Finished; public int EndKind; public float EndSpeed;   // EndKind 1 = end of line, 2 = buffer stop
-        public bool NoCrossover;                                            // v5.29: the computer-driven train never takes a crossover, whatever the switch is set to
+        public bool NoCrossover;                                            // v5.29: the computer-driven train normally avoids crossovers
+        public char AssignedDirection { get; private set; }                  // D or U for this service leg; independent of cab/reverser position
+        public bool DirectionBlocked { get; private set; }                  // true only when movement is held at an invalid junction
+        public TNode DirectionBlockedNode { get; private set; }
         public float TrailKeep = 30f;                                       // v5.82: metres of track behind the rear that the trail remembers (the player's train keeps more so it can back up)
         public System.Func<TEdge, TEdge> PrevEdge;                          // v5.82: the track piece that leads into an edge (set for the player's train, used when backing up past the trail)
         public bool BackStopped;                                            // v5.82: a reversing train reached the end of the track behind it and was stopped
@@ -26,6 +29,8 @@ namespace TNBCY
 
         public Train(ConsistSpec spec, TEdge startEdge, float startOffset)
         {
+            AssignedDirection = startEdge != null ? char.ToUpperInvariant(startEdge.Dir) : '\0';
+            if (AssignedDirection != 'D' && AssignedDirection != 'U') AssignedDirection = '\0';
             Phys = new TrainPhysics(spec); float off = 0f;
             foreach (var v in spec.vehicles)
                 for (int i = 0; i < System.Math.Max(1, v.count); i++)
@@ -34,15 +39,46 @@ namespace TNBCY
             Odo = Mathf.Max(startOffset, Length + 2f);
         }
 
-        // The edge this train takes out of node n: the switch setting, except that a computer-driven train skips crossovers.
-        // DRAFT (sketch station): the Secunderabad throat is made only of crossovers (xo_SK_*), so the computer-driven train follows them when the switch is set to one.
+        // Change direction only when a new service leg is deliberately assigned (for example, a
+        // terminal turnback). The physical reverser used for backing up must not change this value.
+        public bool SetAssignedDirection(char direction)
+        {
+            direction = char.ToUpperInvariant(direction);
+            if (direction != 'D' && direction != 'U') return false;
+            AssignedDirection = direction;
+            DirectionBlocked = false;
+            DirectionBlockedNode = null;
+            return true;
+        }
+
+        public bool IsDirectionBlockedAt(TNode node)
+        {
+            return DirectionBlocked && DirectionBlockedNode == node;
+        }
+
+        bool DirectionMatches(TEdge edge)
+        {
+            return edge != null && (AssignedDirection != 'D' && AssignedDirection != 'U' || edge.Dir == AssignedDirection);
+        }
+
+        // The edge this train takes out of node n: the interlocking's switch setting, constrained by
+        // the assigned service direction. A direction mismatch is held at the node, never silently routed.
         public TEdge PickNext(TNode n)
         {
-            if (n.Outs.Count == 0) return null;
-            var e = n.Outs[n.Sel < n.Outs.Count ? n.Sel : 0];
+            if (n == null || n.Outs.Count == 0) return null;
+            var e = n.Outs[n.Sel >= 0 && n.Sel < n.Outs.Count ? n.Sel : 0];
             if (NoCrossover && e.Crossover && !e.Id.StartsWith("xo_SK_") && !e.Id.StartsWith("r~xo_SK_"))
-                foreach (var o in n.Outs) if (!o.Crossover) return o;
-            return e;
+            {
+                TEdge alternative = null;
+                foreach (var o in n.Outs)
+                {
+                    if (o.Crossover) continue;
+                    if (alternative == null) alternative = o;
+                    if (DirectionMatches(o)) { alternative = o; break; }
+                }
+                if (alternative != null) e = alternative; // retain the original fallback if no straight edge exists
+            }
+            return DirectionMatches(e) ? e : null;
         }
 
         // True while any part of this train (front to rear) is on edge e.
@@ -94,7 +130,23 @@ namespace TNBCY
                     EndSpeed = Phys.Speed; Odo = nodeOdo; Phys.Speed = 0f;
                     Finished = true; EndKind = n.Type == "buffer" ? 2 : 1; return;
                 }
-                Trail.Add(new PathSeg { Edge = PickNext(n), StartOdo = nodeOdo });
+                TEdge next = PickNext(n);
+                if (next == null)
+                {
+                    // Hold at the junction. The dispatcher may correct this train's switch route here;
+                    // no null path segment is added and the assigned service direction is preserved.
+                    DirectionBlocked = AssignedDirection == 'D' || AssignedDirection == 'U';
+                    DirectionBlockedNode = DirectionBlocked ? n : null;
+                    EndSpeed = Phys.Speed;
+                    Odo = nodeOdo;
+                    Phys.Speed = 0f;
+                    Phys.Throttle = 0f;
+                    Phys.BrakeHandle = 1f;
+                    return;
+                }
+                DirectionBlocked = false;
+                DirectionBlockedNode = null;
+                Trail.Add(new PathSeg { Edge = next, StartOdo = nodeOdo });
             }
         }
 
