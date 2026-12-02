@@ -1,0 +1,170 @@
+using Godot;
+using System.Collections.Generic;
+
+namespace TNBCY
+{
+    // v5.82: reverse running (rules around it), a detector for a train ahead on the same line, and signal holds for the trains ahead.
+    public partial class Main
+    {
+        Scenario drvSc; float drvT;
+        readonly Dictionary<TSignal, float> drvHeld = new Dictionary<TSignal, float>();      // sim seconds each signal has been held for a train ahead
+        readonly HashSet<TSignal> drvNoted = new HashSet<TSignal>();                         // signals already announced to the driver
+
+        // The piece of track that leads into e when backing up. Where several pieces end at the same node (a merge), the straight one with the same
+        // direction of travel wins, preferring the one its switch is set to.
+        TEdge DrivePrevEdge(TEdge e)
+        {
+            if (sc == null || e == null) return null;
+            TEdge best = null; int bestScore = -1;
+            foreach (var c in sc.Graph.AllEdges)
+            {
+                if (c == null || c == e || c.To != e.From) continue;
+                int score = (c.Virtual == e.Virtual ? 16 : 0)
+                    + (c.From.Outs.Count > 0 && c.From.Sel < c.From.Outs.Count && c.From.Outs[c.From.Sel] == c ? 8 : 0)
+                    + (c.Dir == e.Dir ? 4 : 0) + (c.Turnout ? 0 : 2) + (c.Crossover ? 0 : 1);
+                if (score > bestScore) { best = c; bestScore = score; }
+            }
+            return best;
+        }
+
+        List<Train> DriveOthers()
+        {
+            var l = new List<Train>();
+            if (sc.AiTrain != null) l.Add(sc.AiTrain);
+            foreach (var x in sc.ExtraTrains) l.Add(x);
+            return l;
+        }
+
+        // every frame, after the simulation step
+        void DriveUpdate(float dt)
+        {
+            if (sc == null) return;
+            var T = sc.Train;
+            if (drvSc != sc) { drvSc = sc; drvHeld.Clear(); drvNoted.Clear(); drvT = 1f; }
+            if (T.PrevEdge == null) { T.PrevEdge = DrivePrevEdge; T.TrailKeep = 450f; }      // the player's train remembers 450 m of track behind it so it can back up
+            if (T.BackStopped) { T.BackStopped = false; touch.Notch = 0; Toast("End of track behind - cannot reverse any further", false, 4f); }
+            if (T.Phys.Dir < 0) { try { DriveReverseRules(T); } catch (System.Exception ex) { GD.PrintErr("Reverse rules stopped: " + ex.Message); } }
+            drvT += dt;
+            if (drvT >= .25f)
+            {
+                float step = drvT * sc.TimeScale; drvT = 0f;
+                try { DriveHolds(step); } catch (System.Exception ex) { GD.PrintErr("Signal holds stopped: " + ex.Message); }
+            }
+        }
+
+        // Backing up: a platform you ran past can be stopped at again, and a signal you backed behind counts as not passed yet.
+        void DriveReverseRules(Train T)
+        {
+            var fe = T.FrontSeg.Edge; float off = T.FrontOffset; List<string> served = null;
+            foreach (var st in sc.Graph.Stations)
+            {
+                if (!st.Done || !st.Stop || st.Edge != fe) continue;
+                float d = st.Offset - off;
+                if (d <= -40f || d >= 200f) continue;
+                if (served == null) served = sc.ServedNames();
+                if (!served.Contains(st.Name)) st.Done = false;
+            }
+            foreach (var s in sc.Graph.Signals)
+                if (s.Passed && s.Edge == fe && off < s.Offset - 2f) s.Passed = false;
+        }
+
+        // Signal hold: a signal shows red while another train stands in the block beyond it (up to the next signal), so the train behind must wait.
+        // The computer trains are all treated alike. Guard signals keep their own interlocking. A hold is lifted after 5 minutes so a stuck train can never lock a line for good.
+        void DriveHolds(float step)
+        {
+            var others = DriveOthers(); bool changed = false;
+            foreach (var s in sc.Graph.Signals)
+            {
+                if (s.Guard) continue;
+                bool raw = false;
+                foreach (var o in others) if (RailTools.BlockBusy(sc.Graph, s, o)) { raw = true; break; }
+                float held; drvHeld.TryGetValue(s, out held);
+                held = raw ? held + step : 0f;
+                drvHeld[s] = held;
+                bool hold = raw && held < 300f;
+                if (hold != s.Blocked) { s.Blocked = hold; changed = true; }
+                if (!hold) drvNoted.Remove(s);
+                else if (!drvNoted.Contains(s) && sc.Train.FrontSeg.Edge == s.Edge)
+                {
+                    float ahead = s.Offset - sc.Train.FrontOffset;
+                    if (ahead > 0f && ahead < 400f) { drvNoted.Add(s); Toast("Signal " + s.Id + " held at danger - train ahead", false, 4f); }
+                }
+            }
+            if (changed) sc.Graph.UpdateAspects();
+        }
+
+        // where the rear of train o first lies on edge e (offset from the start of e); false when o is not on e
+        static bool DriveRearOn(Train o, TEdge e, out float rear)
+        {
+            rear = 0f;
+            if (o == null) return false;
+            float tail = o.Odo - o.Length, head = o.Odo, best = 1e9f; bool found = false;
+            foreach (var seg in o.Trail)
+            {
+                if (seg.Edge != e) continue;
+                float s0 = seg.StartOdo, s1 = s0 + e.Length;
+                float lo = System.Math.Max(tail, s0), hi = System.Math.Min(head, s1);
+                if (hi < lo) continue;
+                if (lo - s0 < best) best = lo - s0;
+                found = true;
+            }
+            if (found) rear = best;
+            return found;
+        }
+
+        // The nearest other train on the same line ahead of the front of the player's train, along the way the switches are set now.
+        // dist = metres from our front to its rear.
+        Train DriveTrainAhead(out float dist)
+        {
+            dist = -1f;
+            var T = sc.Train; var others = DriveOthers();
+            if (others.Count == 0) return null;
+            var e = T.FrontSeg.Edge; float acc = -T.FrontOffset;
+            for (int hop = 0; hop < 24 && e != null && acc < 5000f; hop++)
+            {
+                Train best = null; float bestD = 1e9f;
+                foreach (var o in others)
+                {
+                    float rear;
+                    if (!DriveRearOn(o, e, out rear)) continue;
+                    if (hop == 0 && rear < T.FrontOffset - 0.5f) continue;      // on this edge but behind us
+                    float d = acc + rear;
+                    if (d < bestD) { bestD = d; best = o; }
+                }
+                if (best != null) { dist = Mathf.Max(0f, bestD); return best; }
+                acc += e.Length;
+                e = e.To.Outs.Count > 0 ? e.To.Outs[e.To.Sel] : null;
+            }
+            return null;
+        }
+
+        void DriveTrainLabel(Train t, out string no, out string name)
+        {
+            no = ""; name = "Train";
+            if (sc.AiTrain == t) { no = hudAiNo; if (!string.IsNullOrEmpty(hudAiName)) name = hudAiName; return; }
+            foreach (var x in sc.Extras)
+                if (x.T == t)
+                {
+                    if (x.Option != null && x.Option.trainNumber > 0) no = x.Option.trainNumber.ToString("D5");
+                    if (!string.IsNullOrEmpty(x.Name)) name = x.Name;
+                    return;
+                }
+        }
+
+        // fills the "In Front Train" row of the Train Information panel (called after HudUpdatePanels)
+        void DriveFrontInfo()
+        {
+            if (hudTrainInfo == null || sc == null) return;
+            hudTrainInfo.FrontNo = ""; hudTrainInfo.FrontName = ""; hudTrainInfo.FrontDist = -1f;
+            try
+            {
+                if (sc.Train.Phys.Dir < 0) { hudTrainInfo.FrontTrain = "Reversing"; return; }
+                float dist; var ahead = DriveTrainAhead(out dist);
+                if (ahead == null) { hudTrainInfo.FrontTrain = "Clear"; return; }
+                string no, nm; DriveTrainLabel(ahead, out no, out nm);
+                hudTrainInfo.FrontNo = no; hudTrainInfo.FrontName = nm; hudTrainInfo.FrontDist = dist; hudTrainInfo.FrontTrain = nm;
+            }
+            catch (System.Exception) { hudTrainInfo.FrontTrain = "Clear"; }
+        }
+    }
+}

@@ -14,6 +14,9 @@ namespace TNBCY
         public List<PathSeg> Trail = new List<PathSeg>();
         public bool Finished; public int EndKind; public float EndSpeed;   // EndKind 1 = end of line, 2 = buffer stop
         public bool NoCrossover;                                            // v5.29: the computer-driven train never takes a crossover, whatever the switch is set to
+        public float TrailKeep = 30f;                                       // v5.82: metres of track behind the rear that the trail remembers (the player's train keeps more so it can back up)
+        public System.Func<TEdge, TEdge> PrevEdge;                          // v5.82: the track piece that leads into an edge (set for the player's train, used when backing up past the trail)
+        public bool BackStopped;                                            // v5.82: a reversing train reached the end of the track behind it and was stopped
 
         public float Length { get { return Phys.LengthM; } }
         public float Speed { get { return Phys.Speed; } }
@@ -74,8 +77,8 @@ namespace TNBCY
             if (Finished) return;
             var mid = SegAt(Odo - Length * .5f);
             Phys.Step(dt, mid.Edge.Gradient / 1000f, mid.Edge.CurveR);
-            Advance();
-            while (Trail.Count > 2 && Trail[1].StartOdo < Odo - Length - 30f) Trail.RemoveAt(0);
+            if (Phys.Dir < 0) Retreat(); else Advance();
+            while (Trail.Count > 2 && Trail[1].StartOdo < Odo - Length - TrailKeep) Trail.RemoveAt(0);
         }
 
         void Advance()
@@ -92,6 +95,23 @@ namespace TNBCY
                     Finished = true; EndKind = n.Type == "buffer" ? 2 : 1; return;
                 }
                 Trail.Add(new PathSeg { Edge = PickNext(n), StartOdo = nodeOdo });
+            }
+        }
+
+        // v5.82: reverse running. The front backs up over the start of its edge (it is on the piece before again) and the rear backs onto the track behind;
+        // when the remembered trail runs out, the piece of track that leads into the oldest edge is added in front of it.
+        void Retreat()
+        {
+            for (int guard = 0; guard < 16; guard++)
+            {
+                while (Trail.Count > 1 && Odo < FrontSeg.StartOdo) Trail.RemoveAt(Trail.Count - 1);
+                if (Odo - Length >= Trail[0].StartOdo) return;
+                TEdge prev = PrevEdge != null ? PrevEdge(Trail[0].Edge) : null;
+                if (prev == null || prev.Length < 0.5f)
+                {
+                    Odo = Trail[0].StartOdo + Length; Phys.Speed = 0f; BackStopped = true; return;      // no track behind: stop here
+                }
+                Trail.Insert(0, new PathSeg { Edge = prev, StartOdo = Trail[0].StartOdo - prev.Length });
             }
         }
     }
