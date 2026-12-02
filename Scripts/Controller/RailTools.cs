@@ -132,20 +132,35 @@ namespace TNBCY
             }
         }
 
-        // true when any part of train t lies on edge e between offsets a and b
-        public static bool Occupies(Train t, TEdge e, float a, float b)
+        // True when any part of train t occupies the requested physical rail interval.
+        // Hidden reverse twins are the same rails with the opposite edge orientation, so
+        // their local offset is mirrored (L - offset). Check both representations; otherwise
+        // a train travelling on a virtual twin can be invisible to signals/platform locks
+        // protecting the drawn edge, and vice versa.
+        static bool OccupiesEdgeRange(Train t, TEdge occupiedEdge, float a, float b)
         {
-            if (t == null) return false;
             float tail = t.Odo - t.Length, head = t.Odo;
             foreach (var seg in t.Trail)
             {
-                if (seg.Edge != e) continue;
-                float s0 = seg.StartOdo, s1 = seg.StartOdo + e.Length;
+                if (seg.Edge != occupiedEdge) continue;
+                float s0 = seg.StartOdo, s1 = seg.StartOdo + occupiedEdge.Length;
                 float lo = System.Math.Max(tail, s0), hi = System.Math.Min(head, s1);
                 if (hi < lo) continue;
                 if (hi - s0 >= a && lo - s0 <= b) return true;
             }
             return false;
+        }
+
+        // true when any part of train t lies on edge e or its opposite-direction twin
+        // between offsets a and b (offsets are measured in e's direction).
+        public static bool Occupies(Train t, TEdge e, float a, float b)
+        {
+            if (t == null || e == null) return false;
+            if (OccupiesEdgeRange(t, e, a, b)) return true;
+            if (e.Twin == null) return false;
+            float twinA = e.Length - b;
+            float twinB = e.Length - a;
+            return OccupiesEdgeRange(t, e.Twin, twinA, twinB);
         }
 
         // true when train other stands in the block that begins at signal s (up to the next signal, at most 2500 m)
