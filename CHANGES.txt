@@ -1,3 +1,9 @@
+TNBCY v5.84 / APK 129
+- Line discipline: every train - yours, the other service and every timetable train - now leaves a station on its own line. A Down train reaches the Down main and an Up train the Up main, through the station's crossovers. Before, a Down train standing on a platform of the Up main (for example Cherlapalli Intercity on Secunderabad Platform 4) ran out onto the Up line's rails.
+- The Controller works out the way, sets the switches in time (never under or right in front of a train, never into an occupied crossover) and keeps the signal ahead at red until the whole way is set. The Dispatcher log shows each switch it sets and when a train waits for its way.
+- Safety net: if a switch is still set towards the other line when a train reaches it, the train takes the other way out instead, whatever the switch says. This also protects trains when the Controller is on manual.
+- Platforms, timetables, train start positions and the track layout are unchanged. The routing code is in Scripts/Controller/LineRules.cs, the Dispatcher and Train.PickNext, and runs inside try/catch so a fault only leaves it out. It needs the Controller on Autopilot (on by default).
+
 TNBCY v5.83 / APK 128
 - Day and night: the sky, sun, moon and light now follow a 24 hour clock that starts from the train's departure time. Sunrise and sunset depend on the season, the sky turns orange at dawn and dusk, and the night is lit by a dim blue moon. Pick a time (Dawn, Morning, Noon, Evening, Night, Midnight) or time lapse x10 / x60 on the new WEATHER tab of the Controller Centre.
 - Seasons: Summer, Monsoon, Autumn, Winter and Spring are picked at random each drive (or choose one on the WEATHER tab). A season changes sunrise and sunset, the colour of the ground and of the trees and bushes (dry and golden in summer, lush green in the monsoon, pale in winter), and how often it rains or fogs.
@@ -134,7 +140,7 @@ TNBCY v5.56 / APK 101
 
 TNBCY v5.55 / APK 100
 - Cab view: widen the forward windscreen cut to reduce bulky inner left/right cab walls while retaining the outer pillars and roof header.
-- Raise the driver's eye moderately so the dashboard sits lower on screen; keep dashboard instruments, driving controls and outside views intact.
+- Raise the driver's eye moderately so the dashboard sits lower on screen; keep dashboard instruments, driving controls, brake/power levers and outside views intact.
 
 TNBCY v5.54 / APK 99
 - Cab view correction: reduce the raised driver eye to prevent the cab roof underside from filling the forward windscreen.
