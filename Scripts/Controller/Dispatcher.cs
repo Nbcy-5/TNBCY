@@ -10,7 +10,8 @@ namespace TNBCY
     //  - starts the AI train at its timetable time and makes it stop at, or skip, the stations of its timetable,
     //  - gives every train a platform (main line, loop line or Secunderabad yard track) and sets the switches for it,
     //  - holds a train at a red signal when no platform is free or the track ahead is occupied,
-    //  - offers the player a free platform 2 km before each station, and ends the trip at the player's destination.
+    //  - offers the player a free platform 2 km before each station, and ends the trip at the player's destination,
+    //  - v5.84: sends every train out of a station onto its own line (Down train to the Down main, Up train to the Up main) and keeps the signal at red until the way is set.
     public class Dispatcher
     {
         sealed class Resv { public string Owner = ""; public bool IsPlayer, Seen; public PlatformSlot Slot; }
@@ -29,6 +30,7 @@ namespace TNBCY
         readonly Dictionary<string, string> labels;
         readonly Dictionary<string, Resv> resv = new Dictionary<string, Resv>();
         readonly Dictionary<TSignal, SigSave> holds = new Dictionary<TSignal, SigSave>();
+        readonly Dictionary<Train, string> lineState = new Dictionary<Train, string>();     // v5.84: what the controller last said about each train's way to its own line
         ScheduleEntry playerEntry;
         string finalBase, curComplex, chosenKey, aiBase, aiKey, aiDepartText = "";
         float aiHoldUntil, planT = 10f;
@@ -58,7 +60,7 @@ namespace TNBCY
         {
             End();
             Sc = scenario; AiOpt = ai;
-            Log.Clear(); resv.Clear(); lastGroup.Clear();
+            Log.Clear(); resv.Clear(); lastGroup.Clear(); lineState.Clear();
             curComplex = null; chosenKey = null; aiBase = null; aiKey = null; AiNote = null;
             aiDeparted = false; terminalDone = false; announcedNone = false; planT = 10f;
             PlayerName = player != null && !string.IsNullOrEmpty(player.name) ? player.name : "Your train";
@@ -80,7 +82,7 @@ namespace TNBCY
         public void End()
         {
             if (Sc != null && holds.Count > 0) { ReleaseHolds(); Sc.Graph.UpdateAspects(); }
-            holds.Clear(); resv.Clear();
+            holds.Clear(); resv.Clear(); lineState.Clear();
             if (prompt != null) prompt.HideModel();
             Sc = null; AiNote = null;
         }
@@ -210,6 +212,8 @@ namespace TNBCY
                 if (note == null) note = n2;
             }
             ProtectAhead(Sc.Train, Sc.AiTrain, true, wants);
+            try { PlanLines(wants); }                              // v5.84: every train goes out onto its own line (a fault here only leaves this check out)
+            catch (System.Exception ex) { GD.PrintErr("Line routing: " + ex.Message); }
             if (Sc.AiTrain != null && AiBlockedAhead()) { Sc.Ai.Dwell = System.Math.Max(Sc.Ai.Dwell, 2f); note = "holding: track ahead is occupied"; }
             if (note == null && Sc.Ai != null && !aiDeparted && aiHoldUntil > 60f && Sc.SimTime < aiHoldUntil) note = "waiting to depart " + aiDepartText;
             AiNote = note;
@@ -409,6 +413,66 @@ namespace TNBCY
                 e = n.Outs[n.Sel]; from = 0f;
             }
             return false;
+        }
+
+        // ---------------------------------------------------------------- every train goes out onto its own line (v5.84)
+        // A Down train that leaves a platform must reach the Down main, an Up train the Up main - through the station's crossovers, never onto the other line.
+        // For the player's train, the other service and every timetable train the controller finds the way, sets the switches in time (never under or right in front of a train,
+        // never into an occupied crossover), and holds the signal ahead at red until the whole way is set. Trains already on their own line are left alone.
+        void PlanLines(Dictionary<TSignal, string> wants)
+        {
+            PlanLine(Sc.Train, PlayerName, wants);
+            PlanLine(Sc.AiTrain, AiName, wants);
+            foreach (var x in Sc.Extras)
+                if (!x.Retired) PlanLine(x.T, string.IsNullOrEmpty(x.Name) ? "A timetable train" : x.Name, wants);
+        }
+
+        void LineLog(Train t, string state, string text)
+        {
+            string old;
+            if (lineState.TryGetValue(t, out old) && old == state) return;
+            lineState[t] = state;
+            if (text != null) AddLog(text);
+        }
+
+        void PlanLine(Train t, string who, Dictionary<TSignal, string> wants)
+        {
+            if (t == null || t.Finished) return;
+            char dir = t.FrontSeg.Edge.Dir;
+            string lineName = dir == 'D' ? "Down" : "Up";
+            if (LineRules.OwnLine(t.FrontSeg.Edge, dir)) { lineState.Remove(t); return; }          // already on its own line
+            var path = LineRules.FindToLine(t, dir);
+            if (path == null) { LineLog(t, "none", dir == 'D' ? who + ": no way to the Down line from here" : null); return; }
+
+            bool changed = false; float firstBad = 1e9f;
+            for (int i = 0; i < path.Nodes.Count; i++)
+            {
+                var n = path.Nodes[i]; int want = path.Sels[i];
+                if (n.Sel == want) continue;
+                if (path.Dist[i] >= 60f && Sc.SwitchBlockReason(n, want) == null)
+                {
+                    n.Sel = want; changed = true;
+                    AddLog(who + ": switch " + n.Name + " set to " + PosName(n, want) + " (way to the " + lineName + " line)");
+                }
+                else if (path.Dist[i] < firstBad) firstBad = path.Dist[i];
+            }
+            if (changed) { Sc.Graph.UpdateAspects(); if (refreshTags != null) refreshTags(); }
+
+            if (firstBad >= 1e8f) { LineLog(t, "set", null); return; }
+
+            // part of the way is not set yet (a switch is busy, too close or the crossover is occupied): the signal before it stays red
+            float need = t.Speed * t.Speed / 0.6f + 10f;
+            TSignal pick = null, near = null; float pd = -1f, nd = 1e9f;
+            foreach (var kv in RailTools.SignalsAhead(Sc.Graph, t, 4000f))
+            {
+                if (kv.Value < nd) { nd = kv.Value; near = kv.Key; }
+                if (kv.Value >= firstBad) continue;
+                if (!holds.ContainsKey(kv.Key) && kv.Value < need) continue;
+                if (kv.Value > pd) { pd = kv.Value; pick = kv.Key; }
+            }
+            if (pick == null) pick = near;
+            if (pick != null && !wants.ContainsKey(pick)) wants[pick] = who + ": the way to the " + lineName + " line is not set";
+            LineLog(t, "wait", who + " waits: the way to the " + lineName + " line is not set yet");
         }
 
         // ---------------------------------------------------------------- signals
