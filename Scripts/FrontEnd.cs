@@ -22,6 +22,7 @@ namespace TNBCY
         Control home, routesScr, trainsScr, settingsScr;
         Button resumeB; Label resumeSub, trainsSub, verL, updStatL;
         HBoxContainer routeRow; VBoxContainer trainRow;
+        VBoxContainer detailBox; PanelContainer detailCard; List<Button> trainBtns = new List<Button>();   // v5.86: train names on the left, details of the chosen train on the right
         SettingsPanel settings;
         List<RouteInfo> routes = new List<RouteInfo>(); List<TrainOption> trains = new List<TrainOption>();
         RouteInfo chosen; float t; string version = "";
@@ -171,19 +172,36 @@ namespace TNBCY
             }
         }
 
+        // v5.86: SELECT TRAIN is now two columns. Left: a compact list of train names only. Right: the details of the train that was clicked.
         void BuildTrains()
         {
             trainsScr = Screen(); Header(trainsScr, "SELECT TRAIN", out trainsSub);
             BackButton(trainsScr, () => Open(routesScr));
-            var sc = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
-            Ui.Place(sc, 0, 0, 1, 1, 30, 130, -30, -30); trainsScr.AddChild(sc);
+            var left = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
+            Ui.Place(left, 0, 0, .36f, 1, 30, 130, -10, -30); trainsScr.AddChild(left);
             trainRow = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            trainRow.AddThemeConstantOverride("separation", 18); sc.AddChild(trainRow);
+            trainRow.AddThemeConstantOverride("separation", 12); left.AddChild(trainRow);
+            var right = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
+            Ui.Place(right, .36f, 0, 1, 1, 10, 130, -30, -30); trainsScr.AddChild(right);
+            detailCard = Card(Vector2.Zero, out detailBox); detailCard.SizeFlagsHorizontal = SizeFlags.ExpandFill; right.AddChild(detailCard);
+        }
+
+        // gold when it is the chosen train, dark glass otherwise
+        void StyleTrainButton(Button b, bool sel)
+        {
+            Color edge = new Color(Ui.Gold.R, Ui.Gold.G, Ui.Gold.B, .85f);
+            Color n = sel ? Ui.Gold : new Color(.07f, .13f, .21f, .86f);
+            Color h = sel ? Ui.GoldHi : new Color(.11f, .20f, .31f, .92f);
+            b.AddThemeStyleboxOverride("normal", Ui.Panel(n, sel ? Ui.GoldHi : edge, 18, 2, 12));
+            b.AddThemeStyleboxOverride("hover", Ui.Panel(h, Ui.GoldHi, 18, 2, 12));
+            Color txt = sel ? new Color(.10f, .08f, .04f) : Ui.Ink;
+            b.AddThemeColorOverride("font_color", txt); b.AddThemeColorOverride("font_hover_color", sel ? txt : Ui.Ink);
         }
 
         void BuildTrainCards()
         {
-            foreach (var c in trainRow.GetChildren()) c.QueueFree();
+            foreach (var c in trainRow.GetChildren()) { trainRow.RemoveChild(c); c.QueueFree(); }
+            trainBtns.Clear();
             trainsSub.Text = chosen != null ? chosen.name : "";
             var seenNumbers = new HashSet<int>();
             foreach (var tr in trains)
@@ -191,30 +209,30 @@ namespace TNBCY
                 var to = tr;
                 if (to.trainNumber > 0 && !seenNumbers.Add(to.trainNumber))
                     GD.PushWarning("Duplicate train number " + to.trainNumber + " found for " + to.name + ". Train numbers must be unique.");
-                VBoxContainer v; var card = Card(new Vector2(0, 0), out v);
-                card.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                var title = Ui.MakeButton(to.name + "   +", 26, false, new Vector2(0, 64));
-                title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                v.AddChild(title);
-                var details = new VBoxContainer { Visible = false };
-                details.AddThemeConstantOverride("separation", 10);
-                v.AddChild(details);
-                title.Pressed += () =>
-                {
-                    details.Visible = !details.Visible;
-                    title.Text = to.name + (details.Visible ? "   −" : "   +");
-                };
-                details.AddChild(Ui.MakeLabel((string.IsNullOrEmpty(to.kind) ? "PASSENGER SERVICE" : to.kind.ToUpperInvariant() + " SERVICE"), 15, Ui.Gold, true));
-                details.AddChild(Ui.MakeLabel("TRAIN NO.  " + (to.trainNumber > 0 ? to.trainNumber.ToString("D5") : "NOT ASSIGNED"), 21, Ui.GoldHi, true));
-                details.AddChild(Ui.MakeLabel("FROM  " + to.origin + "\nTO  " + to.destination + (string.IsNullOrEmpty(to.routeSection) ? "" : "\nPLAYABLE SECTION  " + to.routeSection) + "\nDEPARTURE PLATFORM  " + to.platform, 18, Colors.White));
-                details.AddChild(new TrainGlyph { Coaches = to.coaches, CustomMinimumSize = new Vector2(344, 82) });
-                var d = Ui.MakeLabel(to.locomotive + "\n" + to.coaches + " coaches  ·  " + to.desc, 16, Ui.Dim);
-                d.AutowrapMode = TextServer.AutowrapMode.WordSmart; d.CustomMinimumSize = new Vector2(344, 0); details.AddChild(d);
-                var go = Ui.MakeButton("DRIVE THIS TRAIN", 24, true, new Vector2(344, 58));
-                go.Pressed += () => { if (OnStart != null) OnStart(chosen, to); };
-                details.AddChild(go);
-                trainRow.AddChild(card);
+                var b = Ui.MakeButton(to.name, 24, false, new Vector2(0, 68));
+                b.Alignment = HorizontalAlignment.Left; b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                b.Pressed += () => ShowTrain(to);
+                trainRow.AddChild(b); trainBtns.Add(b);
             }
+            ShowTrain(trains.Count > 0 ? trains[0] : null);   // the first train is open by default so the right side is never empty
+        }
+
+        void ShowTrain(TrainOption to)
+        {
+            for (int i = 0; i < trainBtns.Count && i < trains.Count; i++) StyleTrainButton(trainBtns[i], trains[i] == to);
+            foreach (var c in detailBox.GetChildren()) { detailBox.RemoveChild(c); c.QueueFree(); }
+            if (to == null) { detailBox.AddChild(Ui.MakeLabel("No trains available", 22, Ui.Dim)); return; }
+            detailBox.AddChild(Ui.MakeLabel((string.IsNullOrEmpty(to.kind) ? "PASSENGER SERVICE" : to.kind.ToUpperInvariant() + " SERVICE"), 15, Ui.Gold, true));
+            var nm = Ui.MakeLabel(to.name, 30, Colors.White, true); nm.AutowrapMode = TextServer.AutowrapMode.WordSmart; nm.CustomMinimumSize = new Vector2(300, 0); detailBox.AddChild(nm);
+            detailBox.AddChild(Ui.MakeLabel("TRAIN NO.  " + (to.trainNumber > 0 ? to.trainNumber.ToString("D5") : "NOT ASSIGNED"), 21, Ui.GoldHi, true));
+            var route = Ui.MakeLabel("FROM  " + to.origin + "\nTO  " + to.destination + (string.IsNullOrEmpty(to.routeSection) ? "" : "\nPLAYABLE SECTION  " + to.routeSection) + "\nDEPARTURE PLATFORM  " + to.platform, 18, Colors.White);
+            route.AutowrapMode = TextServer.AutowrapMode.WordSmart; route.CustomMinimumSize = new Vector2(300, 0); detailBox.AddChild(route);
+            detailBox.AddChild(new TrainGlyph { Coaches = to.coaches, CustomMinimumSize = new Vector2(344, 82) });
+            var d = Ui.MakeLabel(to.locomotive + "\n" + to.coaches + " coaches  ·  " + to.desc, 16, Ui.Dim);
+            d.AutowrapMode = TextServer.AutowrapMode.WordSmart; d.CustomMinimumSize = new Vector2(300, 0); detailBox.AddChild(d);
+            var go = Ui.MakeButton("DRIVE THIS TRAIN", 24, true, new Vector2(344, 58));
+            go.Pressed += () => { if (OnStart != null) OnStart(chosen, to); };
+            detailBox.AddChild(go);
         }
 
         void BuildSettings()
