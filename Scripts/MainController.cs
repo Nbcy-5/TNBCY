@@ -55,6 +55,7 @@ namespace TNBCY
             ccCentre.AddModule(new SignalModule());
             ccCentre.AddModule(new SwitchModule());
             ccCentre.AddModule(new TriggerModule());
+            ccCentre.AddModule(new WeatherModule());       // v5.82: time of day, season, weather
             ctx.Say = ccCentre.Say;
             ccCentre.Setup(ctx);
             ccCentre.Tick = CcTick;
@@ -185,6 +186,10 @@ namespace TNBCY
                 if (ccDispatch.AiNote != null && aiL != null && sc.Ai != null)
                     aiL.Text = aiL.Text.Replace("Opposing train: " + sc.Ai.Status, "Opposing train: " + ccDispatch.AiNote);
             }
+
+            // v5.82: day and night, seasons, weather, lights, platform life, overhead line details (a fault here only leaves that part out)
+            try { RzTick(dt); }
+            catch (System.Exception ex) { GD.PrintErr("Realism: " + ex.Message); }
 
             // v5.81: distance to the platform stop mark on the HUD (a fault here only leaves the chip out)
             if (hudBar != null)
