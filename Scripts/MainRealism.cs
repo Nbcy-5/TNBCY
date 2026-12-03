@@ -660,7 +660,7 @@ void fragment() {
                 float s = Mathf.Round(e.Length * .5f / MastSpacing) * MastSpacing;
                 if (s < 450f || s > e.Length - 450f) continue;
                 rzNs.Add(new KeyValuePair<TEdge, float>(e, s));
-                Vector3 d0 = e.DirAt(s), r0 = Right(d0);
+                Vector3 d0 = e.DirAt(s);
                 Box(this, e.PosAt(s) + Vector3.Up * 6.25f, Basis.LookingAt(d0, Vector3.Up), new Vector3(.07f, .07f, 50f), pale);        // the dead (neutral) stretch of contact wire
                 for (int k = -1; k <= 1; k += 2)
                 {
@@ -669,12 +669,17 @@ void fragment() {
                     Box(this, pk + Vector3.Up * 7.05f, qk, new Vector3(.20f, .20f, 1.4f), white);          // and in the catenary wire
                     for (int j = -1; j <= 1; j += 2) Box(this, pk + dk * (j * .8f) + Vector3.Up * 6.25f, qk, new Vector3(.2f, .2f, .12f), white);
                 }
+                // boards for both running directions: k = +1 trains run with the edge direction, k = -1 against it; every board faces the oncoming train
                 Color yel = new Color(.95f, .80f, .10f), blk = new Color(.05f, .05f, .05f);
-                for (int k = -1; k <= 1; k += 2)
+                float[] offs = { -420f, -60f, 60f }; string[] txt = { "NEUTRAL\nSECTION\nAHEAD", "OPEN\nDJ", "CLOSE\nDJ" };
+                for (int k = 1; k >= -1; k -= 2)
                 {
-                    Vector3 face = d0 * (-k);      // faces the train that comes from that side
-                    RzBoard(e.PosAt(s + k * (-420f)) - r0 * 3.0f * 0f + (-Right(e.DirAt(s + k * (-420f))) * 3.0f), -d0 * k * -1f * -1f, "NEUTRAL\nSECTION\nAHEAD", yel, blk, 1.3f, .9f);
-                    RzBoard(e.PosAt(s + k * (-60f)) + (-Right(e.DirAt(s + k * (-60f))) * 3.0f), d0 * k * -1f * -1f * -1f * -1f, k < 0 ? "OPEN\nDJ" : "CLOSE\nDJ", yel, blk, .9f, .6f);
+                    Vector3 face = -d0 * k; float lat = k > 0 ? 3.0f : 3.6f;
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float sp = s + k * offs[j];
+                        RzBoard(e.PosAt(sp) - Right(e.DirAt(sp)) * lat, face, txt[j], yel, blk, j == 0 ? 1.3f : .9f, j == 0 ? .9f : .6f);
+                    }
                 }
             }
         }
