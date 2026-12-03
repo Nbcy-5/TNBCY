@@ -1,3 +1,9 @@
+TNBCY v5.85 / APK 130
+- Removed every orange marker post and yellow crossover board: crossovers, intersections and diamond crossings no longer have any orange or yellow markers anywhere on the route.
+- Frogs and diamond crossings now look like real rusty cast iron: patchy dark brown, brown iron and orange rust with small pits, and a dull non-metallic finish. Before, they were grey and shiny like plastic. This covers the single frogs at turnouts and every part of the diamonds (cast leaves, wing rails).
+- Drawing only: tracks, switches, signals, crossings, line rules and the dispatcher are unchanged. The new code runs inside try/catch, so a fault only leaves a frog in its old colours.
+- The rust code is in Scripts/MainRustIron.cs; the diamonds are drawn by Scripts/MainDiamondCrossings.cs.
+
 TNBCY v5.84 / APK 129
 - Line discipline: every train - yours, the other service and every timetable train - now leaves a station on its own line. A Down train reaches the Down main and an Up train the Up main, through the station's crossovers. Before, a Down train standing on a platform of the Up main (for example Cherlapalli Intercity on Secunderabad Platform 4) ran out onto the Up line's rails.
 - The Controller works out the way, sets the switches in time (never under or right in front of a train, never into an occupied crossover) and keeps the signal ahead at red until the whole way is set. The Dispatcher log shows each switch it sets and when a train waits for its way.
