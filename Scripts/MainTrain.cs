@@ -127,11 +127,12 @@ namespace TNBCY
             {
                 var c = T.Cars[i]; var v = c.Spec; float L = c.Length; string nm = (v.name ?? "").ToLowerInvariant();
                 bool loco = v.powered && nm.Contains("loco"), pant = v.powered && !nm.Contains("demu") && !nm.Contains("diesel");
+                bool setCoach = !loco && !v.powered && !string.IsNullOrEmpty(v.coachSet);      // v5.93: coaches of a coach set keep their own livery
                 var col = new Color(((v.colorRgb >> 16) & 255) / 255f, ((v.colorRgb >> 8) & 255) / 255f, (v.colorRgb & 255) / 255f);
-                if (loco && locoCol.HasValue) col = locoCol.Value; else if (!loco && coachCol.HasValue) col = coachCol.Value;
+                if (loco && locoCol.HasValue) col = locoCol.Value; else if (!loco && !setCoach && coachCol.HasValue) col = coachCol.Value;
                 LocoSpec ls = null; Node3D car = null;
                 if (loco && !string.IsNullOrEmpty(v.model) && locoCat.TryGetValue(v.model, out ls)) car = BuildLocoNode(ls);   // 3D model from Assets/Locos
-                if (car == null) { ls = null; car = new MeshInstance3D { Mesh = CarMesh(v, L, col, loco), MaterialOverride = carMat }; }
+                if (car == null) { ls = null; car = new MeshInstance3D { Mesh = setCoach ? LhbCoachMesh(v, L) : CarMesh(v, L, col, loco), MaterialOverride = carMat }; }
                 AddChild(car); vis.Cars.Add(car);
                 if (ls != null) AddWheels(vis, car, i, ls.wheelR, ls.axles.ToArray());
                 else if (loco) AddWheels(vis, car, i, .546f, new[] { -L * .37f - 2.1f, -L * .37f, -L * .37f + 2.1f, L * .37f - 2.1f, L * .37f, L * .37f + 2.1f });
