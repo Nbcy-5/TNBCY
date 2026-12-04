@@ -11,7 +11,8 @@ namespace TNBCY
     //  - gives every train a platform (main line, loop line or Secunderabad yard track) and sets the switches for it,
     //  - holds a train at a red signal when no platform is free or the track ahead is occupied,
     //  - offers the player a free platform 2 km before each station, and ends the trip at the player's destination,
-    //  - v5.84: sends every train out of a station onto its own line (Down train to the Down main, Up train to the Up main) and keeps the signal at red until the way is set.
+    //  - v5.84: sends every train out of a station onto its own line (Down train to the Down main, Up train to the Up main) and keeps the signal at red until the way is set,
+    //  - v5.90: predicts conflicts between ALL trains minutes ahead (TrafficPlanner), lets the more important train go first (TrainPriority) and manages a stalled train.
     public class Dispatcher
     {
         sealed class Resv { public string Owner = ""; public bool IsPlayer, Seen; public PlatformSlot Slot; }
@@ -24,6 +25,7 @@ namespace TNBCY
         public string AiNote;                                  // replaces the AI status text on the HUD, or null
         public string PlayerName = "Your train", AiName = "Opposing train";
         public TrainOption AiOpt; public ScheduleEntry AiEntry;
+        public readonly TrafficPlanner Traffic = new TrafficPlanner();      // v5.90: predictive conflict detection, priorities, recovery
 
         readonly ScheduleStore store; readonly PlatformPrompt prompt;
         readonly System.Action<string, bool> toast; readonly System.Action refreshTags; readonly System.Func<bool> isPaused;
@@ -77,6 +79,10 @@ namespace TNBCY
             ConfigureAiStops();
             aiHoldUntil = ComputeAiHold();
             AddLog("Controller online. " + (Sc.Ai != null ? AiName + " is the other service." : "No other train on this route."));
+
+            // v5.90: the traffic planner (a fault here only leaves the planner out)
+            try { Traffic.Begin(this, Sc, store, player, ai); }
+            catch (System.Exception ex) { GD.PrintErr("Traffic planner not started: " + ex.Message); }
         }
 
         public void End()
@@ -84,6 +90,8 @@ namespace TNBCY
             if (Sc != null && holds.Count > 0) { ReleaseHolds(); Sc.Graph.UpdateAspects(); }
             holds.Clear(); resv.Clear(); lineState.Clear();
             if (prompt != null) prompt.HideModel();
+            try { Traffic.End(); }
+            catch (System.Exception ex) { GD.PrintErr("Traffic planner not stopped cleanly: " + ex.Message); }
             Sc = null; AiNote = null;
         }
 
@@ -214,6 +222,9 @@ namespace TNBCY
             ProtectAhead(Sc.Train, Sc.AiTrain, true, wants);
             try { PlanLines(wants); }                              // v5.84: every train goes out onto its own line (a fault here only leaves this check out)
             catch (System.Exception ex) { GD.PrintErr("Line routing: " + ex.Message); }
+            // v5.90: predictive conflict detection between all trains, priorities, recovery (a fault here only leaves the planner out)
+            try { string tn = Traffic.Plan(wants); if (note == null && tn != null) note = tn; }
+            catch (System.Exception ex) { GD.PrintErr("Traffic planner: " + ex.Message); }
             if (Sc.AiTrain != null && AiBlockedAhead()) { Sc.Ai.Dwell = System.Math.Max(Sc.Ai.Dwell, 2f); note = "holding: track ahead is occupied"; }
             if (note == null && Sc.Ai != null && !aiDeparted && aiHoldUntil > 60f && Sc.SimTime < aiHoldUntil) note = "waiting to depart " + aiDepartText;
             AiNote = note;
@@ -246,6 +257,12 @@ namespace TNBCY
 
             var free = new List<SlotRoute>();
             foreach (var r in group) if (TakenBy(r.Slot, true) == null) free.Add(r);
+            // v5.90: when the player has not chosen yet, a platform the whole train fits on is preferred (a loop that is too short is only used when nothing else is free)
+            if (chosenKey == null)
+            {
+                var fit = free.FindAll(r => TrafficPlanner.Fits(r.Slot, t.Length));
+                if (fit.Count > 0 && fit.Count < free.Count) free = fit;
+            }
             if (chosenKey != null && FindRoute(free, chosenKey) == null)
             {
                 AddLog("Your platform is no longer available");
@@ -375,11 +392,15 @@ namespace TNBCY
                 aiKey = null;
             }
             SlotRoute pick = null;
-            foreach (var r in group)                 // main line first; a train that stops needs a real stop mark, so never the loop
+            for (int pass = 0; pass < 2 && pick == null; pass++)     // v5.90: pass 0 only takes a platform the whole train fits on, pass 1 takes any free one
             {
-                if (stops && r.Slot.IsLoop) continue;
-                if (TakenBy(r.Slot, false) != null) continue;
-                pick = r; break;
+                foreach (var r in group)                 // main line first; a train that stops needs a real stop mark, so never the loop
+                {
+                    if (stops && r.Slot.IsLoop) continue;
+                    if (TakenBy(r.Slot, false) != null) continue;
+                    if (pass == 0 && !TrafficPlanner.Fits(r.Slot, ai.Length)) continue;
+                    pick = r; break;
+                }
             }
             if (pick != null)
             {
@@ -651,6 +672,12 @@ namespace TNBCY
             return holds.TryGetValue(s, out h) ? h.Reason : "";
         }
 
+        // v5.90: for the traffic planner - is this signal already held red by the controller (so a train close to it is still stopped by it)?
+        public bool IsHeld(TSignal s) { return holds.ContainsKey(s); }
+
+        // v5.90: a message on the player's screen
+        public void Notify(string msg, bool good) { if (toast != null) toast(msg, good); }
+
         // FREE / OCCUPIED / RESERVED, from nobody's point of view
         public string SlotState(PlatformSlot s, out string who)
         {
@@ -700,7 +727,7 @@ namespace TNBCY
             return false;
         }
 
-        void AddLog(string text)
+        public void AddLog(string text)
         {
             Log.Add((Sc != null ? Sc.ClockText() : "") + "  " + text);
             if (Log.Count > 60) Log.RemoveAt(0);

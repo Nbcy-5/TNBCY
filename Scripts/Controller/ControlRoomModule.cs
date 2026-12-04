@@ -3,14 +3,14 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // The control room: the autopilot switch, what the controller is doing with the other train and with yours, and its log.
+    // The control room: the autopilot switch, what the controller is doing with the other train and with yours, the live traffic board and its log.
     public class ControlRoomModule : ControllerModule
     {
         public override string Id { get { return "room"; } }
         public override string Title { get { return "CONTROL ROOM"; } }
         public override string Hint
         {
-            get { return "The controller runs the other train by itself: it starts it on time, makes it stop at or skip stations, picks its track and platform and holds it at red signals. It also finds you a free platform before every station."; }
+            get { return "The controller runs the other trains by itself: it starts them on time, makes them stop at or skip stations, picks their track and platform and holds them at red signals. It looks minutes ahead for trains that would meet on the same track, lets the more important train go first and finds you a free platform before every station."; }
         }
 
         public override void Build(VBoxContainer host, ControllerContext ctx)
@@ -61,6 +61,36 @@ namespace TNBCY
             pv.AddChild(CcUi.Text("YOUR TRAIN", 20, Ui.Gold, true));
             pv.AddChild(CcUi.Text(d.PlayerName.ToUpperInvariant(), 22, Colors.White, true));
             pv.AddChild(CcUi.Text("Next: " + d.PlayerPlanText(), 18, Ui.Ink));
+
+            // ---- v5.90: live traffic: every train on the route
+            VBoxContainer tv; var trCard = CcUi.Card(out tv); host.AddChild(trCard);
+            tv.AddChild(CcUi.Text("LIVE TRAFFIC", 20, Ui.Gold, true));
+            var tp = d.Traffic;
+            if (tp == null || tp.Trains.Count == 0) tv.AddChild(CcUi.Text("No trains tracked yet.", 16, Ui.Dim));
+            else
+            {
+                foreach (var t in tp.Trains)
+                {
+                    Color col = t.Stalled ? CcUi.Bad : (t.HoldNote.Length > 0 ? CcUi.Warn : Ui.Ink);
+                    tv.AddChild(CcUi.Text(t.Name.ToUpperInvariant() + (t.IsPlayer ? "  (you)" : ""), 18, Colors.White, true));
+                    tv.AddChild(CcUi.Text(t.Category + "  ·  priority " + t.Eff.ToString("0") + "  ·  " + Mathf.RoundToInt(t.Speed * 3.6f) + " km/h  ·  " + t.Status + "  ·  " + t.Place, 15, col));
+                    if (t.HoldNote.Length > 0) tv.AddChild(CcUi.Text(t.HoldNote, 15, CcUi.Warn));
+                }
+                tv.AddChild(CcUi.Text("Conflicts predicted so far: " + tp.ConflictsSeen + "   ·   stalled trains: " + tp.Stalls + "   ·   ways round found: " + tp.Detours, 15, Ui.Dim));
+            }
+            var refresh = CcUi.Btn("REFRESH", false, 170); tv.AddChild(refresh);
+            refresh.Pressed += () => ctx.Rebuild();
+
+            // ---- v5.90: conflicts the controller sees coming
+            VBoxContainer cv; var cfCard = CcUi.Card(out cv); host.AddChild(cfCard);
+            cv.AddChild(CcUi.Text("PREDICTED CONFLICTS", 20, Ui.Gold, true));
+            if (tp == null || tp.Conflicts.Count == 0) cv.AddChild(CcUi.Text("None: no two trains are heading for the same track.", 16, Ui.Dim));
+            else
+                foreach (var c in tp.Conflicts)
+                {
+                    cv.AddChild(CcUi.Text(c.Describe(), 16, CcUi.Warn));
+                    cv.AddChild(CcUi.Text("Priority " + c.Winner.Eff.ToString("0") + " (" + c.Winner.Category + ") against " + c.Loser.Eff.ToString("0") + " (" + c.Loser.Category + ")", 14, Ui.Dim));
+                }
 
             // ---- log
             VBoxContainer lv; var logCard = CcUi.Card(out lv); host.AddChild(logCard);
