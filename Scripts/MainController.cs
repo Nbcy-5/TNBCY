@@ -56,6 +56,7 @@ namespace TNBCY
             ccCentre.AddModule(new SwitchModule());
             ccCentre.AddModule(new TriggerModule());
             ccCentre.AddModule(new WeatherModule());       // v5.82: time of day, season, weather
+            ccCentre.AddModule(new RouteCheckModule(() => trainsList));       // v5.92: route checker
             ctx.Say = ccCentre.Say;
             ccCentre.Setup(ctx);
             ccCentre.Tick = CcTick;
@@ -158,6 +159,9 @@ namespace TNBCY
                     ccSchedules.ApplyToGame();                                      // normal list order again
                     ccDispatch.Begin(sc, player, ai);
                     CcConfigureExtras();
+                    // v5.92: the route checker reads the new route and the timetable (a fault here only leaves the check out)
+                    try { RouteChecker.RunAndReport(sc, ccSchedules, ccDispatch, trainsList, msg => Toast(msg, false, 6f)); }
+                    catch (System.Exception ex) { GD.PrintErr("Route check: " + ex.Message); }
                     // v5.80: load the route's triggers and draw its level crossings (a fault here never stops the drive)
                     try { ccTriggers.Begin(sc); CcBuildCrossings(ccTriggers); }
                     catch (System.Exception ex) { GD.PrintErr("Triggers not started: " + ex.Message); }
