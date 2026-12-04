@@ -193,7 +193,7 @@ void fragment() {
         {
             if (sc != rzSeen) { rzSeen = sc; rzReady = false; if (sc != null) RzBegin(); }
             if (sc == null || !rzReady) return;
-            if (paused) { if (rzRainSnd != null) rzRainSnd.VolumeDb = -80f; return; }
+            if (paused) { if (raOk) RaRain(dt, 0f, true); else if (rzRainSnd != null) rzRainSnd.VolumeDb = -80f; return; }
             if (WorldWeather.Hour < 0f) WorldWeather.Hour = RzClockHour();
             float lapse = Mathf.Max(1f, WorldWeather.Lapse), dtw = dt * Mathf.Sqrt(lapse);
             WorldWeather.Hour += dt * lapse / 3600f; if (WorldWeather.Hour >= 24f) WorldWeather.Hour -= 24f;
@@ -222,10 +222,18 @@ void fragment() {
             if (rzRain > .7f)
             {
                 rzBoltT -= dt;
-                if (rzBoltT <= 0f) { rzFlash = 1f; rzThunderT = rzRng.RandfRange(.4f, 3.5f); rzBoltT = rzRng.RandfRange(7f, 22f); }
+                if (rzBoltT <= 0f) { rzFlash = 1f; rzThunderT = raThDelay = rzRng.RandfRange(.4f, 3.5f); rzBoltT = rzRng.RandfRange(7f, 22f); }
             }
             rzFlash = Mathf.Max(0f, rzFlash - dt * 4.5f);
-            if (rzThunderT >= 0f) { rzThunderT -= dt; if (rzThunderT < 0f) { rzThunderT = -1f; if (rzThunderSnd != null) { rzThunderSnd.PitchScale = rzRng.RandfRange(.75f, 1.1f); rzThunderSnd.Play(); } } }
+            if (rzThunderT >= 0f)
+            {
+                rzThunderT -= dt;
+                if (rzThunderT < 0f)
+                {
+                    rzThunderT = -1f;
+                    if (!RaThunder(false) && rzThunderSnd != null) { rzThunderSnd.PitchScale = rzRng.RandfRange(.75f, 1.1f); rzThunderSnd.Play(); }
+                }
+            }
 
             RzLook(dt);
             RzLights(dt);
@@ -432,7 +440,8 @@ void fragment() {
                 bool em = rn > .04f; if (rzRainP.Emitting != em) rzRainP.Emitting = em;
                 float ratio = Mathf.Clamp(rn, .05f, 1f); if (Mathf.Abs(rzRainP.AmountRatio - ratio) > .03f) rzRainP.AmountRatio = ratio;
             }
-            if (rzRainSnd != null) rzRainSnd.VolumeDb = rn > .04f ? Mathf.LinearToDb(Mathf.Clamp(rn * .5f, .02f, .5f)) : -80f;
+            if (raOk) RaRain(dt, rn, false);
+            else if (rzRainSnd != null) rzRainSnd.VolumeDb = rn > .04f ? Mathf.LinearToDb(Mathf.Clamp(rn * .5f, .02f, .5f)) : -80f;
         }
 
         // ------------------------------------------------------------------ sky layers, rain and sounds (built once per drive)
@@ -477,6 +486,7 @@ void fragment() {
 
             rzRainSnd = new AudioStreamPlayer { Stream = RzNoise(22050, 2f, .35f, 1.6f, false, 11), VolumeDb = -80f }; AddChild(rzRainSnd); rzNodes.Add(rzRainSnd); rzRainSnd.Play();
             rzThunderSnd = new AudioStreamPlayer { Stream = RzNoise(22050, 4f, .03f, 9f, true, 12), VolumeDb = -4f }; AddChild(rzThunderSnd); rzNodes.Add(rzThunderSnd);
+            RaBuild();      // v5.87: recorded rain loops and thunder replace the synthetic ones when the files are in Assets/Audio/Rain
         }
 
         // ------------------------------------------------------------------ real lights, near the player only
