@@ -1,0 +1,54 @@
+TNBCY - TRAFFIC CONTROL (v5.90)
+================================
+
+WHAT IT IS
+  The Controller (Scripts/Controller/Dispatcher.cs) now has a predictive traffic planner (Scripts/Controller/TrafficPlanner.cs)
+  and a train priority table (Data/train_priority.json, Scripts/Controller/TrainPriority.cs).
+
+PREDICTIVE CONFLICT DETECTION (the most important part)
+  Every 0.4 s the planner follows EVERY train (yours, the other service and every timetable train) along the track its switches lead it over
+  and works out when its front reaches each piece of track and when its rear leaves it (speed limits, acceleration, station stops and waiting times included).
+  All trains are compared pairwise, so any number of trains at a big station, a loop or anywhere on the line is handled.
+  Two trains that would be on the same rails at the same time are a predicted conflict:
+    head-on : opposite directions on a two-way track (platform tracks, throats, crossovers, loops)
+    merge   : two trains joining the same track from two sides
+    line blocked : a train has stopped where it should not (see RECOVERY)
+  Example: Simhapuri Express approaches Secunderabad, Deccan Express stands on a platform route, a third train comes from the other way:
+  the planner sees all three claims on the same rails minutes ahead, lets the most important one go first, and stops the others at the last
+  signal that is still far enough before the shared track (signals are held red; if no signal can stop an AI train in time it is held where it stands).
+  The Control Room tab (Controller Centre) shows LIVE TRAFFIC (every train, category, priority, speed, status, place) and PREDICTED CONFLICTS.
+
+TRAIN PRIORITY
+  Table: Data/train_priority.json, 27 categories (100 = Accident Relief Train ... 5 = Shunting Movement).
+  Effective priority = base value + waiting bonus + delay bonus:
+    waiting bonus : 2 points per minute the train stands without a reason (cap 30), so a low-priority train never waits for ever
+    delay bonus   : 0.5 points per minute of delay from the Controller Centre (cap 10)
+  Other things that decide a meeting (before priority): the train that is already on the track keeps it; a stalled train blocks its line;
+  a decision is kept while the conflict lasts (no flip-flopping); a train held longer than 180 s is released for 90 s.
+  Current trains: Simhapuri Express (Superfast Express, 80), Deccan Express (Express -> Mail / Express, 60), Hyderabad Intercity Passenger and Cherlapalli Intercity Passenger (Passenger -> Local Passenger, 35).
+
+ADDING TRAINS AND PRIORITIES LATER (no code needed)
+  1. New train in Data/trains.json: its "kind" (and name) is matched against the keywords of the table; the longest keyword wins.
+     "Superfast Express" -> Superfast Express (80), not Mail / Express (60).
+  2. To force a value, add to the train in Data/trains.json:   "priority": 87      (any number 1..100)
+     or:                                                        "category": "Rajdhani Express"   (a name from the table)
+  3. A new kind of train: add a category with "value" and "keywords" to Data/train_priority.json.
+  4. Tuning: "settings" in Data/train_priority.json (defaultValue, agingPerMinute, agingCap, delayPerMinute, delayCap).
+
+PLATFORM ALLOCATION
+  Platform choice (Dispatcher) now also looks at train length: a loop platform is skipped for a train whose rear would stand on the main line
+  (rear before the points) when another free platform fits. A platform chosen by the player is never taken away.
+
+RECOVERY (a train stops unexpectedly)
+  A train that stands still for 40 s (90 s for the player) without a reason (no platform, no red signal, no train in front, no timetable wait) is STALLED.
+  Its line counts as blocked. Trains behind it are held at the last signal before it and, for computer trains, the planner looks for a way round
+  over free switches (never over the other line) and sets them. When the train moves again the hold is lifted. All of it is in the controller log.
+
+SAFETY
+  The planner runs inside try/catch in Dispatcher.Plan: a fault only leaves the planner out. It works only with the Controller on Autopilot.
+  Signal holds use the Dispatcher's own hold list, so they are released automatically as soon as the conflict is gone.
+
+KNOWN LIMITS / NEXT
+  - Overtaking: an express behind a slower train is not yet sent into a loop to pass it.
+  - Platform length is only known for loops (edge length); main platforms are assumed long enough.
+  - Same-direction following on one track is still handled by the AI driver and the signal blocks.
