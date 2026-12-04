@@ -213,6 +213,7 @@ namespace TNBCY
         void PfBuildStations()
         {
             const float PlatLen = 620f, Piece = 40f;
+            int strmFirst = GetChildCount();      // v5.91: first child added by the station build (station streaming, scenery upgrade)
             fxPlat.Clear();
             var built = new HashSet<string>();
             foreach (var st in sc.Graph.Stations)
@@ -273,6 +274,7 @@ namespace TNBCY
             }
             ShdFinish();
             RTSecFinish();
+            StrmScenery(strmFirst);               // v5.91: station streaming and the scenery upgrade (MainStreaming.cs, MainScenery2.cs)
         }
     }
 }
