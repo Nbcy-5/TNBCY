@@ -3,37 +3,34 @@ using Godot;
 namespace TNBCY
 {
     // v5.85: rusty cast iron for frogs and diamond crossings.
-    // Before, the cast crossings had a grey polished top and a shiny material, so they looked like grey plastic blocks.
-    // Now every frog and diamond is drawn in dull, patchy rust: dark brown pits, brown iron and orange rust, mixed by noise on the world position.
-    //  - RTRustColor / RTTriRust: the rust colour of a point, and a triangle coloured with it (used by MainDiamondCrossings.cs).
-    //  - RTRustMaterial: one dull, non-metallic material shared by all of them (no sky reflection, so nothing looks grey or glossy).
+    // v5.88: the frogs and diamond crossings now look exactly like the rails. They were a separate dark brown / orange rust that did not match the track.
+    //  - They use the SAME material as the rails (matRail: same shine, same world-space rust texture), so the rust patches run on from the rail onto the crossing.
+    //  - RTRustColor gives the SAME vertex colours as RailExtrude (MainWorld.cs): worn grey steel tread on top, rail-brown on the sides.
+    //  - RTTriRust: a triangle coloured with it (used by MainDiamondCrossings.cs).
+    //  - RTRustMaterial: returns matRail (set in RTV28Init, MainTrackV28.cs). Only if that was not set it falls back to a dull plain iron material.
     //  - RTRustFrogs: the single frogs at turnouts are built in MainRealTrack.cs; this pass finds their meshes once the track is finished
     //    and recolours them the same way. Everything is inside try/catch: a fault leaves a frog in its old colours.
     public partial class Main
     {
-        static StandardMaterial3D rtRustMat;
+        static StandardMaterial3D rtRustMat;      // v5.88: this is matRail once the track materials are made (RTV28Init), so crossings and rails share one material
 
         static StandardMaterial3D RTRustMaterial()
         {
             if (rtRustMat == null)
-                rtRustMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Metallic = 0f, Roughness = .94f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+                rtRustMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Metallic = .2f, Roughness = .62f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             return rtRustMat;
         }
 
-        // kind 0 = top face (worn, a little browner), 1 = side face (darker), 2 = thin steel bar
+        // kind 0 = top face (worn steel tread), 1 = side face (rail-brown), 2 = thin steel bar (the gauge face of a rail head)
+        // v5.88: the base colours are the rail colours from RailExtrude; only a very small patchy variation is added.
         static Color RTRustColor(Vector3 p, int kind)
         {
-            float broad = RTNoise(p.X * 1.3f, p.Z * 1.3f, 61, 5101);
+            Color c = kind == 0 ? new Color(.36f, .34f, .33f) : (kind == 1 ? new Color(.30f, .21f, .16f) : new Color(.34f, .31f, .29f));
             float fine = RTNoise(p.X * 9f + 5.3f, p.Z * 9f + 1.7f, 61, 5102);
+            float k = .95f + .10f * fine;
             float pit = RTHash(Mathf.FloorToInt(p.X * 55f), Mathf.FloorToInt(p.Z * 55f), 5103);
-            Color deep = new Color(.17f, .09f, .055f), mid = new Color(.36f, .19f, .095f), hot = new Color(.56f, .29f, .11f);
-            float t = Mathf.Clamp(.10f + .80f * broad + .35f * (fine - .5f), 0f, 1f);
-            Color c = t < .5f ? deep.Lerp(mid, t * 2f) : mid.Lerp(hot, (t - .5f) * 2f);
-            if (kind == 0) c = c.Lerp(new Color(.40f, .28f, .20f), .22f);
-            else if (kind == 1) c = new Color(c.R * .82f, c.G * .82f, c.B * .82f, 1f);
-            else c = c.Lerp(new Color(.38f, .26f, .19f), .15f);
-            if (pit > .94f) c = c.Lerp(deep, .6f);
-            return new Color(c.R, c.G, c.B, 1f);
+            if (pit > .97f) k *= .86f;
+            return new Color(c.R * k, c.G * k, c.B * k, 1f);
         }
 
         static void RTTriRust(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 nn, int kind)
@@ -71,7 +68,7 @@ namespace TNBCY
                 }
                 catch (System.Exception ex) { GD.PrintErr("Rusty frog not applied: " + ex.Message); }
             }
-            GD.Print("Rusty iron frogs: " + done);
+            GD.Print("Rail-coloured iron frogs: " + done);
         }
     }
 }

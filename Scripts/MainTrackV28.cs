@@ -87,6 +87,7 @@ namespace TNBCY
                 matRail.Uv1Triplanar = true;
                 matRail.Uv1WorldTriplanar = true;
                 matRail.Uv1Scale = new Vector3(.16f, .16f, .16f);
+                rtRustMat = matRail;      // v5.88: frogs and diamond crossings use the rail material too, so they match the rails exactly (MainRustIron.cs)
             }
 
             RTXoverMarks();      // v5.66: visible markers at every crossover
