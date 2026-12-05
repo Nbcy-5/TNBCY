@@ -35,6 +35,8 @@ namespace TNBCY
         public string id = "";
         public string name = "";
         public string model = "";           // file name (without .glb) in Assets/Locos
+        public bool optional;               // v5.94: true = the loco is only used when its model file exists in Assets/Locos (a missing file never breaks the game)
+        public List<string> hideNodes = new List<string>();   // v5.94: parts of the model whose name contains one of these words are hidden (the game draws its own turning wheels and pantograph)
         public bool electric;
         public float massTonnes = 120f;
         public float lengthM = 21f;
