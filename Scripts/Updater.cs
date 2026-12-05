@@ -8,7 +8,7 @@ namespace TNBCY
     //  * New app version (C# code changes): shows a message and opens the APK download link.
     public partial class Updater : Node
     {
-        public const int ApkVersion = 141;   // v5.96: HD locomotive finish (PBR detail shader, painted WAP-4 livery)   // keep equal to version/code in the Android export preset
+        public const int ApkVersion = 142;   // v5.97: Shadows setting (off by default), softer loco paint   // keep equal to version/code in the Android export preset
         const int ContentScale = 100;      // content version = app version * 100 + patch number (content_patch.txt)
         static int BuiltInContent { get { return ApkVersion * ContentScale; } }
         const string CfgPath = "user://update.cfg", PackFile = "content.pck", PackPath = "user://content.pck";
