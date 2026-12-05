@@ -13,7 +13,8 @@
       "trainNumber": 56718,
       "routeStartEdge": "d0",
       "routeStartOffsetM": 765,
-      "routeSection": "Secunderabad Jn → Ghatkesar (playable section)"
+      "routeSection": "Secunderabad Jn → Ghatkesar (playable section)",
+      "coachSet": "lhb_rajdhani"
     },
     {
       "name": "Deccan Express",

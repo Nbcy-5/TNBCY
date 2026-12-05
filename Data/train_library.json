@@ -1,0 +1,19 @@
+{
+  "trains": [
+    {
+      "name": "Secunderabad Rajdhani Express",
+      "file": "consist_rajdhani22",
+      "desc": "Premium long-distance Rajdhani service with LHB coaches",
+      "kind": "Rajdhani Express",
+      "coaches": 22,
+      "origin": "Secunderabad Jn",
+      "destination": "Hazrat Nizamuddin",
+      "locomotive": "Random WAP electric locomotive",
+      "platform": 1,
+      "trainNumber": 12437,
+      "routeSection": "Route not built yet (preview only)",
+      "coachSet": "lhb_rajdhani",
+      "coachLivery": "RajdhaniClassic"
+    }
+  ]
+}
