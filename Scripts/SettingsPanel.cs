@@ -7,7 +7,7 @@ namespace TNBCY
     public partial class SettingsPanel : VBoxContainer
     {
         public System.Action Changed;
-        Label sensVal; HSlider sens; Button shakeB, hapticB, gfxB, fpsB;
+        Label sensVal; HSlider sens; Button shakeB, hapticB, gfxB, shadowB, fpsB;
 
         Control Row(string title, Control right)
         {
@@ -40,6 +40,8 @@ namespace TNBCY
             hapticB.Pressed += () => { Settings.Haptics = (Settings.Haptics + 1) % 3; Refresh(); Fire(); if (Settings.Haptics > 0) Input.VibrateHandheld(40, Settings.HapticK); };
             gfxB = Opt(); Row("Graphics", gfxB);
             gfxB.Pressed += () => { Settings.Gfx = (Settings.Gfx + 1) % 5; Refresh(); Fire(); };
+            shadowB = Opt(); Row("Shadows", shadowB);
+            shadowB.Pressed += () => { Settings.Shadows = !Settings.Shadows; Refresh(); Fire(); };
             fpsB = Opt(); Row("Show FPS", fpsB);
             fpsB.Pressed += () => { Settings.ShowFps = !Settings.ShowFps; Refresh(); Fire(); };
             Refresh();
@@ -49,7 +51,7 @@ namespace TNBCY
         {
             sens.SetValueNoSignal(Settings.CamSens); sensVal.Text = Settings.CamSens.ToString("0.00") + "x";
             shakeB.Text = Settings.ShakeNames[Settings.Shake]; hapticB.Text = Settings.HapticNames[Settings.Haptics];
-            gfxB.Text = Settings.GfxNames[Settings.Gfx]; fpsB.Text = Settings.ShowFps ? "On" : "Off";
+            gfxB.Text = Settings.GfxNames[Settings.Gfx]; shadowB.Text = Settings.Shadows ? "On" : "Off"; fpsB.Text = Settings.ShowFps ? "On" : "Off";
         }
     }
 }

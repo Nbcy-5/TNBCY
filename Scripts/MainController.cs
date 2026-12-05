@@ -195,6 +195,10 @@ namespace TNBCY
             try { RzTick(dt); }
             catch (System.Exception ex) { GD.PrintErr("Realism: " + ex.Message); }
 
+            // v5.97: the Shadows setting (Off by default) and the softer loco paint (a fault here only leaves that part out)
+            try { ShTick(dt); }
+            catch (System.Exception ex) { GD.PrintErr("Shadows: " + ex.Message); }
+
             // v5.81: distance to the platform stop mark on the HUD (a fault here only leaves the chip out)
             if (hudBar != null)
             {

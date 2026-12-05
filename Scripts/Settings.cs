@@ -10,6 +10,7 @@ namespace TNBCY
         public static int Haptics = 1;        // phone vibration on rail joints and points: 0 off, 1 light, 2 normal
         public static int Gfx = 0;            // 0 auto, 1 fast, 2 balanced, 3 high, 4 ultra
         public static bool ShowFps;
+        public static bool Shadows;           // v5.97: sun shadows, OFF by default (the old shadows looked patchy on the locomotive)
 
         public static readonly string[] ShakeNames = { "Off", "Low", "Normal", "High" };
         public static readonly string[] HapticNames = { "Off", "Light", "Normal" };
@@ -29,6 +30,7 @@ namespace TNBCY
             Haptics = Mathf.Clamp(cf.GetValue("ride", "haptics", 1).AsInt32(), 0, 2);
             Gfx = Mathf.Clamp(cf.GetValue("graphics", "level", 0).AsInt32(), 0, 4);
             ShowFps = cf.GetValue("graphics", "fps", false).AsBool();
+            Shadows = cf.GetValue("graphics", "shadows", false).AsBool();
         }
 
         public static void Save()
@@ -39,6 +41,7 @@ namespace TNBCY
             cf.SetValue("ride", "haptics", Haptics);
             cf.SetValue("graphics", "level", Gfx);
             cf.SetValue("graphics", "fps", ShowFps);
+            cf.SetValue("graphics", "shadows", Shadows);
             cf.Save(FilePath);
         }
     }
