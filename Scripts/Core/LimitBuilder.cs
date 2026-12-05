@@ -32,6 +32,7 @@ namespace TNBCY
         {
             if (net == null || net.limitsDone) return;
             net.limitsDone = true;
+            ExtraSignals.Add(net);              // v5.98: extra automatic block signals on the mains (Scripts/Core/ExtraSignals.cs); skipped safely on any fault
             SecunderabadSketchStation.Apply(net);   // DRAFT: Secunderabad tracks rebuilt from the sketch (removes the old yard and the SC limit); if it stops safely the old station runs. SecunderabadSketchStation.Enabled = false switches it off
             if (net.limits == null || net.limits.Count == 0) { if (SecunderabadSketchStation.Applied) CharlapalliYard.AddTracks(net); return; }   // the sketch rebuild removed the SC limit: Charlapalli Platforms 1-2 still join
             YardExtension.AddTracks(net);       // v5.75: Secunderabad Platforms 7-10 (tracks E-H) join the limit before it is expanded

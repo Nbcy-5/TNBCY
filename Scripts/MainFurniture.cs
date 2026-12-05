@@ -7,6 +7,8 @@ namespace TNBCY
     // Colour-light signals (hooded lenses that glow, ladder, number plate), kilometre posts, yellow trilingual station name boards,
     // speed boards, T/P boards and gradient posts. Everything faces the oncoming driver, sits on the driver's left and keeps clear of
     // overhead-line masts and platforms. Letters are flat text on the boards (not floating tags), so they hide behind things like real signs.
+    // v5.98: signals redrawn with a round-lens look (tubular post, deep hoods, glow around the lit lamp, "A" plate on automatic signals) and the big
+    // relay huts are replaced by small real trackside location boxes (grey cabinet on a plinth, yellow round ID plate, louvres, hazard stripes on some).
     public partial class Main
     {
         const bool ShowRegionalScripts = true;     // Telugu + Hindi lines on station boards (needs a phone font with those scripts; set false if you see boxes)
@@ -15,6 +17,50 @@ namespace TNBCY
         StandardMaterial3D fxVert;                              // vertex-coloured, slightly shiny
         ArrayMesh fxSigMesh, fxKmMesh, fxSignMesh, fxGradMesh, fxArmMesh, fxStationMesh;
         CylinderMesh fxLensMesh;
+        // v5.98
+        ArrayMesh fxLocMesh, fxLocHazMesh, fxMarkPlate; CylinderMesh fxLocDisc; QuadMesh fxHaloQuad;
+        StandardMaterial3D fxLocYellow; StandardMaterial3D[] fxHaloMats;
+
+        // Cylinder with vertex colour (alongZ: axis Z, otherwise axis Y). c = centre, len = full length.
+        static void FxCyl(SurfaceTool st, Vector3 c, bool alongZ, float r, float len, int seg, Color col)
+        {
+            st.SetColor(col);
+            Vector3 ax = alongZ ? Vector3.Back : Vector3.Up;
+            Vector3 u = Vector3.Right, v = alongZ ? Vector3.Up : Vector3.Back;
+            Vector3 h = ax * (len * .5f);
+            for (int i = 0; i < seg; i++)
+            {
+                float a0 = i * Mathf.Tau / seg, a1 = (i + 1) * Mathf.Tau / seg;
+                Vector3 r0 = u * Mathf.Cos(a0) + v * Mathf.Sin(a0), r1 = u * Mathf.Cos(a1) + v * Mathf.Sin(a1);
+                Vector3 n = (r0 + r1).Normalized();
+                Quad(st, c - h + r0 * r, c + h + r0 * r, c + h + r1 * r, c - h + r1 * r, n, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
+                V(st, c + h, ax, Vector2.Zero); V(st, c + h + r0 * r, ax, Vector2.Zero); V(st, c + h + r1 * r, ax, Vector2.Zero);
+                V(st, c - h, -ax, Vector2.Zero); V(st, c - h + r1 * r, -ax, Vector2.Zero); V(st, c - h + r0 * r, -ax, Vector2.Zero);
+            }
+        }
+
+        // Small trackside location box (origin: foot of the plinth, +Z = the door, facing the track).
+        static ArrayMesh FxMakeLocBox(bool haz)
+        {
+            Color plinth = new Color(.50f, .49f, .46f), body = new Color(.80f, .80f, .77f), door = new Color(.74f, .74f, .71f), dk = new Color(.30f, .30f, .31f);
+            Color yel = new Color(.96f, .78f, .08f), blk = new Color(.04f, .04f, .045f);
+            return BuildMesh(st =>
+            {
+                AddBoxC(st, new Vector3(0f, .15f, 0f), new Vector3(1.16f, .30f, .76f), plinth);          // concrete plinth
+                AddBoxC(st, new Vector3(0f, .975f, 0f), new Vector3(1.0f, 1.35f, .62f), body);           // cabinet
+                AddBoxC(st, new Vector3(0f, 1.68f, 0f), new Vector3(1.08f, .06f, .70f), dk);             // roof with a small overhang
+                AddBoxC(st, new Vector3(0f, .98f, .318f), new Vector3(.86f, 1.18f, .02f), door);         // door panel
+                for (int k = 0; k < 5; k++) AddBoxC(st, new Vector3(.22f, 1.52f - k * .05f, .332f), new Vector3(.30f, .022f, .024f), dk);   // louvres
+                AddBoxC(st, new Vector3(.34f, .95f, .335f), new Vector3(.05f, .20f, .03f), blk);         // handle
+                AddBoxC(st, new Vector3(.34f, .78f, .332f), new Vector3(.09f, .05f, .03f), dk);          // lock
+                FxCyl(st, new Vector3(-.2f, 1.38f, .326f), true, .17f, .008f, 20, blk);                  // black rim of the ID plate
+                if (haz)
+                {
+                    AddBoxC(st, new Vector3(0f, .55f, .331f), new Vector3(.86f, .24f, .012f), yel);      // yellow and black hazard stripes
+                    for (int k = 0; k < 6; k++) AddBoxC(st, new Vector3(-.36f + k * .144f, .55f, .338f), new Vector3(.07f, .24f, .016f), blk);
+                }
+            });
+        }
 
         void FxInit()
         {
@@ -23,24 +69,27 @@ namespace TNBCY
             fxLensMesh = new CylinderMesh { TopRadius = .115f, BottomRadius = .115f, Height = .03f, RadialSegments = 20, Rings = 1 };
             Color conc = new Color(.62f, .61f, .58f), steel = new Color(.50f, .52f, .55f), dark = new Color(.09f, .09f, .10f), white = new Color(.92f, .92f, .88f);
             Color yellow = new Color(.96f, .78f, .08f), black = new Color(.04f, .04f, .045f);
+            Color pole = new Color(.74f, .75f, .76f), ring = new Color(.16f, .16f, .17f);
 
             // ---- colour-light signal head on a tubular post (origin: foot of post, +Z faces the driver)
             fxSigMesh = BuildMesh(st =>
             {
                 AddBoxC(st, new Vector3(0f, .2f, -.25f), new Vector3(.6f, .4f, .6f), conc);                  // concrete foundation
-                AddBoxC(st, new Vector3(0f, 2.9f, -.25f), new Vector3(.14f, 5.0f, .14f), steel);             // post
+                FxCyl(st, new Vector3(0f, .46f, -.25f), false, .15f, .12f, 14, steel);                       // base flange
+                FxCyl(st, new Vector3(0f, 3.0f, -.25f), false, .075f, 5.1f, 14, pole);                       // tubular post
                 AddBoxC(st, new Vector3(0f, 4.25f, -.17f), new Vector3(.12f, .08f, .22f), steel);            // brackets
                 AddBoxC(st, new Vector3(0f, 5.25f, -.17f), new Vector3(.12f, .08f, .22f), steel);
-                AddBoxC(st, new Vector3(0f, 4.75f, 0f), new Vector3(.44f, 1.4f, .3f), dark);                 // lamp housing
+                AddBoxC(st, new Vector3(0f, 4.75f, 0f), new Vector3(.46f, 1.5f, .3f), dark);                 // lamp housing
+                AddBoxC(st, new Vector3(0f, 5.52f, 0f), new Vector3(.54f, .05f, .38f), dark);                // housing roof
                 AddBoxC(st, new Vector3(0f, 4.75f, .152f), new Vector3(.78f, 1.62f, .02f), white);           // white-edged target plate
                 AddBoxC(st, new Vector3(0f, 4.75f, .165f), new Vector3(.72f, 1.56f, .02f), black);
                 for (int i = 0; i < 3; i++)
                 {
                     float ly = 5.2f - i * .45f;
-                    AddBoxC(st, new Vector3(0f, ly, .19f), new Vector3(.3f, .3f, .03f), new Color(.16f, .16f, .17f));   // lens holder
-                    AddBoxC(st, new Vector3(0f, ly + .19f, .30f), new Vector3(.36f, .03f, .26f), black);                // hood: roof
-                    AddBoxC(st, new Vector3(-.17f, ly + .09f, .31f), new Vector3(.025f, .2f, .24f), black);             // hood: sides
-                    AddBoxC(st, new Vector3(.17f, ly + .09f, .31f), new Vector3(.025f, .2f, .24f), black);
+                    FxCyl(st, new Vector3(0f, ly, .19f), true, .15f, .035f, 18, ring);                                    // round lens holder
+                    AddBoxC(st, new Vector3(0f, ly + .2f, .33f), new Vector3(.36f, .03f, .32f), black);                 // hood: roof
+                    AddBoxC(st, new Vector3(-.17f, ly + .065f, .34f), new Vector3(.025f, .27f, .30f), black);           // hood: sides
+                    AddBoxC(st, new Vector3(.17f, ly + .065f, .34f), new Vector3(.025f, .27f, .30f), black);
                 }
                 AddBoxC(st, new Vector3(-.2f, 2.5f, -.42f), new Vector3(.04f, 4.2f, .04f), steel);           // maintenance ladder on the back
                 AddBoxC(st, new Vector3(.2f, 2.5f, -.42f), new Vector3(.04f, 4.2f, .04f), steel);
@@ -86,6 +135,32 @@ namespace TNBCY
                 AddBoxC(st, new Vector3(-2.6f, -1.3f, -.02f), new Vector3(.18f, 1.8f, .18f), steel);
                 AddBoxC(st, new Vector3(2.6f, -1.3f, -.02f), new Vector3(.18f, 1.8f, .18f), steel);
             });
+
+            // ---- v5.98: location boxes, marker plate and lamp glow
+            try
+            {
+                fxLocMesh = FxMakeLocBox(false); fxLocHazMesh = FxMakeLocBox(true);
+                fxLocYellow = Solid(yellow, 0f, .55f);
+                fxLocDisc = new CylinderMesh { TopRadius = .15f, BottomRadius = .15f, Height = .012f, RadialSegments = 24, Rings = 1 };
+                fxMarkPlate = BuildMesh(st =>
+                {
+                    AddBoxC(st, Vector3.Zero, new Vector3(.36f, .36f, .02f), black);
+                    AddBoxC(st, new Vector3(0f, 0f, .012f), new Vector3(.31f, .31f, .02f), white);
+                });
+                fxHaloQuad = new QuadMesh { Size = new Vector2(.95f, .95f) };
+                var gr = new Gradient(); gr.SetColor(0, new Color(1f, 1f, 1f, 1f)); gr.SetColor(1, new Color(1f, 1f, 1f, 0f));
+                var gt = new GradientTexture2D { Gradient = gr, Width = 64, Height = 64, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(.5f, .5f), FillTo = new Vector2(1f, .5f) };
+                var hc = new[] { new Color(1f, .15f, .10f), new Color(1f, .80f, .15f), new Color(.20f, 1f, .30f) };
+                fxHaloMats = new StandardMaterial3D[3];
+                for (int i = 0; i < 3; i++)
+                    fxHaloMats[i] = new StandardMaterial3D
+                    {
+                        AlbedoTexture = gt, AlbedoColor = new Color(hc[i].R, hc[i].G, hc[i].B, .85f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                        Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                        BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, CullMode = BaseMaterial3D.CullModeEnum.Disabled
+                    };
+            }
+            catch (System.Exception ex) { GD.PrintErr("Signal extras: " + ex.Message); }
         }
 
         Label3D FxText(Node3D parent, string text, Vector3 pos, float em, Color c)
@@ -163,10 +238,32 @@ namespace TNBCY
             return (side >= 0f ? 1f : -1f) * 32f;
         }
 
-        // Relay cabinets are larger than a signal post; place them beyond the ballast/platform envelope.
+        // v5.98: the big relay huts (2.4 x 2.5 x 2 m, 15 m from the track) are gone. BuildIndianRailwayObjects skips its hut when this returns 0,
+        // and the small real location boxes are built next to each signal instead (FxLocationBox).
         float FxEquipmentSide(TEdge e, float off, float preferredSide)
         {
-            return FxFindSafeSide(e, off, preferredSide, 9f, 55f, 3.4f);
+            return 0f;
+        }
+
+        // v5.98: one small location box beside a signal, door towards the track, 5 m further along, clear of every track, platform and mast.
+        void FxLocationBox(TSignal s, int idx, float sigSide)
+        {
+            var e = s.Edge; if (e == null || e.Length < 8f || fxLocMesh == null) return;
+            float off = Mathf.Clamp(s.Offset + 5f, 1f, e.Length - 1f);
+            float sign = sigSide >= 0f ? 1f : -1f;
+            float lat = FxFindSafeSide(e, off, sign, Mathf.Abs(sigSide) + 1f, 16f, 2.6f);
+            if (Mathf.Abs(lat) < .1f) return;
+            var p = e.PosAt(off); var d = e.DirAt(off);
+            Vector3 outward = -Right(d) * lat;
+            Vector3 toTrack = -outward.Normalized();
+            bool haz = idx % 3 == 1;
+            int n = (idx * 7) % 30 + 1;
+            var root = FxRoot(new Basis(Vector3.Up.Cross(toTrack), Vector3.Up, toTrack), p + outward);
+            var mi = new MeshInstance3D { Mesh = haz ? fxLocHazMesh : fxLocMesh, MaterialOverride = fxVert }; root.AddChild(mi); Far(mi, 450f);
+            var disc = new MeshInstance3D { Mesh = fxLocDisc, MaterialOverride = fxLocYellow }; root.AddChild(disc);
+            disc.Transform = new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2f), new Vector3(-.2f, 1.38f, .335f)); Far(disc, 250f);
+            string txt = haz ? "AC-" + n + (s.Dir == 'U' ? "U" : "D") : "L-" + n;
+            Far(FxText(root, txt, new Vector3(-.2f, 1.38f, .343f), .1f, Colors.Black), 120f);
         }
 
         // ------------------------------------------------------------------ colour-light signals
@@ -174,23 +271,46 @@ namespace TNBCY
         {
             FxInit();
             var cols = new[] { Colors.Red, new Color(1f, .8f, .1f), new Color(.2f, 1f, .3f) };
+            int idx = 0;
             foreach (var s in sc.Graph.Signals)
             {
+                idx++;
                 var p = s.Edge.PosAt(s.Offset); var d = s.Edge.DirAt(s.Offset); var q = Basis.LookingAt(d, Vector3.Up);
                 float side = FxSide(s.Edge, s.Offset, s.Edge.Virtual ? -3.4f : 3.4f);    // track-aware placement; inter-track positions require clear space on both sides
                 if (Mathf.Abs(side) < .1f) continue;
                 var root = FxRoot(q, p - Right(d) * side);
                 root.AddChild(new MeshInstance3D { Mesh = fxSigMesh, MaterialOverride = fxVert });
                 var mats = new StandardMaterial3D[3];
+                var halos = new MeshInstance3D[3];
                 for (int i = 0; i < 3; i++)
                 {
                     mats[i] = Mat(cols[i].Darkened(.8f)); mats[i].EmissionEnabled = false; mats[i].Roughness = .25f; mats[i].EmissionEnergyMultiplier = 2.2f;
                     var lens = new MeshInstance3D { Mesh = fxLensMesh, MaterialOverride = mats[i] };
                     root.AddChild(lens);
                     lens.Transform = new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2f), new Vector3(0f, 5.2f - i * .45f, .215f));
+                    try
+                    {
+                        if (fxHaloQuad != null && fxHaloMats != null)
+                        {
+                            var h = new MeshInstance3D { Mesh = fxHaloQuad, MaterialOverride = fxHaloMats[i], Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 420f };
+                            root.AddChild(h); h.Position = new Vector3(0f, 5.2f - i * .45f, .36f); halos[i] = h;
+                        }
+                    }
+                    catch (System.Exception) { }
                 }
                 sigMats[s] = mats;
+                try { root.AddChild(new SigHalo { Lamps = mats, Halos = halos }); } catch (System.Exception) { }
                 Far(FxText(root, s.Id, new Vector3(0f, 3.45f, -.14f), .15f, Colors.Black), 220f);
+                try
+                {
+                    if (!s.Guard && !s.Held && fxMarkPlate != null)       // "A" plate: an automatic signal
+                    {
+                        var mk = new MeshInstance3D { Mesh = fxMarkPlate, MaterialOverride = fxVert }; root.AddChild(mk); mk.Position = new Vector3(0f, 2.7f, -.15f);
+                        Far(FxText(root, "A", new Vector3(0f, 2.7f, -.114f), .26f, Colors.Black), 160f);
+                    }
+                }
+                catch (System.Exception) { }
+                try { FxLocationBox(s, idx, side); } catch (System.Exception ex) { GD.PrintErr("Location box: " + ex.Message); }
             }
         }
 
