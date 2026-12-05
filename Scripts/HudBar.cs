@@ -6,6 +6,7 @@ namespace TNBCY
     // Top information bar: speedometer and clock, drawn as glass chips.
     // v5.34: the speed limit and next stop chips were removed; the Train Information panel already shows them.
     // v5.81: a third chip shows the distance from the front of the train to the platform stop mark ahead (StopShow / StopDist), to help stop accurately.
+    // v5.95: the stop mark chip now starts after the CAM button (it used to sit underneath it).
     public partial class HudBar : Control
     {
         public float SpeedKmh, LimitKmh;
@@ -72,6 +73,9 @@ namespace TNBCY
             Txt("TIME", new Vector2(x + 29f * u, y + h * .38f), 8f * u, Ui.Dim, false);
             Txt(Clock, new Vector2(x + 29f * u, y + h * .76f), fs, Colors.White);
             x += wTime + gap;
+
+            // v5.95: the CAM button (TouchControls.cs) sits here, 72 wide, right after the clock; the stop mark chip starts after it
+            x += 72f * u + gap;
 
             // ---- v5.81: distance to the platform stop mark (green inside 12 m, amber inside 100 m, red once the mark is passed)
             if (StopShow)
