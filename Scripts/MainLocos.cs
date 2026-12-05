@@ -42,6 +42,7 @@ namespace TNBCY
         // ------------------------------------------------------------------ the 3D loco
         // The .glb body comes from Assets/Locos (front toward -Z, Y up, origin on the rail). The game's front is +Z, so it is turned round.
         // The wheels inside the file (if any) are hidden: round iron wheelsets that really turn are used instead.
+        // v5.94: the materials get a real finish and the shimmer is calmed (MainLocoPolish.cs); a grime layer is added within 150 m.
         Node3D BuildLocoNode(LocoSpec ls)
         {
             PackedScene ps = null;
@@ -51,12 +52,16 @@ namespace TNBCY
             var inst = ps.Instantiate() as Node3D;
             if (inst == null) return null;
             HideWheelSurfaces(inst);
+            try { PolishLocoMaterials(inst); TuneSunForLoco(); }
+            catch (System.Exception ex) { GD.PrintErr("loco polish: " + ex.Message); }
             var holder = new Node3D();
             var yaw = new Node3D { Position = new Vector3(0f, RailTop, 0f), Rotation = new Vector3(0f, Mathf.Pi, 0f) };
             holder.AddChild(yaw);
             yaw.AddChild(inst);
             inst.Position = new Vector3(0f, 0f, -ls.zc);
             if (ls.frames) holder.AddChild(new MeshInstance3D { Mesh = LocoFrameMesh(ls), MaterialOverride = carMat });
+            try { AttachLocoWeathering(inst, holder); }
+            catch (System.Exception ex) { GD.PrintErr("loco weathering: " + ex.Message); }
             return holder;
         }
 
