@@ -1,0 +1,52 @@
+using Godot;
+
+namespace TNBCY
+{
+    // v5.98: extra automatic block signals on the Down and Up mains, so the long stretches between stations are no longer 2-3 km without a signal.
+    // They are added to the route data before the Secunderabad / limit rebuild (LimitBuilder.Expand), so they follow any later edge cut.
+    // They are plain signals (not held, not guard): they show green / yellow / red like the others and make a following train keep a block behind the one ahead.
+    // A row is "id:edge:offset in metres". A row whose edge does not exist, or that lies within 150 m of another signal on the same edge, is skipped.
+    // Enabled = false switches the whole thing off. Everything runs inside try/catch.
+    public static class ExtraSignals
+    {
+        public static bool Enabled = true;
+
+        static readonly string[] Plan =
+        {
+            // Down main (Secunderabad -> Ghatkesar)
+            "DA1:d1:350", "DA2:d3:350", "DA3:d5:700", "DA4:d7:500", "DA5:d7:2300", "DA6:d10:600",
+            "DA7:d12:400", "DA8:d12:2300", "DA9:d16:500", "DA10:d17:750", "DA11:d17:2250",
+            // Up main (Ghatkesar -> Secunderabad), UA12 is the home signal before the Secunderabad throat
+            "UA1:u0:2900", "UA2:u1:600", "UA3:u5:700", "UA4:u5:1500", "UA5:u7:650", "UA6:u10:500",
+            "UA7:u10:1500", "UA8:u10:2700", "UA9:u12:1000", "UA10:u13:250", "UA11:u15:250", "UA12:u16:450"
+        };
+
+        public static int Add(NetworkSpec net)
+        {
+            int added = 0;
+            try
+            {
+                if (!Enabled || net == null || net.signals == null || net.edges == null) return 0;
+                foreach (var row in Plan)
+                {
+                    var f = row.Split(':'); if (f.Length != 3) continue;
+                    float off;
+                    if (!float.TryParse(f[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out off)) continue;
+                    string id = f[0], edge = f[1];
+                    bool haveEdge = false;
+                    foreach (var e in net.edges) if (e.id == edge) { haveEdge = true; break; }
+                    if (!haveEdge) continue;
+                    bool clash = false;
+                    foreach (var s in net.signals)
+                        if (s.id == id || (s.edge == edge && Mathf.Abs(s.offsetM - off) < 150f)) { clash = true; break; }
+                    if (clash) continue;
+                    net.signals.Add(new NetSignalSpec { id = id, edge = edge, offsetM = off, held = false, holdSeconds = 0f, dir = edge[0] == 'u' ? "U" : "D", guard = false });
+                    added++;
+                }
+                if (added > 0) GD.Print("Extra signals added: " + added);
+            }
+            catch (System.Exception ex) { GD.PrintErr("Extra signals skipped: " + ex.Message); }
+            return added;
+        }
+    }
+}
