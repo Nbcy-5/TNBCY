@@ -128,6 +128,7 @@ namespace TNBCY
                 LoadLocoCatalog();
                 // The selected train is the player's manual-drive service.
                 PrepareRandomElectricLoco(consist);
+                CoachCatalog.Apply(consist, train.coachSet, train.coachLivery);      // v5.93: coach set of the train (e.g. LHB Rajdhani coaches)
 
                 // The other train in Play > Route > Train Names becomes the opposing AI service.
                 // Keep the legacy AI consist only as a safe fallback if the catalogue has no second train.
@@ -147,6 +148,7 @@ namespace TNBCY
                     {
                         aiConsist = LoadJson<ConsistSpec>("res://Data/" + aiOption.file + ".json");
                         PrepareRandomElectricLoco(aiConsist);
+                        CoachCatalog.Apply(aiConsist, aiOption.coachSet, aiOption.coachLivery);
                         if (StartEdgeKnown(net, aiOption.routeStartEdge))
                         {
                             net.ai.enabled = true;
@@ -177,6 +179,7 @@ namespace TNBCY
                     {
                         var xc = LoadJson<ConsistSpec>("res://Data/" + opt.file + ".json");
                         PrepareRandomElectricLoco(xc);
+                        CoachCatalog.Apply(xc, opt.coachSet, opt.coachLivery);
                         extraSpecs.Add(new ExtraAiSpec { Consist = xc, Edge = opt.routeStartEdge, OffsetM = opt.routeStartOffsetM, DepartAfterS = 60f, Name = opt.name, Option = opt });
                         GD.Print("Extra AI service: " + opt.name + " (" + opt.file + ") from " + opt.routeSection);
                     }
@@ -329,6 +332,8 @@ namespace TNBCY
                     coachType = vehicle.name;
                 }
             }
+            string formation = CoachCatalog.FormationText(consist);                 // v5.93: coach-set trains list their coach types
+            if (string.IsNullOrEmpty(formation)) formation = coachCount + " × " + coachType;
             string from = route.stations != null && route.stations.Count > 0 ? route.stations[0] : "Secunderabad Jn";
             string sectionEnd = route.stations != null && route.stations.Count > 0 ? route.stations[route.stations.Count - 1] : "Ghatkesar";
             string driver = drivers[(int)(GD.Randi() % (uint)drivers.Length)];
@@ -343,7 +348,7 @@ namespace TNBCY
                 + "\nCURRENT PLAYABLE SECTION: " + from + "  →  " + sectionEnd
                 + "\nThe currently available route ends at " + sectionEnd + "."
                 + "\n\nLOCOMOTIVE: " + engine
-                + "\nCOACH FORMATION: " + coachCount + " × " + coachType
+                + "\nCOACH FORMATION: " + formation
                 + "\nLOCO PILOT: " + driver
                 + "\nASSISTANT LOCO PILOT: " + assistant;
         }
