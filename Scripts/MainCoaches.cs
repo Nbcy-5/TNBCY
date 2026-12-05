@@ -172,13 +172,39 @@ namespace TNBCY
         }
 
         // ------------------------------------------------------------------ Trains section: real 3D preview models (used by FrontEnd)
-        internal List<LocoSpec> PreviewLocos() { LoadLocoCatalog(); return locoList; }
+        // Engines whose model file is not in the project yet (optional ones, e.g. WAP-5) are left out of the list.
+        internal List<LocoSpec> PreviewLocos()
+        {
+            LoadLocoCatalog();
+            var list = new List<LocoSpec>();
+            foreach (var l in locoList)
+            {
+                if (l.optional && !ResourceLoader.Exists("res://Assets/Locos/" + l.model + ".glb")) continue;
+                list.Add(l);
+            }
+            return list;
+        }
+
+        // Hides every part of a model whose node name contains one of the given words (e.g. "Wheelset", "Pantograph"):
+        // the game draws its own turning wheels and its own pantograph.
+        void HideNodesNamed(Node n, List<string> words)
+        {
+            if (words == null || words.Count == 0) return;
+            if (n is Node3D n3)
+            {
+                string nm = n.Name.ToString().ToLowerInvariant();
+                foreach (var w in words)
+                    if (!string.IsNullOrEmpty(w) && nm.Contains(w.ToLowerInvariant())) { n3.Visible = false; return; }
+            }
+            foreach (Node ch in n.GetChildren()) HideNodesNamed(ch, words);
+        }
 
         internal Node3D PreviewLocoNode(string id)
         {
             LoadLocoCatalog(); EnsureCarMat();
             LocoSpec ls; if (string.IsNullOrEmpty(id) || !locoCat.TryGetValue(id, out ls)) return null;
             Node3D car = BuildLocoNode(ls); if (car == null) return null;
+            HideNodesNamed(car, ls.hideNodes);
             var vis = new TrainVis();
             AddWheels(vis, car, 0, ls.wheelR, ls.axles.ToArray());
             if (ls.electric)
