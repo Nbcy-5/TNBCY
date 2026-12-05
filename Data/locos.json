@@ -107,6 +107,33 @@
     6.0,
     8.0
    ]
+  },
+  {
+   "id": "wap5",
+   "name": "WAP-5",
+   "model": "loco_wap5",
+   "optional": true,
+   "hideNodes": ["Wheelset", "Pantograph"],
+   "electric": true,
+   "massTonnes": 78.0,
+   "lengthM": 18.2,
+   "brakeForceKn": 110,
+   "maxPowerKw": 5440,
+   "maxTractiveEffortKn": 258,
+   "maxSpeedKmh": 160,
+   "bogieCentreM": 4.6,
+   "wheelR": 0.608,
+   "zc": 0.0,
+   "frames": false,
+   "cabInterior": 0,
+   "roofY": 3.78,
+   "pantZ": -4.6,
+   "axles": [
+    -5.95,
+    -3.25,
+    3.25,
+    5.95
+   ]
   }
  ]
 }

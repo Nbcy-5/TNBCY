@@ -3,13 +3,20 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // v5.93: 3D body of the coaches that belong to a coach set (Data/coaches.json), for example the LHB Rajdhani coaches.
+    // v5.94: 3D body of the coaches that belong to a coach set (Data/coaches.json), modelled on the real LHB air-conditioned coach:
+    // red band above a grey lower body, grey end caps with a red wedge, yellow edge stripe, framed black windows, red doors with grab rails,
+    // black rubber gangway, ribbed roof with vents, equipment boxes, compressors, tanks and FIAT type bogies with coil springs.
     // One mesh per coach type and livery, shared by every coach of that kind, so many coaches cost few draw calls.
     public partial class Main
     {
+        void EnsureCarMat()
+        {
+            if (carMat == null) carMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = .55f, Metallic = .12f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        }
+
         ArrayMesh LhbCoachMesh(VehicleSpec v, float L)
         {
-            string key = "setcoach|" + v.coachSet + "|" + v.coachLivery + "|" + v.coachType + "|" + L.ToString("0.0");
+            string key = "setcoach2|" + v.coachSet + "|" + v.coachLivery + "|" + v.coachType + "|" + L.ToString("0.0") + "|" + v.bogieCentreM.ToString("0.0");
             ArrayMesh m; if (carMeshes.TryGetValue(key, out m)) return m;
 
             CoachSetSpec set = CoachCatalog.Get(v.coachSet);
@@ -17,105 +24,183 @@ namespace TNBCY
             LiverySpec lv = set != null ? set.FindLivery(v.coachLivery) : null;
             if (lv == null && set != null) lv = set.DefaultLivery();
             if (lv == null) lv = new LiverySpec();
+            bool two = lv.TwoTone();
             Color body = lv.BodyColor(), stripe = lv.StripeColor(), roof = lv.RoofColor(), under = lv.UnderColor();
+            Color lower = two ? lv.LowerColor() : body;
             string style = ty != null ? ty.style : "ac";
             int wn = ty != null ? ty.windows : 9;
+            float bc = v.bogieCentreM > .5f ? v.bogieCentreM : L * .37f;
 
             m = BuildMesh(st =>
             {
-                var glass = new Color(.05f, .09f, .14f); var frame = new Color(.10f, .10f, .12f);
-                var steel = new Color(.36f, .37f, .41f); var black = new Color(.06f, .06f, .07f); var rubber = new Color(.09f, .09f, .10f);
-                float bh = 3.0f, b0 = 1.05f, cy = b0 + bh * .5f, top = b0 + bh;
-                float bl = L - .7f, half = bl * .5f;                    // body length; the gangways fill the rest up to L
+                var glass = new Color(.05f, .05f, .055f); var frame = new Color(.03f, .03f, .035f);
+                var steel = new Color(.40f, .41f, .44f); var black = new Color(.05f, .05f, .06f); var rubber = new Color(.04f, .04f, .045f);
+                var bogCol = new Color(.60f, .64f, .70f); var spring = new Color(.80f, .84f, .88f); var white = new Color(.92f, .92f, .92f);
+                float b0 = 1.05f, top = 4.05f, bl = L - .7f, half = bl * .5f;      // body length; the gangways fill the rest up to L
+                float yLow = b0 + .58f, yRed = b0 + 2.35f, yMid = (yLow + yRed) * .5f;
+                float capL = two ? 1.5f : 0f;                                      // grey end cap length (two-tone coaches)
 
-                // shell and roof
-                BoxC(st, new Vector3(0f, cy, 0f), new Vector3(3.2f, bh, bl), body);
-                BoxC(st, new Vector3(0f, top + .08f, 0f), new Vector3(2.9f, .16f, bl - .3f), roof);
-                BoxC(st, new Vector3(0f, top + .20f, 0f), new Vector3(2.0f, .10f, bl - .8f), roof.Lightened(.08f));
-
-                // gold stripes: a wide one under the windows, two thin ones
-                BoxC(st, new Vector3(0f, b0 + bh * .40f, 0f), new Vector3(3.23f, .16f, bl * .998f), stripe);
-                BoxC(st, new Vector3(0f, b0 + bh * .40f - .24f, 0f), new Vector3(3.23f, .05f, bl * .998f), stripe);
-                BoxC(st, new Vector3(0f, top - .30f, 0f), new Vector3(3.23f, .05f, bl * .998f), stripe);
-
-                // windows (AC coaches and pantry) or louvres (power car)
-                float wy = b0 + bh * .64f;
-                if (style == "power")
-                {
-                    int n = Mathf.Max(2, wn); float span = (half - 2.2f) * 2f, pitch = span / n;
-                    for (int i = 0; i < n; i++)
+                // shell: grey lower body, red band, grey shoulder (rolled roof edge)
+                BoxC(st, new Vector3(0f, b0 + .29f, 0f), new Vector3(3.2f, .58f, bl), lower);
+                BoxC(st, new Vector3(0f, yMid, 0f), new Vector3(3.2f, yRed - yLow, (half - capL) * 2f), body);
+                BoxC(st, new Vector3(0f, (yRed + top) * .5f, 0f), new Vector3(3.2f, top - yRed, bl), two ? roof : body);
+                if (two)
+                    foreach (float sd in new[] { -1f, 1f })
                     {
-                        float z = -span * .5f + pitch * (i + .5f);
+                        BoxC(st, new Vector3(0f, yMid, sd * (half - capL * .5f)), new Vector3(3.2f, yRed - yLow, capL), lower);              // grey end cap
                         foreach (float sx in new[] { -1f, 1f })
                         {
-                            BoxC(st, new Vector3(sx * 1.61f, b0 + bh * .52f, z), new Vector3(.06f, 1.7f, pitch * .72f), frame);
-                            for (int k = 0; k < 4; k++)
-                                BoxC(st, new Vector3(sx * 1.645f, b0 + bh * .52f - .6f + k * .4f, z), new Vector3(.03f, .07f, pitch * .62f), black);
+                            float x = sx * 1.606f; Vector3 nrm = sx > 0f ? Vector3.Right : Vector3.Left;
+                            QC(st, new Vector3(x, yLow, sd * (half - capL)), new Vector3(x, yRed, sd * (half - capL)), new Vector3(x, yRed, sd * half), new Vector3(x, yRed - .35f, sd * half), nrm, body);   // red wedge
+                            BoxC(st, new Vector3(sx * 1.605f, b0 + 1.225f, sd * (half - .06f)), new Vector3(.03f, 2.45f, .12f), stripe);     // yellow edge stripe
                         }
                     }
-                }
-                else
-                {
-                    int n = Mathf.Max(2, wn); float span = (half - 3.3f) * 2f, pitch = span / n;
-                    float wl = Mathf.Min(1.05f, pitch * .66f), wh = style == "pantry" ? .55f : .78f;
-                    for (int i = 0; i < n; i++)
-                    {
-                        float z = -span * .5f + pitch * (i + .5f);
-                        foreach (float sx in new[] { -1f, 1f })
-                        {
-                            BoxC(st, new Vector3(sx * 1.605f, wy, z), new Vector3(.05f, wh + .12f, wl + .12f), frame);
-                            BoxC(st, new Vector3(sx * 1.625f, wy, z), new Vector3(.04f, wh, wl), glass);
-                        }
-                    }
-                    if (style == "pantry")      // vents of the kitchen
-                        foreach (float sx in new[] { -1f, 1f })
-                            BoxC(st, new Vector3(sx * 1.62f, b0 + bh * .20f, 0f), new Vector3(.05f, .35f, 3.0f), frame);
-                }
 
-                // doors at both ends of both sides
-                foreach (float ez in new[] { -1f, 1f })
-                    foreach (float sx in new[] { -1f, 1f })
-                    {
-                        float z = ez * (half - 1.1f);
-                        BoxC(st, new Vector3(sx * 1.615f, b0 + 1.05f, z), new Vector3(.05f, 2.1f, 1.05f), body.Darkened(.28f));
-                        BoxC(st, new Vector3(sx * 1.64f, b0 + 1.75f, z), new Vector3(.04f, .62f, .55f), glass);
-                    }
-
-                // roof equipment
-                if (style == "power")
-                {
-                    BoxC(st, new Vector3(0f, top + .40f, -bl * .15f), new Vector3(2.2f, .6f, 6.0f), steel);
-                    CylC(st, new Vector3(.7f, top + .90f, bl * .30f), .2f, .55f, 1, frame);
-                    CylC(st, new Vector3(-.7f, top + .90f, bl * .30f), .2f, .55f, 1, frame);
-                }
-                else
-                {
-                    foreach (float rz in new[] { -bl * .22f, bl * .22f })      // roof mounted air-conditioning units
-                    {
-                        BoxC(st, new Vector3(0f, top + .30f, rz), new Vector3(1.8f, .30f, 2.8f), steel);
-                        BoxC(st, new Vector3(0f, top + .47f, rz), new Vector3(1.4f, .06f, 2.4f), frame);
-                    }
-                }
-
-                // ends: end wall, rubber gangway, centre buffer coupler
+                // roof: crown, raised ribbed ridge, end vents
+                BoxC(st, new Vector3(0f, top + .06f, 0f), new Vector3(2.9f, .12f, bl - .3f), roof);
+                BoxC(st, new Vector3(0f, top + .17f, 0f), new Vector3(2.1f, .10f, bl - 5.0f), roof.Darkened(.04f));
+                for (int i = 0; i < 5; i++) BoxC(st, new Vector3(-.8f + i * .4f, top + .23f, 0f), new Vector3(.05f, .03f, bl - 5.2f), roof.Darkened(.22f));
                 foreach (float sd in new[] { -1f, 1f })
                 {
-                    BoxC(st, new Vector3(0f, cy, sd * (half + .02f)), new Vector3(3.1f, 2.8f, .12f), body.Darkened(.4f));
-                    BoxC(st, new Vector3(0f, b0 + 1.3f, sd * (half + .17f)), new Vector3(2.0f, 2.5f, .36f), rubber);
-                    BoxC(st, new Vector3(0f, b0 + 1.3f, sd * (half + .17f)), new Vector3(1.55f, 2.2f, .40f), black);
-                    BoxC(st, new Vector3(0f, .98f, sd * (L * .5f - .06f)), new Vector3(.5f, .42f, .6f), steel);
-                    BoxC(st, new Vector3(0f, .98f, sd * (L * .5f - .55f)), new Vector3(.32f, .30f, .6f), black);
+                    for (int k = 0; k < 4; k++) BoxC(st, new Vector3(-.45f + k * .3f, top + .13f, sd * (half - 1.0f)), new Vector3(.2f, .03f, .16f), frame);
+                    foreach (float sx in new[] { -1f, 1f }) BoxC(st, new Vector3(sx * 1.62f, top - .28f, sd * (half - 2.2f)), new Vector3(.04f, .34f, .9f), frame);   // side vent grille
+                }
+                if (style != "power")
+                    foreach (float rz in new[] { -bl * .26f, bl * .26f }) BoxC(st, new Vector3(0f, top + .28f, rz), new Vector3(1.5f, .12f, 1.8f), roof.Darkened(.12f));   // roof air-conditioning hatches
+
+                // legacy single-colour liveries keep their gold line
+                if (!two)
+                {
+                    BoxC(st, new Vector3(0f, b0 + 1.0f, 0f), new Vector3(3.23f, .16f, bl * .998f), stripe);
+                    BoxC(st, new Vector3(0f, b0 + .76f, 0f), new Vector3(3.23f, .05f, bl * .998f), stripe);
                 }
 
-                // underframe: skirt, equipment box, water tanks, bogie frames (the wheels are separate, they turn)
-                float eqHalf = Mathf.Max(1f, L * .37f - 2.4f);
-                BoxC(st, new Vector3(0f, 1.0f, 0f), new Vector3(3.0f, .16f, bl * .92f), under);
-                BoxC(st, new Vector3(0f, .98f, 0f), new Vector3(2.4f, .42f, eqHalf * 2f), under);
-                CylC(st, new Vector3(-.75f, .85f, 0f), .28f, 1.8f, 2, steel);
-                CylC(st, new Vector3(.75f, .85f, 0f), .28f, 1.8f, 2, steel);
-                foreach (float bz in new[] { -L * .37f, L * .37f }) BogieFrame(st, bz, new[] { -1.25f, 1.25f }, RailTop + .4575f, .97f, .14f);
+                // windows (rounded black rubber frame, dark glass) or louvres (power car)
+                float wy = b0 + 1.29f;
+                if (style == "power")
+                {
+                    int n = Mathf.Max(2, wn); float span = (half - 2.8f) * 2f, pitch = span / n;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float z = -span * .5f + pitch * (i + .5f);
+                        foreach (float sx in new[] { -1f, 1f })
+                        {
+                            BoxC(st, new Vector3(sx * 1.61f, wy, z), new Vector3(.06f, 1.5f, pitch * .74f), frame);
+                            for (int k = 0; k < 5; k++) BoxC(st, new Vector3(sx * 1.64f, wy - .6f + k * .3f, z), new Vector3(.03f, .06f, pitch * .64f), steel.Darkened(.3f));
+                        }
+                    }
+                }
+                else
+                {
+                    int n = Mathf.Max(2, wn); float span = (half - 3.4f) * 2f, pitch = span / n;
+                    float wl = Mathf.Min(1.2f, pitch * .66f), wh = style == "pantry" ? .62f : .91f;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float z = -span * .5f + pitch * (i + .5f);
+                        foreach (float sx in new[] { -1f, 1f })
+                        {
+                            BoxC(st, new Vector3(sx * 1.61f, wy, z), new Vector3(.06f, wh + .12f, wl + .06f), frame);
+                            BoxC(st, new Vector3(sx * 1.61f, wy, z), new Vector3(.06f, wh, wl + .18f), frame);
+                            BoxC(st, new Vector3(sx * 1.635f, wy, z), new Vector3(.03f, wh - .1f, wl - .06f), glass);
+                        }
+                    }
+                }
+
+                // yellow information plates and the round emblem under the windows
+                if (two)
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        foreach (float zc in new[] { -2.2f, -.1f, 2.0f }) BoxC(st, new Vector3(sx * 1.61f, b0 + 2.05f, zc), new Vector3(.04f, .22f, 1.7f), stripe);
+                        CylC(st, new Vector3(sx * 1.62f, b0 + .36f, 0f), .1f, .012f, 0, white);
+                    }
+
+                // doors (red, dark edge, small window, two grab rails) and the small end window above the vestibule
+                foreach (float sd in new[] { -1f, 1f })
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        float z = sd * (half - 2.1f);
+                        BoxC(st, new Vector3(sx * 1.608f, b0 + 1.2f, z), new Vector3(.04f, 2.34f, 1.18f), body.Darkened(.5f));
+                        BoxC(st, new Vector3(sx * 1.622f, b0 + 1.2f, z), new Vector3(.04f, 2.26f, 1.06f), body);
+                        BoxC(st, new Vector3(sx * 1.64f, b0 + 1.65f, z), new Vector3(.03f, .95f, .5f), frame);
+                        BoxC(st, new Vector3(sx * 1.652f, b0 + 1.65f, z), new Vector3(.02f, .85f, .4f), glass);
+                        foreach (float rz in new[] { -.62f, .62f }) BoxC(st, new Vector3(sx * 1.65f, b0 + 1.1f, z + rz), new Vector3(.05f, 1.9f, .05f), bogCol);
+                        float ez = sd * (half - .8f);
+                        BoxC(st, new Vector3(sx * 1.61f, b0 + 1.6f, ez), new Vector3(.06f, 1.15f, .78f), frame);
+                        BoxC(st, new Vector3(sx * 1.635f, b0 + 1.6f, ez), new Vector3(.03f, 1.0f, .64f), glass);
+                        BoxC(st, new Vector3(sx * 1.65f, b0 + 1.6f, ez), new Vector3(.02f, .05f, .64f), bogCol);
+                    }
+
+                // ends: end wall, rubber gangway frame, centre buffer coupler, rusty end box and the steps under the doors
+                foreach (float sd in new[] { -1f, 1f })
+                {
+                    BoxC(st, new Vector3(0f, b0 + 1.5f, sd * (half + .02f)), new Vector3(3.1f, 2.8f, .12f), lower.Darkened(.15f));
+                    foreach (float px in new[] { -1f, 1f }) BoxC(st, new Vector3(px * .95f, b0 + 1.25f, sd * (half + .175f)), new Vector3(.42f, 2.5f, .35f), rubber);
+                    BoxC(st, new Vector3(0f, b0 + 2.35f, sd * (half + .175f)), new Vector3(2.3f, .35f, .35f), rubber);
+                    BoxC(st, new Vector3(0f, b0 + .1f, sd * (half + .175f)), new Vector3(1.5f, .08f, .35f), steel);
+                    BoxC(st, new Vector3(0f, .98f, sd * (L * .5f - .06f)), new Vector3(.5f, .42f, .6f), steel);
+                    BoxC(st, new Vector3(0f, .98f, sd * (L * .5f - .55f)), new Vector3(.32f, .30f, .6f), black);
+                    BoxC(st, new Vector3(0f, b0 - .4f, sd * (half - .9f)), new Vector3(2.2f, .7f, 1.5f), under);
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        float zc = sd * (half - 2.1f);
+                        foreach (float rz in new[] { -.4f, .4f }) BoxC(st, new Vector3(sx * 1.55f, b0 - .35f, zc + rz), new Vector3(.04f, .8f, .04f), steel.Darkened(.3f));
+                        for (int k = 0; k < 3; k++) BoxC(st, new Vector3(sx * 1.55f, b0 - .6f + k * .25f, zc), new Vector3(.04f, .04f, .84f), steel.Darkened(.3f));
+                    }
+                }
+
+                // underframe: skirt, equipment boxes, water tanks, compressors
+                BoxC(st, new Vector3(0f, 1.0f, 0f), new Vector3(3.0f, .14f, bl * .9f), under);
+                BoxC(st, new Vector3(0f, .95f, 0f), new Vector3(1.2f, .55f, 3.0f), under);
+                foreach (float ez in new[] { -4.2f, 4.2f }) BoxC(st, new Vector3(0f, .92f, ez), new Vector3(1.8f, .45f, 1.5f), under);
+                foreach (float sx in new[] { -1f, 1f }) CylC(st, new Vector3(sx * .9f, .85f, 0f), .26f, 1.4f, 2, steel);
+                foreach (float cz in new[] { -4.6f, -3.9f, 3.9f }) CylC(st, new Vector3(0f, .86f, cz), .22f, .5f, 0, bogCol);
+
+                // FIAT type bogies: frame, light side beams, coil springs, central pivot (the wheels are separate, they turn)
+                foreach (float bz in new[] { -bc, bc })
+                {
+                    BogieFrame(st, bz, new[] { -1.25f, 1.25f }, RailTop + .4575f, .97f, .14f);
+                    BoxC(st, new Vector3(0f, .95f, bz), new Vector3(2.0f, .16f, .34f), bogCol);
+                    CylC(st, new Vector3(0f, 1.0f, bz), .22f, .13f, 1, steel);
+                    foreach (float sx in new[] { -1f, 1f })
+                    {
+                        BoxC(st, new Vector3(sx * 1.0f, .98f, bz), new Vector3(.16f, .22f, 3.4f), bogCol);
+                        foreach (float off in new[] { -1.25f, 1.25f }) CylC(st, new Vector3(sx * .98f, .98f, bz + off), .14f, .14f, 1, spring);
+                    }
+                }
             });
             carMeshes[key] = m; return m;
+        }
+
+        // ------------------------------------------------------------------ Trains section: real 3D preview models (used by FrontEnd)
+        internal List<LocoSpec> PreviewLocos() { LoadLocoCatalog(); return locoList; }
+
+        internal Node3D PreviewLocoNode(string id)
+        {
+            LoadLocoCatalog(); EnsureCarMat();
+            LocoSpec ls; if (string.IsNullOrEmpty(id) || !locoCat.TryGetValue(id, out ls)) return null;
+            Node3D car = BuildLocoNode(ls); if (car == null) return null;
+            var vis = new TrainVis();
+            AddWheels(vis, car, 0, ls.wheelR, ls.axles.ToArray());
+            if (ls.electric)
+            {
+                float baseY = RailTop + ls.roofY;
+                car.AddChild(new MeshInstance3D { Mesh = PantMesh(6.32f - baseY), MaterialOverride = carMat, Position = new Vector3(0f, baseY, ls.pantZ) });
+            }
+            return car;
+        }
+
+        internal Node3D PreviewCoachNode(string setId, string typeId, string liveryId)
+        {
+            EnsureCarMat();
+            CoachSetSpec set = CoachCatalog.Get(setId); if (set == null) return null;
+            VehicleSpec v = CoachCatalog.PreviewVehicle(set, typeId, liveryId);
+            float L = v.lengthM, bc = v.bogieCentreM > .5f ? v.bogieCentreM : L * .37f;
+            var root = new Node3D();
+            var car = new MeshInstance3D { Mesh = LhbCoachMesh(v, L), MaterialOverride = carMat };
+            root.AddChild(car);
+            var vis = new TrainVis();
+            AddWheels(vis, root, 0, .4575f, new[] { -bc - 1.25f, -bc + 1.25f, bc - 1.25f, bc + 1.25f });
+            return root;
         }
     }
 }
