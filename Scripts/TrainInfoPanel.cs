@@ -7,11 +7,13 @@ namespace TNBCY
     // v5.33: the signal, limit and station rows also show the distance left in metres (counting down live),
     // and the header has a minimise button (- / +): tap the title bar to fold the panel down to its header and tap again to open it.
     // v5.82: "In Front Train" shows the number, name and distance of a train ahead on the same line (yellow, red inside 400 m).
+    // v5.100: "Opposite Train" also shows the distance to the oncoming train; the panel is a little wider so the name and the distance fit.
     public partial class TrainInfoPanel : Control
     {
         public string TrainName = "", FrontTrain = "Clear", OppositeNo = "", OppositeName = "", OppositeLine = "", NextStation = "", NextStationDist = "";
         public string FrontNo = "", FrontName = "";       // v5.82: the train ahead on the same line (empty name = clear)
         public float FrontDist = -1f;                      // v5.82: metres to its rear, < 0 = not known
+        public float OppositeDist = -1f;                   // v5.100: metres to the front of the oncoming train, < 0 = not known
         public int NextAspect = -1, AfterAspect = -1;      // 0 green, 1 yellow, 2 red, -1 no signal ahead
         public int NextLimit, AfterLimit;                   // km/h, 0 = unknown
         public float NextSigDist = -1f, NextLimDist = -1f, AfterSigDist = -1f, AfterLimDist = -1f;   // metres to go, < 0 = not known
@@ -29,7 +31,7 @@ namespace TNBCY
 
         Rect2 PanelRect(float u)
         {
-            float pw = 316f * u, h = HeadH * u + (Minimized ? 0f : RowH * u * 7f + 16f * u);
+            float pw = 372f * u, h = HeadH * u + (Minimized ? 0f : RowH * u * 7f + 16f * u);
             return new Rect2(Size.X - 14f * u - pw, 76f * u, pw, h);
         }
         Rect2 HeaderRect(float u) { var r = PanelRect(u); return new Rect2(r.Position.X, r.Position.Y, r.Size.X, HeadH * u); }
@@ -67,11 +69,12 @@ namespace TNBCY
             return s + ".";
         }
 
-        // distance left in metres, right aligned at the end of the row
+        // distance left in metres (kilometres from 10 km), right aligned at the end of the row
         void Dist(float baseY, float right, float u, float metres)
         {
             if (metres < 0f) return;
-            Txt(Mathf.RoundToInt(metres) + " m", new Vector2(right - 70f * u, baseY), 12f * u, Cyan, true, HorizontalAlignment.Right, 70f * u);
+            string s = metres >= 10000f ? (metres / 1000f).ToString("0.0") + " km" : Mathf.RoundToInt(metres) + " m";
+            Txt(s, new Vector2(right - 70f * u, baseY), 12f * u, Cyan, true, HorizontalAlignment.Right, 70f * u);
         }
 
         void SignalRow(float baseY, float px, float vx, float right, float u, int aspect, float metres)
@@ -152,13 +155,15 @@ namespace TNBCY
             if (string.IsNullOrEmpty(OppositeName)) Txt("None", new Vector2(vx, by[3]), 12f * u, Ui.Dim, false);
             else
             {
-                float x = vx, fs = 11.5f * u;
+                // the train coming towards us on the other line: number, name, (line) and the distance to its front
+                float x = vx, fs = 11.5f * u, odw = OppositeDist >= 0f ? 58f * u : 0f;
                 if (!string.IsNullOrEmpty(OppositeNo)) { Txt(OppositeNo, new Vector2(x, by[3]), fs, Cyan); x += W(OppositeNo, fs) + 5f * u; }
                 string sfx = string.IsNullOrEmpty(OppositeLine) ? "" : "(" + OppositeLine + ")";
                 float sw = sfx.Length > 0 ? W(sfx, 10f * u, false) + 4f * u : 0f;
-                string nm = Fit(OppositeName, fs, right - x - sw);
+                string nm = Fit(OppositeName, fs, right - x - sw - odw);
                 Txt(nm, new Vector2(x, by[3]), fs, Ui.GoldHi);
                 if (sfx.Length > 0) Txt(sfx, new Vector2(x + W(nm, fs) + 4f * u, by[3]), 10f * u, Ui.Dim, false);
+                Dist(by[3], right, u, OppositeDist);
             }
 
             SignalRow(by[4], px, vx, right, u, AfterAspect, AfterSigDist);

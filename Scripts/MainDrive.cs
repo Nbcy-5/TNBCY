@@ -4,6 +4,9 @@ using System.Collections.Generic;
 namespace TNBCY
 {
     // v5.82: reverse running (rules around it), a detector for a train ahead on the same line, and signal holds for the trains ahead.
+    // v5.100: the Train Information panel follows the live traffic: "In Front Train" picks the nearest train ahead on the same line, and
+    // "Opposite Train" picks the nearest train coming towards you on the other line, with its distance. When a train has passed or left
+    // the game the row shows the next one that comes, or None / Clear.
     public partial class Main
     {
         Scenario drvSc; float drvT;
@@ -113,18 +116,19 @@ namespace TNBCY
         }
 
         // The nearest other train on the same line ahead of the front of the player's train, along the way the switches are set now.
-        // dist = metres from our front to its rear.
+        // dist = metres from our front to its rear. v5.100: it looks up to 8 km ahead (it was 5 km).
         Train DriveTrainAhead(out float dist)
         {
             dist = -1f;
             var T = sc.Train; var others = DriveOthers();
             if (others.Count == 0) return null;
             var e = T.FrontSeg.Edge; float acc = -T.FrontOffset;
-            for (int hop = 0; hop < 24 && e != null && acc < 5000f; hop++)
+            for (int hop = 0; hop < 40 && e != null && acc < 8000f; hop++)
             {
                 Train best = null; float bestD = 1e9f;
                 foreach (var o in others)
                 {
+                    if (o == null || o.Finished) continue;
                     float rear;
                     if (!DriveRearOn(o, e, out rear)) continue;
                     if (hop == 0 && rear < T.FrontOffset - 0.5f) continue;      // on this edge but behind us
@@ -136,6 +140,38 @@ namespace TNBCY
                 e = e.To.Outs.Count > 0 ? e.To.Outs[e.To.Sel] : null;
             }
             return null;
+        }
+
+        // v5.100: the nearest train that is coming towards the player: it heads the opposite way (on the other line) and its front is still ahead of the player's front.
+        // Once its front has passed the player's front it no longer counts, so the row moves on to the next oncoming train.
+        // dist = metres between the two fronts, measured across the ground (the two lines are separate tracks, so there is no single track path between them).
+        Train DriveOppositeTrain(out float dist)
+        {
+            dist = -1f;
+            var T = sc.Train; var others = DriveOthers();
+            if (others.Count == 0) return null;
+            Vector3 pp, pd;
+            T.PointAt(T.Odo, out pp, out pd);
+            pd.Y = 0f;
+            if (pd.LengthSquared() < .0001f) return null;
+            pd = pd.Normalized();
+            Train best = null; float bestD = 1e9f;
+            foreach (var o in others)
+            {
+                if (o == null || o.Finished) continue;
+                Vector3 op, od;
+                o.PointAt(o.Odo, out op, out od);
+                od.Y = 0f;
+                if (od.LengthSquared() < .0001f) continue;
+                od = od.Normalized();
+                if (od.Dot(pd) > -0.3f) continue;                      // not heading towards us
+                Vector3 d = op - pp; d.Y = 0f;
+                if (d.Dot(pd) < -2f) continue;                         // its front is already behind our front: it has passed
+                float len = d.Length();
+                if (len < bestD) { bestD = len; best = o; }
+            }
+            if (best != null) dist = bestD;
+            return best;
         }
 
         void DriveTrainLabel(Train t, out string no, out string name)
@@ -152,7 +188,7 @@ namespace TNBCY
         }
 
         // fills the "In Front Train" row of the Train Information panel (called after HudUpdatePanels)
-        void DriveFrontInfo()
+        void DriveFrontInfoCore()
         {
             if (hudTrainInfo == null || sc == null) return;
             hudTrainInfo.FrontNo = ""; hudTrainInfo.FrontName = ""; hudTrainInfo.FrontDist = -1f;
@@ -165,6 +201,30 @@ namespace TNBCY
                 hudTrainInfo.FrontNo = no; hudTrainInfo.FrontName = nm; hudTrainInfo.FrontDist = dist; hudTrainInfo.FrontTrain = nm;
             }
             catch (System.Exception) { hudTrainInfo.FrontTrain = "Clear"; }
+        }
+
+        // v5.100: fills the "Opposite Train" row: the nearest oncoming train with its number, name, line and distance (None when no train is coming)
+        void DriveOppositeInfo()
+        {
+            if (hudTrainInfo == null || sc == null) return;
+            hudTrainInfo.OppositeDist = -1f;
+            try
+            {
+                float dist; var o = DriveOppositeTrain(out dist);
+                if (o == null) { hudTrainInfo.OppositeNo = ""; hudTrainInfo.OppositeName = ""; hudTrainInfo.OppositeLine = ""; return; }
+                string no, nm; DriveTrainLabel(o, out no, out nm);
+                hudTrainInfo.OppositeNo = no; hudTrainInfo.OppositeName = nm;
+                hudTrainInfo.OppositeLine = o.FrontSeg.Edge.Dir == 'U' ? "UP" : "DOWN";
+                hudTrainInfo.OppositeDist = dist;
+            }
+            catch (System.Exception) { }
+        }
+
+        // called every frame after HudUpdatePanels: both train rows of the Train Information panel
+        void DriveFrontInfo()
+        {
+            DriveFrontInfoCore();
+            DriveOppositeInfo();
         }
     }
 }
