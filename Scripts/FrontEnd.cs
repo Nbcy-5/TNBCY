@@ -11,19 +11,17 @@ namespace TNBCY
         public bool available = true;
     }
     public class RouteList { public List<RouteInfo> routes = new List<RouteInfo>(); }
-    public class LibStop { public string station = "", arr = "", dep = ""; }     // v5.93: one stop of a train, shown in the Trains section
     public class TrainOption
     {
         public string name = "", file = "", desc = "", kind = "", origin = "Secunderabad Jn", destination = "Gudur Jn", locomotive = "WAP electric locomotive", routeStartEdge = "", routeSection = "";
         public string coachSet = "", coachLivery = "";      // v5.93: id of a coach set in Data/coaches.json (and optionally one of its liveries); empty = the standard coaches
-        public string days = "", departure = "", arrival = "";
-        public float routeStartOffsetM, distanceKm;
+        public float routeStartOffsetM;
         public int coaches = 8, trainNumber = 0, platform = 1;
-        public List<LibStop> stops = new List<LibStop>();
     }
     public class TrainList { public List<TrainOption> trains = new List<TrainOption>(); }
 
-    // Home screen with animated railway backdrop, route and train selection, settings, and (v5.93) the Trains section.
+    // Home screen with animated railway backdrop, route and train selection, settings, and (v5.94) the Trains section:
+    // a real 3D viewer for the engines and the coaches.
     public partial class FrontEnd : Control
     {
         public System.Action<RouteInfo, TrainOption> OnStart;
@@ -32,10 +30,12 @@ namespace TNBCY
         Button resumeB; Label resumeSub, trainsSub, verL, updStatL;
         HBoxContainer routeRow; VBoxContainer trainRow;
         VBoxContainer detailBox; PanelContainer detailCard; List<Button> trainBtns = new List<Button>();   // v5.86: train names on the left, details of the chosen train on the right
-        // v5.93: Trains section (home > TRAINS): every train with details and preview, and the coach sets
-        VBoxContainer libListBox, libDetailBox; PanelContainer libCard; Label libSub; Button libTabTrains, libTabSets;
-        List<Button> libBtns = new List<Button>(); List<TrainOption> libTrains = new List<TrainOption>(); List<bool> libInGame = new List<bool>(); List<CoachSetSpec> libSetList = new List<CoachSetSpec>();
-        bool libShowSets; TrainOption libSel; CoachSetSpec libSelSet;
+        // v5.94: Trains section (home > TRAINS): turntable 3D view of an engine or a coach
+        SubViewportContainer pvBox; SubViewport pvVp; Camera3D pvCam; Node3D pvItem; Control pvTouch;
+        VBoxContainer pvList; HBoxContainer pvLiveryRow; Label pvCaption;
+        List<Button> pvBtns = new List<Button>(); List<string> pvKeys = new List<string>();
+        float pvYaw = .7f, pvPitch = .16f, pvDist = 30f, pvIdle = 3f;
+        string pvKind = "", pvLocoId = "", pvSetId = "", pvTypeId = "", pvLivery = "", pvSelKey = "";
         SettingsPanel settings;
         List<RouteInfo> routes = new List<RouteInfo>(); List<TrainOption> trains = new List<TrainOption>();
         RouteInfo chosen; float t; string version = "";
@@ -43,7 +43,15 @@ namespace TNBCY
 
         public void SetUpdateStatus(string text) { if (updStatL != null) updStatL.Text = text; }
 
-        public override void _Process(double delta) { t += (float)delta; if (Visible) QueueRedraw(); }
+        public override void _Process(double delta)
+        {
+            t += (float)delta; if (Visible) QueueRedraw();
+            if (libScr != null && libScr.Visible && pvCam != null)
+            {
+                pvIdle += (float)delta; if (pvIdle > 2.5f) pvYaw += (float)delta * .3f;     // slow turntable when nobody is dragging
+                UpdatePreviewCamera();
+            }
+        }
 
         // ------------------------------------------------------------- backdrop
         void Sky(float y0, float y1, Color a, Color b)
@@ -129,7 +137,7 @@ namespace TNBCY
             Ui.Place(logo, .5f, 0, .5f, 0, -380, 18, 380, 232); home.AddChild(logo);
             var vb = new VBoxContainer(); vb.AddThemeConstantOverride("separation", 14); Ui.Place(vb, .5f, 0, .5f, 0, -250, 250, 250, 640); home.AddChild(vb);
             var play = Ui.MakeButton("PLAY", 34, true, new Vector2(500, 74)); vb.AddChild(play); play.Pressed += () => Open(routesScr);
-            var lib = Ui.MakeButton("TRAINS", 30, false, new Vector2(500, 74)); vb.AddChild(lib); lib.Pressed += () => { RefreshLibrary(); Open(libScr); };
+            var lib = Ui.MakeButton("TRAINS", 30, false, new Vector2(500, 74)); vb.AddChild(lib); lib.Pressed += () => { RefreshPreviewList(); Open(libScr); };
             resumeB = Ui.MakeButton("RESUME SESSION", 30, false, new Vector2(500, 74)); vb.AddChild(resumeB); resumeB.Pressed += () => { if (OnResume != null) OnResume(); };
             resumeSub = Ui.MakeLabel("", 16, Ui.Dim, false, HorizontalAlignment.Center); vb.AddChild(resumeSub);
             var set = Ui.MakeButton("SETTINGS", 30, false, new Vector2(500, 74)); vb.AddChild(set); set.Pressed += () => Open(settingsScr);
@@ -255,170 +263,149 @@ namespace TNBCY
             detailBox.AddChild(go);
         }
 
-        // ------------------------------------------------------- Trains section (v5.93)
-        // Home > TRAINS: two tabs. TRAINS lists every train of the game (and the ones that only exist for show) with details and a preview of its coaches.
-        // COACH SETS lists the reusable coach families of Data/coaches.json, their types, liveries and which trains use them.
-        Label Wrap(string text, int size, Color col, bool bold = false)
-        {
-            var l = Ui.MakeLabel(text, size, col, bold); l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.CustomMinimumSize = new Vector2(300, 0); return l;
-        }
+        // ------------------------------------------------------- Trains section (v5.94): real 3D preview
+        // Home > TRAINS shows the engines and the coaches as real 3D models on a short piece of track. Drag to turn, pinch or +/- to zoom.
+        // The models are built by Main (the same meshes the game uses), so what you see here is what runs on the line.
+        Main FindMain() { Node n = this; while (n != null && !(n is Main)) n = n.GetParent(); return n as Main; }
 
         static void ClearBox(Control box) { foreach (var c in box.GetChildren()) { box.RemoveChild(c); c.QueueFree(); } }
 
-        static string FormationLine(CoachSetSpec set, List<string> codes)
-        {
-            var parts = new List<string>(); int i = 0;
-            while (i < codes.Count)
-            {
-                int j = i; while (j < codes.Count && codes[j] == codes[i]) j++;
-                var ty = set.FindType(codes[i]);
-                parts.Add((j - i) + " " + (ty != null && !string.IsNullOrEmpty(ty.label) ? ty.label : codes[i]));
-                i = j;
-            }
-            return string.Join("  +  ", parts);
-        }
-
-        Control PreviewStrip(CoachSetSpec set, LiverySpec lv, List<string> codes)      // the whole train at a fixed size, slide sideways to see all coaches
-        {
-            var strip = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Auto, VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(0, 176) };
-            var g = new CoachGlyph { Set = set, Livery = lv, Codes = codes, Fit = false };
-            g.CustomMinimumSize = new Vector2(g.NaturalWidth(), 160);
-            strip.AddChild(g); return strip;
-        }
-
         void BuildLibrary()
         {
-            libScr = Screen(); Header(libScr, "TRAINS", out libSub);
+            libScr = Screen(); Label sub; Header(libScr, "TRAINS", out sub); sub.Text = "Engines and coaches  -  drag to turn";
             BackButton(libScr, () => Open(home));
-            libTabTrains = Ui.MakeButton("TRAINS", 20, false, new Vector2(150, 46)); Ui.Place(libTabTrains, 1, 0, 1, 0, -340, 30, -190, 76); libScr.AddChild(libTabTrains);
-            libTabSets = Ui.MakeButton("COACH SETS", 20, false, new Vector2(150, 46)); Ui.Place(libTabSets, 1, 0, 1, 0, -180, 30, -30, 76); libScr.AddChild(libTabSets);
-            libTabTrains.Pressed += () => { libShowSets = false; RefreshLibrary(); };
-            libTabSets.Pressed += () => { libShowSets = true; RefreshLibrary(); };
             var left = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
-            Ui.Place(left, 0, 0, .36f, 1, 30, 130, -10, -30); libScr.AddChild(left);
-            libListBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            libListBox.AddThemeConstantOverride("separation", 12); left.AddChild(libListBox);
-            var right = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
-            Ui.Place(right, .36f, 0, 1, 1, 10, 130, -30, -30); libScr.AddChild(right);
-            libCard = Card(Vector2.Zero, out libDetailBox); libCard.SizeFlagsHorizontal = SizeFlags.ExpandFill; right.AddChild(libCard);
+            Ui.Place(left, 0, 0, .30f, 1, 30, 130, -10, -30); libScr.AddChild(left);
+            pvList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            pvList.AddThemeConstantOverride("separation", 10); left.AddChild(pvList);
+
+            // the 3D world of the viewer: its own scene, lights, a short track and a dark ground
+            pvBox = new SubViewportContainer { Stretch = true, MouseFilter = MouseFilterEnum.Ignore };
+            Ui.Place(pvBox, .30f, 0, 1, 1, 10, 130, -30, -118); libScr.AddChild(pvBox);
+            pvVp = new SubViewport { OwnWorld3D = true, Msaa3D = Viewport.Msaa.Msaa4X, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+            pvBox.AddChild(pvVp);
+            var env = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(.09f, .12f, .17f),
+                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(.80f, .83f, .90f), AmbientLightEnergy = .85f
+            };
+            pvVp.AddChild(new WorldEnvironment { Environment = env });
+            pvVp.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-48f, -38f, 0f), LightEnergy = 1.2f });
+            pvVp.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-25f, 140f, 0f), LightEnergy = .55f });
+            var groundMat = new StandardMaterial3D { AlbedoColor = new Color(.10f, .11f, .12f), Roughness = 1f };
+            var ballastMat = new StandardMaterial3D { AlbedoColor = new Color(.30f, .29f, .28f), Roughness = 1f };
+            var railMat = new StandardMaterial3D { AlbedoColor = new Color(.45f, .38f, .33f), Roughness = .5f, Metallic = .4f };
+            var sleeperMat = new StandardMaterial3D { AlbedoColor = new Color(.40f, .40f, .41f), Roughness = 1f };
+            pvVp.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(500f, 500f) }, MaterialOverride = groundMat });
+            pvVp.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(4.4f, .4f, 120f) }, MaterialOverride = ballastMat, Position = new Vector3(0f, .24f, 0f) });
+            foreach (float sx in new[] { -.873f, .873f })
+                pvVp.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(.07f, .17f, 120f) }, MaterialOverride = railMat, Position = new Vector3(sx, .526f, 0f) });
+            var sleeperMesh = new BoxMesh { Size = new Vector3(2.5f, .1f, .26f) };
+            for (int i = -90; i <= 90; i++)
+                pvVp.AddChild(new MeshInstance3D { Mesh = sleeperMesh, MaterialOverride = sleeperMat, Position = new Vector3(0f, .49f, i * .65f) });
+            pvCam = new Camera3D { Fov = 38f, Near = .5f, Far = 600f };
+            pvVp.AddChild(pvCam); pvCam.MakeCurrent();
+            UpdatePreviewCamera();
+
+            // touch layer on top of the picture: drag turns, wheel / pinch zooms
+            pvTouch = new Control { MouseFilter = MouseFilterEnum.Stop };
+            Ui.Place(pvTouch, .30f, 0, 1, 1, 10, 130, -30, -118); libScr.AddChild(pvTouch);
+            pvTouch.GuiInput += OnPreviewInput;
+            pvCaption = Ui.MakeLabel("", 26, Ui.GoldHi, true); Ui.Place(pvCaption, .30f, 0, 1, 0, 34, 140, -34, 186); pvCaption.MouseFilter = MouseFilterEnum.Ignore; libScr.AddChild(pvCaption);
+
+            pvLiveryRow = new HBoxContainer(); pvLiveryRow.AddThemeConstantOverride("separation", 10);
+            Ui.Place(pvLiveryRow, .30f, 1, 1, 1, 10, -108, -190, -34); libScr.AddChild(pvLiveryRow);
+            var zout = Ui.MakeButton("-", 34, false, new Vector2(70, 70)); Ui.Place(zout, 1, 1, 1, 1, -170, -108, -100, -34); libScr.AddChild(zout); zout.Pressed += () => Zoom(1.15f);
+            var zin = Ui.MakeButton("+", 34, false, new Vector2(70, 70)); Ui.Place(zin, 1, 1, 1, 1, -90, -108, -30, -34); libScr.AddChild(zin); zin.Pressed += () => Zoom(.87f);
         }
 
-        void AddLibButton(string text, System.Action onPress)
+        void UpdatePreviewCamera()
         {
-            var b = Ui.MakeButton(text, 24, false, new Vector2(0, 68));
+            float cp = Mathf.Cos(pvPitch), sp = Mathf.Sin(pvPitch);
+            Vector3 target = new Vector3(0f, 2.1f, 0f);
+            Vector3 pos = target + new Vector3(Mathf.Sin(pvYaw) * cp, sp, Mathf.Cos(pvYaw) * cp) * pvDist;
+            pvCam.LookAtFromPosition(pos, target, Vector3.Up);
+        }
+
+        void Zoom(float k) { pvDist = Mathf.Clamp(pvDist * k, 6f, 90f); pvIdle = 0f; }
+
+        void OnPreviewInput(InputEvent ev)
+        {
+            if (ev is InputEventMouseMotion mm && (mm.ButtonMask & MouseButtonMask.Left) != 0)
+            {
+                pvYaw -= mm.Relative.X * .008f; pvPitch = Mathf.Clamp(pvPitch + mm.Relative.Y * .006f, -.05f, 1.25f); pvIdle = 0f;
+            }
+            else if (ev is InputEventMouseButton mb && mb.Pressed)
+            {
+                if (mb.ButtonIndex == MouseButton.WheelUp) Zoom(.9f); else if (mb.ButtonIndex == MouseButton.WheelDown) Zoom(1.1f);
+            }
+            else if (ev is InputEventMagnifyGesture mg) Zoom(1f / Mathf.Max(.2f, mg.Factor));
+        }
+
+        void AddPvButton(string text, string key, System.Action act)
+        {
+            var b = Ui.MakeButton(text, 22, false, new Vector2(0, 60));
             b.Alignment = HorizontalAlignment.Left; b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            b.Pressed += onPress; libListBox.AddChild(b); libBtns.Add(b);
+            b.Pressed += act; pvList.AddChild(b); pvBtns.Add(b); pvKeys.Add(key);
         }
 
-        void RefreshLibrary()
+        void StylePvButtons() { for (int i = 0; i < pvBtns.Count; i++) StyleTrainButton(pvBtns[i], pvKeys[i] == pvSelKey); }
+
+        void RefreshPreviewList()
         {
-            StyleTrainButton(libTabTrains, !libShowSets); StyleTrainButton(libTabSets, libShowSets);
-            ClearBox(libListBox); libBtns.Clear(); libTrains.Clear(); libInGame.Clear(); libSetList.Clear();
-            if (!libShowSets)
-            {
-                libSub.Text = "Every train, with its coaches";
-                foreach (var tr in trains) { if (tr == null) continue; var to = tr; libTrains.Add(to); libInGame.Add(true); AddLibButton(to.name, () => ShowLibTrain(to, true)); }
-                foreach (var tr in CoachCatalog.LibraryTrains())
+            ClearBox(pvList); pvBtns.Clear(); pvKeys.Clear();
+            Main main = FindMain();
+            LocoSpec firstLoco = null; CoachSetSpec firstSet = null; CoachTypeSpec firstType = null;
+            pvList.AddChild(Ui.MakeLabel("ENGINES", 15, Ui.Gold, true));
+            if (main != null)
+                foreach (var ls in main.PreviewLocos()) { var l = ls; if (firstLoco == null) firstLoco = l; AddPvButton(l.name, "L:" + l.id, () => ShowLoco(l)); }
+            pvList.AddChild(Ui.MakeLabel("COACHES", 15, Ui.Gold, true));
+            foreach (var s in CoachCatalog.All())
+                foreach (var ty in s.types)
                 {
-                    bool dup = false;
-                    foreach (var x in libTrains) if (x.name == tr.name || (tr.trainNumber > 0 && x.trainNumber == tr.trainNumber)) dup = true;
-                    if (dup) continue;
-                    var to = tr; libTrains.Add(to); libInGame.Add(false); AddLibButton(to.name, () => ShowLibTrain(to, false));
+                    var set = s; var kind = ty;
+                    if (firstSet == null) { firstSet = set; firstType = kind; }
+                    AddPvButton(set.shortName + "  " + kind.name, "C:" + set.id + ":" + kind.id, () => ShowCoach(set, kind));
                 }
-                int pick = 0;
-                if (libSel != null) { int f = libTrains.FindIndex(x => x.name == libSel.name); if (f >= 0) pick = f; }
-                if (libTrains.Count > 0) ShowLibTrain(libTrains[pick], libInGame[pick]); else ShowLibTrain(null, false);
-            }
-            else
+            if (pvSelKey.Length == 0) { if (firstSet != null) ShowCoach(firstSet, firstType); else if (firstLoco != null) ShowLoco(firstLoco); }
+            else { StylePvButtons(); ReloadPreview(); }
+        }
+
+        void ShowLoco(LocoSpec ls)
+        {
+            pvKind = "loco"; pvLocoId = ls.id; pvSelKey = "L:" + ls.id; pvCaption.Text = ls.name;
+            pvDist = Mathf.Max(20f, ls.lengthM * 1.6f);
+            ClearBox(pvLiveryRow); StylePvButtons(); ReloadPreview(); pvIdle = 0f;
+        }
+
+        void ShowCoach(CoachSetSpec set, CoachTypeSpec ty)
+        {
+            pvKind = "coach"; pvSetId = set.id; pvTypeId = ty.id; pvSelKey = "C:" + set.id + ":" + ty.id;
+            if (set.FindLivery(pvLivery) == null) { var d = set.DefaultLivery(); pvLivery = d != null ? d.id : ""; }
+            pvCaption.Text = set.name + "  -  " + ty.name;
+            pvDist = Mathf.Max(24f, set.lengthM * 1.7f);
+            RefreshLiveryRow(set); StylePvButtons(); ReloadPreview(); pvIdle = 0f;
+        }
+
+        void RefreshLiveryRow(CoachSetSpec set)
+        {
+            ClearBox(pvLiveryRow);
+            foreach (var lv in set.liveries)
             {
-                libSub.Text = "Coaches that any train can use";
-                foreach (var s in CoachCatalog.All()) { var set = s; libSetList.Add(set); AddLibButton(set.name, () => ShowLibSet(set)); }
-                int pick = 0;
-                if (libSelSet != null) { int f = libSetList.FindIndex(x => x.id == libSelSet.id); if (f >= 0) pick = f; }
-                if (libSetList.Count > 0) ShowLibSet(libSetList[pick]); else ShowLibSet(null);
+                var l = lv; var b = Ui.MakeButton(l.name, 18, false, new Vector2(0, 60));
+                StyleTrainButton(b, l.id == pvLivery);
+                b.Pressed += () => { pvLivery = l.id; RefreshLiveryRow(set); ReloadPreview(); pvIdle = 0f; };
+                pvLiveryRow.AddChild(b);
             }
         }
 
-        void ShowLibTrain(TrainOption to, bool inGame)
+        void ReloadPreview()
         {
-            libSel = to;
-            for (int i = 0; i < libBtns.Count && i < libTrains.Count; i++) StyleTrainButton(libBtns[i], libTrains[i] == to);
-            ClearBox(libDetailBox);
-            if (to == null) { libDetailBox.AddChild(Ui.MakeLabel("No trains available", 22, Ui.Dim)); return; }
-            libDetailBox.AddChild(Ui.MakeLabel((string.IsNullOrEmpty(to.kind) ? "PASSENGER SERVICE" : to.kind.ToUpperInvariant() + " SERVICE"), 15, Ui.Gold, true));
-            libDetailBox.AddChild(Wrap(to.name, 30, Colors.White, true));
-            libDetailBox.AddChild(Ui.MakeLabel("TRAIN NO.  " + (to.trainNumber > 0 ? to.trainNumber.ToString("D5") : "NOT ASSIGNED"), 21, Ui.GoldHi, true));
-            libDetailBox.AddChild(Ui.MakeLabel(inGame ? "IN GAME  -  CAN BE DRIVEN" : "PREVIEW ONLY  -  ROUTE NOT BUILT YET", 15, inGame ? new Color(.5f, 1f, .6f) : Ui.Dim, true));
-            string info = "FROM  " + to.origin + "\nTO  " + to.destination;
-            if (!string.IsNullOrEmpty(to.routeSection)) info += "\nSECTION  " + to.routeSection;
-            if (!string.IsNullOrEmpty(to.days)) info += "\nRUNS  " + to.days;
-            if (!string.IsNullOrEmpty(to.departure)) info += "\nDEPARTS  " + to.departure + (string.IsNullOrEmpty(to.arrival) ? "" : "      ARRIVES  " + to.arrival);
-            if (to.distanceKm > 0f) info += "\nDISTANCE  " + to.distanceKm.ToString("0") + " km";
-            info += "\nDEPARTURE PLATFORM  " + to.platform;
-            libDetailBox.AddChild(Wrap(info, 18, Colors.White));
-
-            CoachSetSpec cs = CoachCatalog.Get(to.coachSet);
-            if (cs != null)
-            {
-                LiverySpec lv = cs.FindLivery(to.coachLivery); if (lv == null) lv = cs.DefaultLivery();
-                List<string> codes = cs.Expand(to.coaches);
-                libDetailBox.AddChild(PreviewStrip(cs, lv, codes));
-                libDetailBox.AddChild(Wrap(to.locomotive + "\n" + to.coaches + " coaches  ·  " + cs.name + (lv != null ? "  ·  " + lv.name + " livery" : ""), 16, Ui.Dim));
-                libDetailBox.AddChild(Wrap("FORMATION  " + FormationLine(cs, codes), 16, Colors.White));
-            }
-            else
-            {
-                libDetailBox.AddChild(new TrainGlyph { Coaches = to.coaches, CustomMinimumSize = new Vector2(344, 82) });
-                libDetailBox.AddChild(Wrap(to.locomotive + "\n" + to.coaches + " coaches  ·  standard coaches", 16, Ui.Dim));
-            }
-            if (!string.IsNullOrEmpty(to.desc)) libDetailBox.AddChild(Wrap(to.desc, 16, Ui.Dim));
-            if (to.stops != null && to.stops.Count > 0)
-            {
-                libDetailBox.AddChild(Ui.MakeLabel("STOPS", 15, Ui.Gold, true));
-                string st = "";
-                foreach (var s in to.stops) st += (st.Length > 0 ? "\n" : "") + s.station + (string.IsNullOrEmpty(s.arr) ? "" : "   arr " + s.arr) + (string.IsNullOrEmpty(s.dep) ? "" : "   dep " + s.dep);
-                libDetailBox.AddChild(Wrap(st, 16, Colors.White));
-            }
-            if (inGame)
-            {
-                var go = Ui.MakeButton("CHOOSE ROUTE TO DRIVE", 24, true, new Vector2(344, 58));
-                go.Pressed += () => Open(routesScr);
-                libDetailBox.AddChild(go);
-            }
-        }
-
-        void ShowLibSet(CoachSetSpec s)
-        {
-            libSelSet = s;
-            for (int i = 0; i < libBtns.Count && i < libSetList.Count; i++) StyleTrainButton(libBtns[i], libSetList[i] == s);
-            ClearBox(libDetailBox);
-            if (s == null) { libDetailBox.AddChild(Ui.MakeLabel("No coach sets available", 22, Ui.Dim)); return; }
-            libDetailBox.AddChild(Ui.MakeLabel("COACH SET", 15, Ui.Gold, true));
-            libDetailBox.AddChild(Wrap(s.name, 30, Colors.White, true));
-            if (!string.IsNullOrEmpty(s.family)) libDetailBox.AddChild(Wrap(s.family, 17, Ui.GoldHi));
-            if (!string.IsNullOrEmpty(s.desc)) libDetailBox.AddChild(Wrap(s.desc, 16, Ui.Dim));
-            libDetailBox.AddChild(Wrap("COACH LENGTH  " + s.lengthM.ToString("0.0") + " m\nTOP SPEED  " + s.maxSpeedKmh.ToString("0") + " km/h\nTYPICAL TRAIN  " + s.referenceCoaches + " coaches", 18, Colors.White));
-
-            libDetailBox.AddChild(Ui.MakeLabel("COACH TYPES", 15, Ui.Gold, true));
-            string types = "";
-            foreach (var ty in s.types) types += (types.Length > 0 ? "\n" : "") + ty.label + "   " + ty.name + "   " + ty.massTonnes.ToString("0") + " t" + (string.IsNullOrEmpty(ty.desc) ? "" : "   -   " + ty.desc);
-            libDetailBox.AddChild(Wrap(types, 16, Colors.White));
-
-            var distinct = new List<string>();
-            foreach (var f in s.formation) if (f != null && !distinct.Contains(f.type)) distinct.Add(f.type);
-            libDetailBox.AddChild(Ui.MakeLabel("LIVERIES", 15, Ui.Gold, true));
-            foreach (var lv in s.liveries)
-            {
-                libDetailBox.AddChild(Wrap(lv.name + (lv.id == s.defaultLivery ? "   (default)" : ""), 18, Ui.GoldHi, true));
-                libDetailBox.AddChild(new CoachGlyph { Set = s, Livery = lv, Codes = distinct, Fit = true, CustomMinimumSize = new Vector2(0, 116) });
-            }
-
-            var users = new List<string>();
-            foreach (var tr in trains) if (tr != null && tr.coachSet == s.id) users.Add(tr.name);
-            foreach (var tr in CoachCatalog.LibraryTrains()) if (tr.coachSet == s.id && !users.Contains(tr.name)) users.Add(tr.name);
-            libDetailBox.AddChild(Ui.MakeLabel("USED BY", 15, Ui.Gold, true));
-            libDetailBox.AddChild(Wrap(users.Count > 0 ? string.Join("\n", users) : "No train uses this set yet", 17, Colors.White));
-            libDetailBox.AddChild(Wrap("To give these coaches to another train, add  \"coachSet\": \"" + s.id + "\"  to that train in Data/trains.json.", 15, Ui.Dim));
+            if (pvItem != null) { pvVp.RemoveChild(pvItem); pvItem.QueueFree(); pvItem = null; }
+            Main main = FindMain(); if (main == null) return;
+            Node3D n = pvKind == "loco" ? main.PreviewLocoNode(pvLocoId) : main.PreviewCoachNode(pvSetId, pvTypeId, pvLivery);
+            if (n == null) return;
+            pvVp.AddChild(n); pvItem = n;
         }
 
         void BuildSettings()
@@ -436,6 +423,7 @@ namespace TNBCY
         void Open(Control c)
         {
             home.Visible = c == home; routesScr.Visible = c == routesScr; trainsScr.Visible = c == trainsScr; settingsScr.Visible = c == settingsScr; libScr.Visible = c == libScr;
+            if (pvVp != null) pvVp.RenderTargetUpdateMode = c == libScr ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;     // the 3D view only draws while it is on screen
             if (c == settingsScr) settings.Refresh();
         }
 

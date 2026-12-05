@@ -136,7 +136,11 @@ namespace TNBCY
                 AddChild(car); vis.Cars.Add(car);
                 if (ls != null) AddWheels(vis, car, i, ls.wheelR, ls.axles.ToArray());
                 else if (loco) AddWheels(vis, car, i, .546f, new[] { -L * .37f - 2.1f, -L * .37f, -L * .37f + 2.1f, L * .37f - 2.1f, L * .37f, L * .37f + 2.1f });
-                else AddWheels(vis, car, i, .4575f, new[] { -L * .37f - 1.25f, -L * .37f + 1.25f, L * .37f - 1.25f, L * .37f + 1.25f });
+                else
+                {
+                    float bc = v.bogieCentreM > .5f ? v.bogieCentreM : L * .37f;      // v5.94: coach sets can set their own bogie spacing
+                    AddWheels(vis, car, i, .4575f, new[] { -bc - 1.25f, -bc + 1.25f, bc - 1.25f, bc + 1.25f });
+                }
                 if (pant)
                 {
                     float baseY = ls != null ? RailTop + ls.roofY : 1.05f + (loco ? 3.4f : 3.0f) + .1f;

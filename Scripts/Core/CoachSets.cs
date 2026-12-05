@@ -9,12 +9,15 @@ namespace TNBCY
     // (optionally "coachLivery": "<livery id>"). No code change is needed to add more sets or to give a set to another train.
     public class LiverySpec
     {
-        public string id = "", name = "", body = "#7A1020", stripe = "#E8C872", roof = "#2B2D31", underframe = "#1C1C1E";
+        // body = the colour of the main band; lower = grey lower body and end caps (empty = single colour livery); stripe = yellow edge / plates (or the gold line)
+        public string id = "", name = "", body = "#E52A2E", lower = "", stripe = "#F2E416", roof = "#A3A5A7", underframe = "#55504A";
         static Color Parse(string html, Color fallback) { return !string.IsNullOrEmpty(html) && Color.HtmlIsValid(html) ? Color.FromHtml(html) : fallback; }
-        public Color BodyColor() { return Parse(body, new Color(.48f, .06f, .13f)); }
-        public Color StripeColor() { return Parse(stripe, new Color(.91f, .78f, .45f)); }
-        public Color RoofColor() { return Parse(roof, new Color(.17f, .18f, .19f)); }
-        public Color UnderColor() { return Parse(underframe, new Color(.11f, .11f, .12f)); }
+        public bool TwoTone() { return !string.IsNullOrEmpty(lower); }
+        public Color BodyColor() { return Parse(body, new Color(.9f, .16f, .18f)); }
+        public Color LowerColor() { return Parse(lower, new Color(.56f, .57f, .58f)); }
+        public Color StripeColor() { return Parse(stripe, new Color(.95f, .89f, .09f)); }
+        public Color RoofColor() { return Parse(roof, new Color(.64f, .65f, .66f)); }
+        public Color UnderColor() { return Parse(underframe, new Color(.33f, .31f, .29f)); }
     }
 
     public class CoachTypeSpec
@@ -78,13 +81,12 @@ namespace TNBCY
     }
 
     public class CoachSetList { public List<CoachSetSpec> coachSets = new List<CoachSetSpec>(); }
-    public class LibraryTrainList { public List<TrainOption> trains = new List<TrainOption>(); }
 
     public static class CoachCatalog
     {
         static readonly JsonSerializerOptions Opt = new JsonSerializerOptions { IncludeFields = true, PropertyNameCaseInsensitive = true };
 
-        // Read every time (small files), so a content update that arrives while the game runs is never hidden by an old copy.
+        // Read every time (small file), so a content update that arrives while the game runs is never hidden by an old copy.
         public static List<CoachSetSpec> All()
         {
             var result = new List<CoachSetSpec>();
@@ -106,23 +108,6 @@ namespace TNBCY
             if (string.IsNullOrEmpty(id)) return null;
             foreach (var s in All()) if (s.id == id) return s;
             return null;
-        }
-
-        // Trains that only appear in the Trains section (Data/train_library.json): shown with details and preview, not yet playable.
-        public static List<TrainOption> LibraryTrains()
-        {
-            var result = new List<TrainOption>();
-            try
-            {
-                if (!Godot.FileAccess.FileExists("res://Data/train_library.json")) return result;
-                using var f = Godot.FileAccess.Open("res://Data/train_library.json", Godot.FileAccess.ModeFlags.Read);
-                if (f == null) return result;
-                var list = JsonSerializer.Deserialize<LibraryTrainList>(f.GetAsText(), Opt);
-                if (list != null && list.trains != null)
-                    foreach (var t in list.trains) if (t != null && !string.IsNullOrEmpty(t.name)) result.Add(t);
-            }
-            catch (System.Exception ex) { GD.PrintErr("train_library.json: " + ex.Message); }
-            return result;
         }
 
         static int Rgb(Color c) { return (Mathf.RoundToInt(c.R * 255f) << 16) | (Mathf.RoundToInt(c.G * 255f) << 8) | Mathf.RoundToInt(c.B * 255f); }
@@ -168,12 +153,19 @@ namespace TNBCY
                 name = (set.shortName + " " + tn).Trim(), count = count,
                 massTonnes = ty != null && ty.massTonnes > 0f ? ty.massTonnes : 42f, lengthM = set.lengthM, brakeForceKn = set.brakeForceKn,
                 davisA = set.davisA, davisB = set.davisB, davisC = set.davisC, maxSpeedKmh = set.maxSpeedKmh,
-                colorRgb = lv != null ? Rgb(lv.BodyColor()) : 0x7A1020, bogieCentreM = set.bogieCentreM,
+                colorRgb = lv != null ? Rgb(lv.BodyColor()) : 0xE52A2E, bogieCentreM = set.bogieCentreM,
                 coachSet = set.id, coachType = code, coachLivery = lv != null ? lv.id : ""
             };
         }
 
-        // "20 × LHB Rajdhani coaches (1 EOG, 1 H1, 4 A, 1 PC, 12 B, 1 EOG)" for the briefing and the Trains section.
+        // One coach of the given type, for the 3D preview in the Trains section.
+        public static VehicleSpec PreviewVehicle(CoachSetSpec set, string typeId, string liveryId)
+        {
+            var lv = set.FindLivery(liveryId); if (lv == null) lv = set.DefaultLivery();
+            return MakeVehicle(set, set.FindType(typeId), typeId, 1, lv);
+        }
+
+        // "20 × LHB Rajdhani coaches (1 EOG, 1 H1, 4 A, 1 PC, 12 B, 1 EOG)" for the briefing.
         public static string FormationText(ConsistSpec consist)
         {
             if (consist == null || consist.vehicles == null) return "";
