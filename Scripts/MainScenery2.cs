@@ -13,6 +13,7 @@ namespace TNBCY
     // The leaf, cluster, grass and bark textures are made in code (one 256 x 256 atlas). Nothing is loaded from files, so nothing can be missing.
     // The season colours of MainRealism keep working: the new trees, bushes and grass are handed to its season list once it is ready.
     // If anything fails, the old scenery stays.
+    // v5.101: 9 tree shapes and 6 bush shapes (the extra shapes and the extra scattered trees and bushes are in MainScenery3.cs).
     public partial class Main
     {
         const int ScW = 256;
@@ -57,8 +58,8 @@ namespace TNBCY
             float k = .80f + .20f * Mathf.Clamp((c.G - .30f) / .16f, 0f, 1f);
             return new Color(k * (.90f + .10f * Mathf.Clamp((c.R - .10f) / .14f, 0f, 1f)), k, k * .90f);
         }
-        static int ScTreeVariant(Vector3 p) { float h = ScH((int)(p.X * 2.3f), (int)(p.Z * 2.3f), 77); return h < .30f ? 0 : (h < .50f ? 1 : (h < .66f ? 2 : (h < .78f ? 3 : 4))); }
-        static int ScBushVariant(Vector3 p) { float h = ScH((int)(p.X * 2.3f), (int)(p.Z * 2.3f), 79); return h < .45f ? 0 : (h < .75f ? 1 : 2); }
+        static int ScTreeVariant(Vector3 p) { float h = ScH((int)(p.X * 2.3f), (int)(p.Z * 2.3f), 77); return h < .17f ? 0 : (h < .28f ? 1 : (h < .38f ? 2 : (h < .45f ? 3 : (h < .55f ? 4 : (h < .70f ? 5 : (h < .82f ? 6 : (h < .91f ? 7 : 8))))))); }
+        static int ScBushVariant(Vector3 p) { float h = ScH((int)(p.X * 2.3f), (int)(p.Z * 2.3f), 79); return h < .24f ? 0 : (h < .44f ? 1 : (h < .58f ? 2 : (h < .80f ? 3 : 5))); }   // no hedge (4) here: the old bushes can stand close to the line
         static int ScRockVariant(Vector3 p) { float h = ScH((int)(p.X * 2.3f), (int)(p.Z * 2.3f), 83); return h < .40f ? 0 : (h < .75f ? 1 : 2); }
         static Color ScRockCol(Vector3 p)
         {
@@ -332,7 +333,7 @@ namespace TNBCY
                             }
                         }
                         break;
-                    default:    // tamarind: thick trunk, wide dark dome
+                    case 4:     // tamarind: thick trunk, wide dark dome
                         ScPrism(st, new Vector3(0f, 0f, 0f), new Vector3(0f, 2.3f, 0f), .50f, .36f, 7, bark);
                         ScPrism(st, new Vector3(0f, 2.1f, 0f), new Vector3(-1.3f, 3.6f, .6f), .24f, .14f, 5, bark);
                         ScPrism(st, new Vector3(0f, 2.1f, 0f), new Vector3(1.3f, 3.7f, -.6f), .24f, .14f, 5, bark);
@@ -342,6 +343,9 @@ namespace TNBCY
                         ScBlob(st, new Vector3(-1.9f, 4.1f, .8f), new Vector3(1.9f, 1.5f, 1.9f), 3, 7, .2f, 42, top, dbot, ScVA0, ScVA1, 2f, false);
                         ScBlob(st, new Vector3(1.9f, 4.3f, -.8f), new Vector3(1.9f, 1.6f, 1.9f), 3, 7, .2f, 43, top, dbot, ScVA0, ScVA1, 2f, false);
                         ScRing(st, new Vector3(0f, 4.6f, 0f), 3.0f, 6, 1.2f, 1.0f, .1f, wh);
+                        break;
+                    default:    // 5 oak, 6 airy open-crown tree, 7 dense oval tree, 8 linden / rain tree (v5.101, MainScenery3.cs)
+                        ScTreeExtra(st, v);
                         break;
                 }
             });
@@ -363,7 +367,7 @@ namespace TNBCY
                     ScBlob(st, new Vector3(.45f, .55f, .3f), new Vector3(.5f, .5f, .5f), 3, 5, .2f, 53, top, bot, ScVA0, ScVA1, 1f, false);
                     ScRing(st, new Vector3(0f, .9f, 0f), .7f, 4, .55f, .7f, .2f, wh);
                 }
-                else
+                else if (v == 2)
                 {
                     ScBlob(st, new Vector3(0f, .5f, 0f), new Vector3(1.2f, .5f, 1.2f), 3, 7, .3f, 54, new Color(.95f, .90f, .60f), new Color(.55f, .50f, .35f), ScVA0, ScVA1, 2f, false);
                     for (int k = 0; k < 4; k++)
@@ -372,6 +376,7 @@ namespace TNBCY
                         ScCard(st, new Vector3(0f, .5f, 0f), new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * .7f, new Vector3(0f, .5f, 0f), ScVD0, ScVD1, wh, Vector3.Up);
                     }
                 }
+                else ScBushExtra(st, v);      // 3 light flowering shrub, 4 hedge row, 5 tall dense round shrub (v5.101, MainScenery3.cs)
             });
         }
 
@@ -413,8 +418,8 @@ namespace TNBCY
                 AlbedoTexture = granite, VertexColorUseAsAlbedo = true, Roughness = .95f, Metallic = 0f, Uv1Triplanar = true, Uv1Scale = new Vector3(.6f, .6f, .6f),
                 TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic
             };
-            var tree = new ArrayMesh[5]; for (int v = 0; v < 5; v++) tree[v] = ScTreeMesh(v);
-            var bush = new ArrayMesh[3]; for (int v = 0; v < 3; v++) bush[v] = ScBushMesh(v);
+            var tree = new ArrayMesh[ScTreeKinds]; for (int v = 0; v < ScTreeKinds; v++) tree[v] = ScTreeMesh(v);
+            var bush = new ArrayMesh[ScBushKinds]; for (int v = 0; v < ScBushKinds; v++) bush[v] = ScBushMesh(v);
             var rocks = new ArrayMesh[3]; for (int v = 0; v < 3; v++) rocks[v] = ScRockMesh(v);
             scGrass = ScGrassMesh(); scTree = tree; scBush = bush; scRock = rocks; scRockMat = rock;
             scLeafMat = leaf;      // set last: it marks that everything above was made
@@ -448,21 +453,21 @@ namespace TNBCY
         void ScReplaceTrees(MultiMeshInstance3D crown, MultiMeshInstance3D trunk)
         {
             var mm = crown.Multimesh; int n = mm.InstanceCount; if (n == 0 || !mm.UseColors) return;
-            float range = ScRange(crown, 1500f); var groups = ScLists(5); float[] vs = { 1f, 1.05f, .78f, .8f, .95f };
+            float range = ScRange(crown, 1500f); var groups = ScLists(ScTreeKinds); float[] vs = { 1f, 1.05f, .78f, .8f, .95f, 1.1f, 1.05f, .95f, 1f };
             for (int i = 0; i < n; i++)
             {
                 var t = mm.GetInstanceTransform(i); Color c = mm.GetInstanceColor(i);
                 float s = t.Basis.Z.Length(); Vector3 p = t.Origin - new Vector3(0f, 4.4f * s, 0f); int v = ScTreeVariant(p);
                 groups[v].Add(new ScInst { T = new Transform3D(new Basis(Vector3.Up, ScYaw(t)) * Basis.FromScale(Vector3.One * s * vs[v]), p), C = ScTint(c) });
             }
-            for (int v = 0; v < 5; v++) ScSpawn(scTree[v], scLeafMat, groups[v], range, true);
+            for (int v = 0; v < ScTreeKinds; v++) ScSpawn(scTree[v], scLeafMat, groups[v], range, true);
             ScDrop(crown); ScDrop(trunk);
         }
 
         void ScReplaceBushes(MultiMeshInstance3D old)
         {
             var mm = old.Multimesh; int n = mm.InstanceCount; if (n == 0) return;
-            float range = ScRange(old, 800f); var groups = ScLists(3);
+            float range = ScRange(old, 800f); var groups = ScLists(ScBushKinds);
             for (int i = 0; i < n; i++)
             {
                 var t = mm.GetInstanceTransform(i); Color c = mm.UseColors ? mm.GetInstanceColor(i) : new Color(.15f, .38f, .15f);
@@ -470,7 +475,7 @@ namespace TNBCY
                 float grow = .95f + .2f * ScH((int)(p.X * 5f), (int)(p.Z * 5f), 5);
                 groups[v].Add(new ScInst { T = new Transform3D(new Basis(Vector3.Up, ScYaw(t)) * Basis.FromScale(Vector3.One * s * grow), p), C = ScTint(c) });
             }
-            for (int v = 0; v < 3; v++) ScSpawn(scBush[v], scLeafMat, groups[v], range, true);
+            for (int v = 0; v < ScBushKinds; v++) ScSpawn(scBush[v], scLeafMat, groups[v], range, true);
             ScDrop(old);
         }
 
@@ -514,6 +519,8 @@ namespace TNBCY
                 catch (System.Exception ex) { GD.PrintErr("Scenery piece kept: " + ex.Message); }
             }
             try { ScBuildGrass(); } catch (System.Exception ex) { GD.PrintErr("Grass: " + ex.Message); }
+            try { ScBuildExtraTrees(); } catch (System.Exception ex) { GD.PrintErr("Extra trees: " + ex.Message); }      // v5.101
+            try { ScBuildExtraBushes(); } catch (System.Exception ex) { GD.PrintErr("Extra bushes: " + ex.Message); }    // v5.101
             RefreshVisibilityAnchors();
         }
 
