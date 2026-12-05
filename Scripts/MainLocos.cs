@@ -44,6 +44,7 @@ namespace TNBCY
         // The wheels inside the file (if any) are hidden: round iron wheelsets that really turn are used instead.
         // v5.94: the materials get a real finish and the shimmer is calmed (MainLocoPolish.cs); a grime layer is added within 150 m.
         // v5.96: HD finish for every loco (MainLocoHD.cs): PBR detail shader, painted livery for untextured models (Data/loco_paint.json).
+        // v5.98: a plain-white surface that the HD pass left (or skipped on Fast graphics) is painted by MainLocoPaintFallback.cs.
         Node3D BuildLocoNode(LocoSpec ls)
         {
             PackedScene ps = null;
@@ -57,6 +58,8 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("loco polish: " + ex.Message); }
             try { ApplyLocoHD(inst, ls); }
             catch (System.Exception ex) { GD.PrintErr("loco hd: " + ex.Message); }
+            try { LocoPaintFallback(inst, ls); }
+            catch (System.Exception ex) { GD.PrintErr("loco paint fallback: " + ex.Message); }
             var holder = new Node3D();
             var yaw = new Node3D { Position = new Vector3(0f, RailTop, 0f), Rotation = new Vector3(0f, Mathf.Pi, 0f) };
             holder.AddChild(yaw);
