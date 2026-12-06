@@ -152,6 +152,8 @@ namespace TNBCY
         }
 
         // Cars sit on their bogies: each car stands between two points on the track 13% in from its ends.
+        // v5.105: the wheels are only turned while some car of the train is within 260 m of the camera (the wheels are hidden beyond 170 m anyway),
+        // so far trains no longer cost hundreds of wheel updates every frame. The angle comes from the distance run, so it is right again the moment the train comes near.
         void UpdateTrain(TrainVis vis, bool hideLoco, float pantK)
         {
             var T = vis.T;
@@ -164,6 +166,17 @@ namespace TNBCY
             }
             if (vis.Cars.Count > 0) vis.Cars[0].Visible = !hideLoco;
             foreach (var pn in vis.Pants) pn.Scale = new Vector3(1f, Mathf.Lerp(.12f, 1f, pantK), 1f);
+            bool wheelsNear = true;
+            if (cam != null)
+            {
+                Vector3 cp = cam.GlobalPosition; wheelsNear = false;
+                for (int ci = 0; ci < vis.Cars.Count; ci++)
+                {
+                    Vector3 co = vis.Cars[ci].Transform.Origin; float dx = co.X - cp.X, dz = co.Z - cp.Z;
+                    if (dx * dx + dz * dz < 260f * 260f) { wheelsNear = true; break; }
+                }
+            }
+            if (!wheelsNear) return;
             float odo = T.Odo;      // the wheels turn with the distance run: angle = distance / radius
             foreach (var w in vis.Wheels)
             {
