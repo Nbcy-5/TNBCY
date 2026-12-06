@@ -16,15 +16,20 @@ namespace TNBCY
         StandardMaterial3D wheelMat; ShaderMaterial hideMat;
 
         // ------------------------------------------------------------------ catalogue (Data/locos.json)
+        // v5.102: a loco with "randomPool": false is in the catalogue (a train can name its model) but is not in locoList, the list the random loco pick uses.
         void LoadLocoCatalog()
         {
-            if (locoList.Count > 0) return;
+            if (locoCat.Count > 0) return;
             try
             {
                 var lst = LoadJson<LocoList>("res://Data/locos.json");
                 if (lst != null && lst.locos != null)
                     foreach (var s in lst.locos)
-                        if (s != null && !string.IsNullOrEmpty(s.id) && s.axles != null && s.axles.Count >= 2 && !locoCat.ContainsKey(s.id)) { locoList.Add(s); locoCat[s.id] = s; }
+                        if (s != null && !string.IsNullOrEmpty(s.id) && s.axles != null && s.axles.Count >= 2 && !locoCat.ContainsKey(s.id))
+                        {
+                            if (s.randomPool) locoList.Add(s);
+                            locoCat[s.id] = s;
+                        }
             }
             catch (System.Exception ex) { GD.PrintErr("locos.json: " + ex.Message); }
         }
@@ -45,6 +50,7 @@ namespace TNBCY
         // v5.94: the materials get a real finish and the shimmer is calmed (MainLocoPolish.cs); a grime layer is added within 150 m.
         // v5.96: HD finish for every loco (MainLocoHD.cs): PBR detail shader, painted livery for untextured models (Data/loco_paint.json).
         // v5.98: a plain-white surface that the HD pass left (or skipped on Fast graphics) is painted by MainLocoPaintFallback.cs.
+        // v5.102: a model made in another orientation is turned, scaled and moved with "modelRotXDeg", "modelScale" and "modelOffset" (Data/locos.json).
         Node3D BuildLocoNode(LocoSpec ls)
         {
             PackedScene ps = null;
@@ -65,6 +71,17 @@ namespace TNBCY
             holder.AddChild(yaw);
             yaw.AddChild(inst);
             inst.Position = new Vector3(0f, 0f, -ls.zc);
+            try
+            {
+                if (Mathf.Abs(ls.modelScale - 1f) > .0001f || Mathf.Abs(ls.modelRotXDeg) > .01f)
+                {
+                    float k = ls.modelScale > .0001f ? ls.modelScale : 1f;
+                    inst.Basis = new Basis(Vector3.Right, Mathf.DegToRad(ls.modelRotXDeg)).Scaled(new Vector3(k, k, k));
+                    if (ls.modelOffset != null && ls.modelOffset.Count >= 3)
+                        inst.Position = new Vector3(ls.modelOffset[0], ls.modelOffset[1], ls.modelOffset[2] - ls.zc);
+                }
+            }
+            catch (System.Exception ex) { GD.PrintErr("loco model transform: " + ex.Message); }
             if (ls.frames) holder.AddChild(new MeshInstance3D { Mesh = LocoFrameMesh(ls), MaterialOverride = carMat });
             try { AttachLocoWeathering(inst, holder); }
             catch (System.Exception ex) { GD.PrintErr("loco weathering: " + ex.Message); }
