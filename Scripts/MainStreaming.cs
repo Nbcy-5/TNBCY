@@ -7,6 +7,7 @@ namespace TNBCY
     // The platform, shed and station pieces that PfBuildStations makes are sorted by the station they belong to. A station is switched on while the
     // camera is within 2 km of it and off beyond 2.3 km (beyond 2 km the fog hides it anyway). Pieces that were one big MultiMesh for the whole route
     // are split per station first. Nothing here changes how a station looks within 2 km. All code runs inside try/catch.
+    // v5.105: the one-time set-up jobs (train LOD, leaf season link) now run in the same 4-times-a-second tick as the streaming check instead of every frame.
     public partial class Main
     {
         class StrmCluster { public List<Vector3> Pts = new List<Vector3>(); public List<GeometryInstance3D> Nodes = new List<GeometryInstance3D>(); public bool On = true; }
@@ -37,12 +38,12 @@ namespace TNBCY
             if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
             ulong now = Time.GetTicksMsec(); float dt = Mathf.Min((now - strmLast) / 1000f, .25f); strmLast = now;
             if (sc == null || cam == null || playerVis == null) return;
-            try { LodAll(); } catch (System.Exception ex) { GD.PrintErr("LOD failed: " + ex.Message); }
-            try { ScRegisterLeaves(); } catch (System.Exception ex) { GD.PrintErr("Leaf season link failed: " + ex.Message); }
             strmT += dt;
             if (strmT >= .25f)
             {
                 strmT = 0f;
+                try { LodAll(); } catch (System.Exception ex) { GD.PrintErr("LOD failed: " + ex.Message); }
+                try { ScRegisterLeaves(); } catch (System.Exception ex) { GD.PrintErr("Leaf season link failed: " + ex.Message); }
                 try { StrmUpdate(); } catch (System.Exception ex) { GD.PrintErr("Station streaming update failed: " + ex.Message); }
             }
         }

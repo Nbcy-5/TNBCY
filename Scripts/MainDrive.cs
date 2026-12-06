@@ -7,9 +7,11 @@ namespace TNBCY
     // v5.100: the Train Information panel follows the live traffic: "In Front Train" picks the nearest train ahead on the same line, and
     // "Opposite Train" picks the nearest train coming towards you on the other line, with its distance. When a train has passed or left
     // the game the row shows the next one that comes, or None / Clear.
+    // v5.105: the two train rows are refreshed 5 times a second (not every frame) and the list of other trains is reused instead of rebuilt.
     public partial class Main
     {
-        Scenario drvSc; float drvT;
+        Scenario drvSc; float drvT; ulong drvInfoMs;
+        readonly List<Train> drvOthers = new List<Train>();                                 // reused list of the computer trains (filled by DriveOthers)
         readonly Dictionary<TSignal, float> drvHeld = new Dictionary<TSignal, float>();      // sim seconds each signal has been held for a train ahead
         readonly HashSet<TSignal> drvNoted = new HashSet<TSignal>();                         // signals already announced to the driver
 
@@ -30,9 +32,10 @@ namespace TNBCY
             return best;
         }
 
+        // The computer trains. The returned list is reused: callers use it at once and never keep it.
         List<Train> DriveOthers()
         {
-            var l = new List<Train>();
+            var l = drvOthers; l.Clear();
             if (sc.AiTrain != null) l.Add(sc.AiTrain);
             foreach (var x in sc.ExtraTrains) l.Add(x);
             return l;
@@ -220,9 +223,13 @@ namespace TNBCY
             catch (System.Exception) { }
         }
 
-        // called every frame after HudUpdatePanels: both train rows of the Train Information panel
+        // called every frame after HudUpdatePanels: both train rows of the Train Information panel.
+        // v5.105: the scan walks up to 8 km of track, so it runs 5 times a second; the rows keep their last values in between.
         void DriveFrontInfo()
         {
+            ulong now = Time.GetTicksMsec();
+            if (now - drvInfoMs < 200UL) return;
+            drvInfoMs = now;
             DriveFrontInfoCore();
             DriveOppositeInfo();
         }
