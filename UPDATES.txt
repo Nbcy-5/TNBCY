@@ -1,6 +1,6 @@
 TNBCY in-game updates (GitHub)
 
-TWO KINDS OF UPDATE
+THREE KINDS OF UPDATE
 1) NEW APP VERSION (anything that is C# code: new features, controls, 3D look, rules)
    - Raise version/code in export_presets.cfg AND ApkVersion in Scripts/Updater.cs to the same new number, push.
    - Phones with this updater show a window at start: "New version available" + Download / Later.
@@ -10,6 +10,18 @@ TWO KINDS OF UPDATE
    - Raise the number in content_patch.txt by 1 (0 -> 1 -> 2 ...). Do NOT change version/code.
    - Push. At the next start the phone downloads the new content (a few MB), applies it and reloads. A short "Update installed" message shows.
    - When you next publish a new APK version, content_patch.txt goes back to 0 (the new app already contains the content).
+3) HD MODELS (v5.106 and later): ON-DEMAND DOWNLOAD INSIDE THE GAME
+   - The big .glb models in Assets/Locos and Assets/Coaches (about 100 MB) are NOT inside the APK any more. The build puts them into assets.pck.
+   - The menu shows a button DOWNLOAD HD MODELS in the TOP-RIGHT corner (inside the screen, hidden while driving). Tapping it downloads the pack
+     with a progress bar (percent, MB done / MB total, CANCEL). Nothing is restarted: the models are used the next time a train is built.
+   - Until the pack is installed every train is drawn with the built-in simple models, so the game always runs.
+   - The pack is uploaded only when assets_version.txt changed; other builds reuse the link of the earlier release (no 100 MB copy per build).
+   - Raise the number in assets_version.txt by 1 whenever a .glb in Assets/Locos or Assets/Coaches is added, changed or removed,
+     and also when the Godot version in the workflow changes. Phones then show the button again to update the models.
+   - New .glb files in those two folders are picked up by the build automatically (no list to edit).
+   - If the pack cannot be built, the workflow builds the APK WITH the models and publishes no pack (it prints a warning in the log).
+   - A manual run of the workflow on another branch only builds the APK (to test it); only main publishes a release.
+   - The workflow file for this is saved as docs/build-apk.new.yml: copy its text over .github/workflows/build-apk.yml (GitHub web editor).
 
 WHAT CAN BE A SILENT CONTENT UPDATE
 - New or changed trains: add consist_xxx.json and a line in trains.json (name, file, description). Mass, length, brakes, power, speed, colour are all data.
@@ -20,7 +32,7 @@ WHAT NEEDS A NEW APP VERSION
   playing a one-shot sound from a new event, choosing between several routes.
 
 HOW IT WORKS
-- Each GitHub build publishes a release (TNBCY.apk, content.pck, version.json) to the PUBLIC repository Nbcy-5/tnbcy-updates.
+- Each GitHub build publishes a release (TNBCY.apk, content.pck, version.json, and assets.pck when it changed) to the PUBLIC repository Nbcy-5/tnbcy-updates.
 - NOTE: the main repository (Nbcy-5/TNBCY) is currently public too, so do not commit secrets. The signing key lives only in GitHub Actions secrets.
 - The game reads https://github.com/Nbcy-5/tnbcy-updates/releases/latest/download/version.json (Data/update_config.json).
 - Every push to main creates a new release, so batch your changes into one commit to avoid many duplicate releases.
