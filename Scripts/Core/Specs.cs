@@ -52,6 +52,11 @@ namespace TNBCY
         public float roofY = 4.2f;          // roof height above the rail (pantograph base), electric locos only
         public float pantZ = -3.6f;         // pantograph position along the loco (+Z = front)
         public List<float> axles = new List<float>();   // axle positions along the loco, front = +Z
+        // v5.102: models that were not made in the game's own orientation (Y up, front -Z, origin on the rail, 1 unit = 1 m).
+        public bool randomPool = true;      // false = never picked at random by randomElectricLoco; the loco is used only when a train names its model
+        public float modelScale = 1f;       // uniform scale applied to the model (1 = as it is)
+        public float modelRotXDeg;          // turn about X in degrees (-90 = a model that has Z up and its length along +Y)
+        public List<float> modelOffset = new List<float>();   // [x, y, z] in game metres, applied after the turn and the scale (empty = none)
     }
 
     public class LocoList { public List<LocoSpec> locos = new List<LocoSpec>(); }
