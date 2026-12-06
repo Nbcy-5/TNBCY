@@ -189,7 +189,7 @@ namespace TNBCY
             if (st != St.Offer && st != St.Failed) return;
             if (remote == null || string.IsNullOrEmpty(remote.assetsUrl)) return;
             AssetPack.DeletePart();
-            http = new HttpRequest { Timeout = 0, UseThreads = true, AcceptGzip = false, DownloadFile = AssetPack.PartPath, DownloadChunkSize = 262144 };
+            http = new HttpRequest { Timeout = 0, UseThreads = true, DownloadFile = AssetPack.PartPath, DownloadChunkSize = 262144 };
             AddChild(http);
             http.RequestCompleted += OnDone;
             Error e = http.Request(remote.assetsUrl);
