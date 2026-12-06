@@ -6,14 +6,19 @@ namespace TNBCY
     // In-game updater (C# only).
     //  * New content (routes, trains, numbers): downloads content.pck and loads it, no new APK needed.
     //  * New app version (C# code changes): shows a message and opens the APK download link.
+    //  * v5.106: the HD models (assets.pck) are an on-demand download, handled by AssetPackManager; this class only passes version.json on to it.
     public partial class Updater : Node
     {
-        public const int ApkVersion = 150;   // v5.105: performance pass (less per-frame work, no quality change)   // keep equal to version/code in the Android export preset
+        public const int ApkVersion = 151;   // v5.106: HD models are an in-game download (assets.pck)   // keep equal to version/code in the Android export preset
         const int ContentScale = 100;      // content version = app version * 100 + patch number (content_patch.txt)
         static int BuiltInContent { get { return ApkVersion * ContentScale; } }
         const string CfgPath = "user://update.cfg", PackFile = "content.pck", PackPath = "user://content.pck";
 
-        public class Remote { public int apkVersion; public int contentVersion; public string apkUrl = ""; public string pckUrl = ""; public string notes = ""; }
+        public class Remote
+        {
+            public int apkVersion; public int contentVersion; public string apkUrl = ""; public string pckUrl = ""; public string notes = "";
+            public int assetsVersion; public int assetsApk; public long assetsBytes; public string assetsUrl = "";   // HD models pack (v5.106)
+        }
         public class Config { public string versionUrl = ""; }
 
         public System.Action<string> Message;               // short toast messages
@@ -24,6 +29,7 @@ namespace TNBCY
         // Call before loading any game data so downloaded content overrides the built-in files.
         public static void LoadSavedPack()
         {
+            AssetPack.LoadSaved();     // HD models downloaded earlier
             if (!Godot.FileAccess.FileExists(PackPath)) return;
             if (SavedVersion() < BuiltInContent)   // the installed app is newer than the downloaded pack: the app's own data wins, drop the old pack
             {
@@ -71,6 +77,7 @@ namespace TNBCY
             if (remote == null) { Status?.Invoke("Update check: answer empty"); return; }
             Status?.Invoke("Update check: this is build " + ApkVersion + ", newest is " + remote.apkVersion + (remote.apkVersion > ApkVersion ? " - update available" : " - up to date"));
 
+            AssetPackManager.Offer(this, remote);     // v5.106: the HD models button (top right of the menu) when there is a pack to download
             if (remote.apkVersion > ApkVersion && !string.IsNullOrEmpty(remote.apkUrl)) { ApkAvailable?.Invoke(remote.notes, remote.apkUrl); return; }
             if (remote.contentVersion > LocalVersion() && !string.IsNullOrEmpty(remote.pckUrl))
             {
