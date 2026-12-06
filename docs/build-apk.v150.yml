@@ -1,0 +1,224 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Install Android SDK parts
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "platforms;android-35" "build-tools;35.0.1" \
+            "ndk;28.1.13356709" "cmake;3.10.2.4988404"
+
+      - name: Install Godot and export templates
+        run: |
+          BASE="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64.zip"
+          wget -q "$BASE/Godot_v${GODOT_VERSION}-stable_mono_export_templates.tpz"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64.zip"
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -q "Godot_v${GODOT_VERSION}-stable_mono_export_templates.tpz"
+          mv templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono
+          echo "GODOT=$PWD/Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Restore signing key and Godot settings
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "Missing secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/tnbcy.keystore"
+          echo "KS_PATH=$RUNNER_TEMP/tnbcy.keystore" >> "$GITHUB_ENV"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$RUNNER_TEMP/tnbcy.keystore"
+          export/android/debug_keystore_user = "tnbcy"
+          export/android/debug_keystore_pass = "$KS_PASS"
+          EOF
+          cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
+
+      - name: Import project and build C#
+        run: |
+          export GODOT_SILENCE_ROOT_WARNING=1
+          "$GODOT" --headless --path . --import || true
+          dotnet build TNBCY.csproj
+
+      # v5.105: the big .glb models (Assets/Locos, Assets/Coaches) go into assets.pck, a download inside the game, and out of the APK.
+      # If this step fails the APK is built WITH the models (safe fallback) and no pack is published.
+      - name: Build HD models pack
+        id: assets
+        continue-on-error: true
+        run: |
+          export GODOT_SILENCE_ROOT_WARNING=1
+          mkdir -p Builds
+          python3 - <<'PY'
+          import glob, re
+          files = sorted(glob.glob("Assets/Locos/*.glb") + glob.glob("Assets/Coaches/*.glb"))
+          if not files:
+              raise SystemExit("no .glb models found")
+          arr = ", ".join('"res://%s"' % f for f in files)
+          text = open("export_presets.cfg", encoding="utf-8").read()
+          start = text.index("[preset.2]")
+          end = text.index("[preset.2.options]", start)
+          block = re.sub(r'(?m)^export_files=.*$', lambda m: "export_files=PackedStringArray(" + arr + ")", text[start:end], count=1)
+          open("export_presets.cfg", "w", encoding="utf-8").write(text[:start] + block + text[end:])
+          print("HD models in the pack:", len(files))
+          PY
+          "$GODOT" --headless --path . --export-pack "Assets" Builds/assets.pck
+          ls -lh Builds/assets.pck
+          test "$(stat -c%s Builds/assets.pck)" -gt 1000000
+          echo "ok=1" >> "$GITHUB_OUTPUT"
+
+      - name: Slim the APK (HD models come from the pack)
+        if: steps.assets.outputs.ok == '1'
+        run: |
+          python3 - <<'PY'
+          import re
+          text = open("export_presets.cfg", encoding="utf-8").read()
+          start = text.index("[preset.0]")
+          end = text.index("[preset.0.options]", start)
+          block = re.sub(r'(?m)^exclude_filter=.*$', 'exclude_filter="Assets/Locos/*,Assets/Coaches/*"', text[start:end], count=1)
+          open("export_presets.cfg", "w", encoding="utf-8").write(text[:start] + block + text[end:])
+          PY
+          grep -n '^exclude_filter' export_presets.cfg
+
+      - name: Export APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ env.KS_PATH }}
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: tnbcy
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ env.KS_PATH }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: tnbcy
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p Builds
+          "$GODOT" --headless --path . --export-debug "Android" Builds/TNBCY.apk
+          ls -lh Builds/TNBCY.apk
+
+      - name: Build content pack (optional)
+        continue-on-error: true
+        run: |
+          export GODOT_SILENCE_ROOT_WARNING=1
+          "$GODOT" --headless --path . --export-pack "Content" Builds/content.pck
+          ls -lh Builds/content.pck
+
+      - name: Save APK artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: TNBCY-apk
+          path: Builds/TNBCY.apk
+
+      # Only a build of main is published to the in-game updater (a manual run on another branch just builds and tests).
+      - name: Publish update for the in-game updater
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+          UPD_REPO: Nbcy-5/tnbcy-updates
+          ASSETS_OK: ${{ steps.assets.outputs.ok }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "UPDATES_TOKEN not set - skipping the in-game update release"; exit 0; fi
+          CODE=$(grep -oP '^version/code=\K[0-9]+' export_presets.cfg | head -1)
+          NAME=$(grep -oP '^version/name="\K[^"]+' export_presets.cfg | head -1)
+          APKV=$(grep -oP 'ApkVersion = \K[0-9]+' Scripts/Updater.cs | head -1)
+          if [ "$CODE" != "$APKV" ]; then echo "Version mismatch: export preset code $CODE but Updater.cs ApkVersion $APKV - not publishing"; exit 1; fi
+          mkdir -p rel
+          cp Builds/TNBCY.apk rel/TNBCY.apk
+          [ -f Builds/content.pck ] && cp Builds/content.pck rel/content.pck || true
+          if [ ! -f Builds/content.pck ]; then echo "WARNING: content.pck was not built - silent content updates will not reach the game this time"; fi
+          if [ "$ASSETS_OK" = "1" ] && [ -f Builds/assets.pck ]; then cp Builds/assets.pck rel/assets.pck; else echo "WARNING: HD models pack not built - this APK still contains the models"; fi
+          export CODE NAME
+          python3 - <<'PY'
+          import json, os, urllib.request
+          code, name = int(os.environ["CODE"]), os.environ["NAME"]
+          repo = os.environ["UPD_REPO"]
+          tag = "v" + str(code) + "-build-" + os.environ["GITHUB_RUN_ID"]
+          base = "https://github.com/" + repo + "/releases/download/" + tag + "/"
+          src = "release_notes.txt" if os.path.exists("release_notes.txt") else "CHANGES.txt"
+          lines = open(src, encoding="utf-8").read().lstrip().split("\n\n")[0].split("\n")
+          short = [l.strip()[:90] for l in lines[:4]]
+          notes = ("Version " + name + "\n" + "\n".join(short)).strip()
+          patch = int(open("content_patch.txt").read().strip() or 0) if os.path.exists("content_patch.txt") else 0
+          v = {"apkVersion": code, "contentVersion": code * 100 + patch, "apkUrl": base + "TNBCY.apk", "notes": notes}
+          if os.path.exists("rel/content.pck"): v["pckUrl"] = base + "content.pck"
+
+          def alive(url):
+              try:
+                  req = urllib.request.Request(url, method="HEAD")
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return r.status == 200
+              except Exception as e:
+                  print("not reachable:", e)
+                  return False
+
+          # HD models pack: uploaded only when assets_version.txt changed; otherwise the link of the earlier release is reused (no 100 MB copy per build)
+          if os.path.exists("rel/assets.pck"):
+              av = int((open("assets_version.txt").read().strip() if os.path.exists("assets_version.txt") else "1") or 1)
+              prev = {}
+              try:
+                  with urllib.request.urlopen("https://github.com/" + repo + "/releases/latest/download/version.json", timeout=30) as r:
+                      prev = json.load(r)
+              except Exception as e:
+                  print("previous version.json not readable:", e)
+              if prev.get("assetsVersion") == av and prev.get("assetsUrl") and prev.get("assetsBytes") and alive(prev["assetsUrl"]):
+                  v["assetsVersion"] = av
+                  v["assetsApk"] = int(prev.get("assetsApk") or code)
+                  v["assetsBytes"] = prev["assetsBytes"]
+                  v["assetsUrl"] = prev["assetsUrl"]
+                  os.remove("rel/assets.pck")
+                  print("HD models pack unchanged (version %d): reusing %s" % (av, prev["assetsUrl"]))
+              else:
+                  v["assetsVersion"] = av
+                  v["assetsApk"] = code
+                  v["assetsBytes"] = os.path.getsize("rel/assets.pck")
+                  v["assetsUrl"] = base + "assets.pck"
+                  print("HD models pack uploaded with this release (version %d)" % av)
+          json.dump(v, open("rel/version.json", "w"), indent=2)
+          PY
+          TAG="v${CODE}-build-${GITHUB_RUN_ID}"
+          PUBLISHED=0
+          for ATTEMPT in 1 2 3 4 5; do
+            if gh release view "$TAG" -R "$UPD_REPO" >/dev/null 2>&1; then
+              echo "Release $TAG already exists; not creating a duplicate."
+              PUBLISHED=1
+              break
+            fi
+            if gh release create "$TAG" rel/TNBCY.apk $( [ -f rel/content.pck ] && echo rel/content.pck ) $( [ -f rel/assets.pck ] && echo rel/assets.pck ) rel/version.json -R "$UPD_REPO" --title "TNBCY $NAME (Build $CODE)" --notes "Build $CODE; workflow run $GITHUB_RUN_ID" --latest; then
+              PUBLISHED=1
+              break
+            fi
+            echo "Release publishing attempt $ATTEMPT failed; retrying after a short delay."
+            sleep $((ATTEMPT * 10))
+          done
+          if [ "$PUBLISHED" -ne 1 ]; then
+            echo "Could not publish release after 5 attempts."
+            exit 1
+          fi
+          cat rel/version.json
