@@ -19,7 +19,7 @@ namespace TNBCY
 
         readonly List<BwlSpot> bwlSpots = new List<BwlSpot>();
         bool bwlScheduled, bwlBuilt, bwlPlanted; int bwlTries;
-        ArrayMesh bwlWallMesh; StandardMaterial3D bwlWallMat;
+        ArrayMesh bwlWallMesh; Material bwlWallMat;
 
         static readonly Color BwlConcrete = new Color(.52f, .50f, .46f), BwlPlaster = new Color(.84f, .76f, .60f), BwlPier = new Color(.88f, .81f, .66f),
             BwlOxide = new Color(.55f, .26f, .20f), BwlReveal = new Color(.74f, .66f, .52f), BwlCoping = new Color(.62f, .60f, .56f), BwlSteel = new Color(.10f, .11f, .12f);
@@ -192,8 +192,8 @@ void fragment() {
             if (bwlWallMesh == null)
             {
                 bwlWallMesh = BwlMakeWall();
-                bwlWallMat = Mat(Colors.White); bwlWallMat.VertexColorUseAsAlbedo = true;
-                bwlWallMat.CullMode = BaseMaterial3D.CullModeEnum.Disabled; bwlWallMat.Roughness = .95f;
+                var wm = new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = .95f, Metallic = 0f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+                bwlWallMat = wm;
             }
             var rng = new RandomNumberGenerator { Seed = 5106 };
             var wall = new List<Transform3D>();
