@@ -26,6 +26,7 @@ namespace TNBCY
         public string PlayerName = "Your train", AiName = "Opposing train";
         public TrainOption AiOpt; public ScheduleEntry AiEntry;
         public readonly TrafficPlanner Traffic = new TrafficPlanner();      // v5.90: predictive conflict detection, priorities, recovery
+        public readonly HashSet<Train> RouteLocked = new HashSet<Train>();  // draft: trains whose way the overtaking planner has set (PlanAi leaves their platform route alone)
 
         readonly ScheduleStore store; readonly PlatformPrompt prompt;
         readonly System.Action<string, bool> toast; readonly System.Action refreshTags; readonly System.Func<bool> isPaused;
@@ -62,7 +63,7 @@ namespace TNBCY
         {
             End();
             Sc = scenario; AiOpt = ai;
-            Log.Clear(); resv.Clear(); lastGroup.Clear(); lineState.Clear();
+            Log.Clear(); resv.Clear(); lastGroup.Clear(); lineState.Clear(); RouteLocked.Clear();
             curComplex = null; chosenKey = null; aiBase = null; aiKey = null; AiNote = null;
             aiDeparted = false; terminalDone = false; announcedNone = false; planT = 10f;
             PlayerName = player != null && !string.IsNullOrEmpty(player.name) ? player.name : "Your train";
@@ -88,7 +89,7 @@ namespace TNBCY
         public void End()
         {
             if (Sc != null && holds.Count > 0) { ReleaseHolds(); Sc.Graph.UpdateAspects(); }
-            holds.Clear(); resv.Clear(); lineState.Clear();
+            holds.Clear(); resv.Clear(); lineState.Clear(); RouteLocked.Clear();
             if (prompt != null) prompt.HideModel();
             try { Traffic.End(); }
             catch (System.Exception ex) { GD.PrintErr("Traffic planner not stopped cleanly: " + ex.Message); }
@@ -370,6 +371,7 @@ namespace TNBCY
                 AddLog(AiName + " has reached " + RailTools.BaseName(AiEntry.finalStop));
             }
             if (ai.Finished) { ReleaseOwn(false); aiKey = null; aiBase = null; return null; }
+            if (RouteLocked.Contains(ai)) return null;           // draft: the overtaking planner has this train in a loop - its platform route is left alone
 
             var routes = RailTools.Ahead(Slots, ai, 7000f);
             string baseName = null; float nearest = 1e9f;
