@@ -38,7 +38,7 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("model_coaches.json: " + ex.Message); }
         }
 
-        // Trains section: the coach models whose file really is in the project.
+        // Trains section: the coach models whose file really is in the project (or in the downloaded HD models pack).
         internal List<ModelCoachSpec> PreviewModelCoaches()
         {
             LoadModelCoaches();
@@ -49,13 +49,14 @@ namespace TNBCY
         }
 
         // Trains section: every loco of the catalogue, also those kept out of the random pick (randomPool false).
+        // v5.106: an engine whose model file is not installed yet (the HD models are an in-game download) is left out of the list.
         internal List<LocoSpec> PreviewLocosAll()
         {
             LoadLocoCatalog();
             var list = new List<LocoSpec>();
             foreach (var l in locoCat.Values)
             {
-                if (l.optional && !ResourceLoader.Exists("res://Assets/Locos/" + l.model + ".glb")) continue;
+                if (!ResourceLoader.Exists("res://Assets/Locos/" + l.model + ".glb")) continue;
                 list.Add(l);
             }
             return list;

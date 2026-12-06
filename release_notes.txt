@@ -1,0 +1,4 @@
+TNBCY v5.107 / APK 152
+Home menu is now one row of cards: PLAY, TRAINS, RESUME, CONTROLLER, SETTINGS, DOWNLOADS
+New DOWNLOADS card: swipe through every extra pack (HD models and more)
+Update check waits 30 seconds and tries 3 times
