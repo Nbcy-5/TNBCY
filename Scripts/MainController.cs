@@ -7,6 +7,7 @@ namespace TNBCY
     public partial class Main
     {
         ControllerCentre ccCentre; ScheduleStore ccSchedules; Dispatcher ccDispatch; PlatformPrompt ccPrompt; TriggerSystem ccTriggers;
+        OvertakePlanner ccOvertake;                          // draft: a slow train waits in a free loop while a faster, more important train passes
         Button ccButton; Scenario ccSeen; TrainOption ccPendingAi; float ccOrderT;
 
         // Called once by ControllerHost (a child node in Main.tscn) after Main._Ready has built the menu and the HUD.
@@ -28,6 +29,9 @@ namespace TNBCY
             ccDispatch.Autopilot = ccSchedules.Autopilot;
             ccPrompt.OnChoose = key => ccDispatch.Pick(key);
             ccPrompt.OnChange = () => ccDispatch.Change();
+
+            // draft: overtaking at loops (a fault here only leaves the feature out)
+            ccOvertake = new OvertakePlanner(() => { if (sc != null) RefreshSwitchTags(); });
 
             // v5.80: the trigger system - invisible zones on the track that start actions when a train reaches them (Data/triggers.json)
             ccTriggers = new TriggerSystem
@@ -159,6 +163,9 @@ namespace TNBCY
                     ccSchedules.ApplyToGame();                                      // normal list order again
                     ccDispatch.Begin(sc, player, ai);
                     CcConfigureExtras();
+                    // draft: overtaking at loops (a fault here only leaves the feature out)
+                    try { ccOvertake.Begin(sc, ccDispatch); }
+                    catch (System.Exception ex) { GD.PrintErr("Overtake not started: " + ex.Message); }
                     // v5.92: the route checker reads the new route and the timetable (a fault here only leaves the check out)
                     try { RouteChecker.RunAndReport(sc, ccSchedules, ccDispatch, trainsList, msg => Toast(msg, false, 6f)); }
                     catch (System.Exception ex) { GD.PrintErr("Route check: " + ex.Message); }
@@ -168,6 +175,8 @@ namespace TNBCY
                 }
                 else
                 {
+                    try { ccOvertake.End(); }
+                    catch (System.Exception ex) { GD.PrintErr("Overtake not stopped cleanly: " + ex.Message); }
                     ccDispatch.End();
                     try { ccTriggers.End(); CcBuildCrossings(null); }
                     catch (System.Exception ex) { GD.PrintErr("Triggers not stopped cleanly: " + ex.Message); }
@@ -177,6 +186,8 @@ namespace TNBCY
             if (sc != null && !paused)
             {
                 ccDispatch.Update(dt);
+                try { ccOvertake.Update(dt); }                      // draft: overtaking at loops
+                catch (System.Exception ex) { GD.PrintErr("Overtake: " + ex.Message); }
                 ccTriggers.Update(dt); CcUpdateCrossings(dt);      // v5.80: triggers fire, level crossings open and close
 
                 // a loop platform is a stop too: the HUD's "next stop" would not know it
