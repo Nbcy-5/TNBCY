@@ -23,6 +23,9 @@ namespace TNBCY
         Label nextL, infoL, toastL, endL, updL, aiL;
         TouchControls touch; Control endPanel, updPanel, briefingOverlay; Label briefingDetails; float toastT, noteT, startT, frameAcc, fpsT; int frameN, stableUp, lastRev; string apkUrl = "";
         bool electric; float pantK;
+        // v5.105: the slow HUD values (next stop, clock, info line, switch label) are refreshed 10 times a second instead of every frame
+        float hudT = 1f, nsDistC = -1f; string nsNameC = "End of line";
+        static readonly Color[] SigCols = { Colors.Red, new Color(1f, .8f, .1f), new Color(.2f, 1f, .3f) };
 
         static T LoadJson<T>(string path)
         {
@@ -547,32 +550,40 @@ namespace TNBCY
                 if (sc.Extras[xi].Retired) { foreach (var xcar in extraVis[xi].Cars) xcar.Visible = false; continue; }      // service finished: the train has left the game
                 UpdateTrain(extraVis[xi], false, 1f);
             }
-            var cols = new[] { Colors.Red, new Color(1f, .8f, .1f), new Color(.2f, 1f, .3f) };
+            // v5.105: a lamp material is only written when its colour really changes (the same look as before, without rewriting every material every frame)
             foreach (var kv in sigMats)
             {
                 int active = kv.Key.Aspect == 2 ? 0 : (kv.Key.Aspect == 1 ? 1 : 2);
                 for (int i = 0; i < 3; i++)
                 {
-                    bool on = i == active;
-                    kv.Value[i].AlbedoColor = on ? cols[i] : cols[i].Darkened(.8f);
-                    kv.Value[i].EmissionEnabled = on; kv.Value[i].Emission = cols[i];
+                    bool on = i == active; var lamp = kv.Value[i];
+                    Color want = on ? SigCols[i] : SigCols[i].Darkened(.8f);
+                    if (lamp.AlbedoColor != want) lamp.AlbedoColor = want;
+                    if (lamp.EmissionEnabled != on) lamp.EmissionEnabled = on;
+                    if (lamp.Emission != SigCols[i]) lamp.Emission = SigCols[i];
                 }
             }
             UpdateCamera(dt);
 
             float lim = sc.LimitKmh(T.FrontSeg.Edge), spd = T.Speed * 3.6f;
             sounds?.Tick(spd, dt, sc.Ended);
-            hudBar.SpeedKmh = spd; hudBar.LimitKmh = lim; hudBar.Clock = sc.ClockText();
-            string nsName; float nsDist; NextStop(out nsName, out nsDist);
-            hudBar.NextName = nsName; hudBar.NextDist = nsDist < 0f ? "" : (nsDist < 1000f ? Mathf.RoundToInt(nsDist) + " m" : (nsDist / 1000f).ToString("0.0") + " km");
+            hudBar.SpeedKmh = spd; hudBar.LimitKmh = lim;
             float km = T.Odo / 1000f, tot = sc.Net.routeLengthM / 1000f;
-            string rv = touch.Reverser == 1 ? "FWD" : (touch.Reverser == 0 ? "NEU" : "REV");
-            infoL.Text = rv + "  N" + touch.Notch + "  Brake " + Mathf.RoundToInt(P.BrakeLevel * 100f) + "%  Stop " + Mathf.RoundToInt(P.BrakingDistance(0f)) + " m  "
-                + km.ToString("0.0") + (tot > 0f ? " / " + tot.ToString("0.0") : "") + " km" + (touch.ShowCoachButtons ? "  Coach " + (focusCar + 1) + "/" + T.Cars.Count : "");
-            HudUpdatePanels(spd, lim, nsName, nsDist, km);   // route map and train information panels
-            DriveFrontInfo();                                // v5.82: "In Front Train" row: the train ahead on the same line
-            var sw = sc.NextSwitch(out float sd);
-            touch.SwitchLabel = sw == null ? "none ahead" : sw.Name + (sw.Sel == 0 ? " main" : " loop") + " " + Mathf.RoundToInt(sd) + "m";
+            hudT += dt;
+            if (hudT >= .1f)                                 // v5.105: the text values change slowly, so they are rebuilt 10 times a second
+            {
+                hudT = 0f;
+                hudBar.Clock = sc.ClockText();
+                NextStop(out nsNameC, out nsDistC);
+                hudBar.NextName = nsNameC; hudBar.NextDist = nsDistC < 0f ? "" : (nsDistC < 1000f ? Mathf.RoundToInt(nsDistC) + " m" : (nsDistC / 1000f).ToString("0.0") + " km");
+                string rv = touch.Reverser == 1 ? "FWD" : (touch.Reverser == 0 ? "NEU" : "REV");
+                infoL.Text = rv + "  N" + touch.Notch + "  Brake " + Mathf.RoundToInt(P.BrakeLevel * 100f) + "%  Stop " + Mathf.RoundToInt(P.BrakingDistance(0f)) + " m  "
+                    + km.ToString("0.0") + (tot > 0f ? " / " + tot.ToString("0.0") : "") + " km" + (touch.ShowCoachButtons ? "  Coach " + (focusCar + 1) + "/" + T.Cars.Count : "");
+                var sw = sc.NextSwitch(out float sd);
+                touch.SwitchLabel = sw == null ? "none ahead" : sw.Name + (sw.Sel == 0 ? " main" : " loop") + " " + Mathf.RoundToInt(sd) + "m";
+            }
+            HudUpdatePanels(spd, lim, nsNameC, nsDistC, km);   // route map and train information panels
+            DriveFrontInfo();                                // v5.82: "In Front Train" row: the train ahead on the same line (v5.105: refreshed 5 times a second inside)
             if (sc.Ended && !endPanel.Visible) { endL.Text = sc.EndMessage; endPanel.Visible = true; touch.Enabled = false; Session.Delete(); }
         }
     }
