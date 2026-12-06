@@ -1,0 +1,34 @@
+{
+ "coaches": [
+  {
+   "id": "lhb_basic",
+   "name": "LHB Basic Coach",
+   "model": "coach_lhb_basic",
+   "kind": "coach",
+   "lengthM": 24.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 90,
+   "modelOffset": [0.0, 0.0, -9.5]
+  },
+  {
+   "id": "express_passenger",
+   "name": "Express Passenger Compartment",
+   "model": "coach_express_passenger",
+   "kind": "coach",
+   "lengthM": 19.5,
+   "modelScale": 1.5,
+   "modelRotYDeg": 0,
+   "modelOffset": [0.0, 0.06, 0.0]
+  },
+  {
+   "id": "guard_slr",
+   "name": "Guard Coach SLR",
+   "model": "coach_guard_slr",
+   "kind": "guard van",
+   "lengthM": 22.1,
+   "modelScale": 0.009,
+   "modelRotYDeg": 0,
+   "modelOffset": [0.039, -0.648, -0.633]
+  }
+ ]
+}
