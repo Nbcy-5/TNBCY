@@ -134,6 +134,72 @@
     3.25,
     5.95
    ]
+  },
+  {
+   "id": "wap4_hd",
+   "name": "WAP-4 HD",
+   "model": "loco_wap4_hd",
+   "optional": true,
+   "randomPool": false,
+   "modelScale": 0.795,
+   "modelRotXDeg": -90,
+   "modelOffset": [-1.554, 0.0, 9.336],
+   "hideNodes": ["Object_24", "Object_25", "Object_26", "Object_27", "Object_28", "Object_29", "Object_30", "Object_31", "Object_32", "Object_33", "Object_34", "Object_35"],
+   "electric": true,
+   "massTonnes": 113.0,
+   "lengthM": 18.7,
+   "brakeForceKn": 135,
+   "maxPowerKw": 3800,
+   "maxTractiveEffortKn": 270,
+   "maxSpeedKmh": 110,
+   "bogieCentreM": 5.13,
+   "wheelR": 0.546,
+   "zc": 0.0,
+   "frames": false,
+   "cabInterior": 0,
+   "roofY": 4.2,
+   "pantZ": -3.6,
+   "axles": [
+    -7.01,
+    -5.39,
+    -2.98,
+    2.98,
+    5.39,
+    7.01
+   ]
+  },
+  {
+   "id": "wam4",
+   "name": "WAM-4",
+   "model": "loco_wam4",
+   "optional": true,
+   "randomPool": false,
+   "modelScale": 0.795,
+   "modelRotXDeg": -90,
+   "modelOffset": [-1.5, 0.0, 9.017],
+   "hideNodes": ["Object_17", "Object_18", "Object_19", "Object_20", "Object_21", "Object_22", "Object_23", "Object_24", "Object_25", "Object_26", "Object_27", "Object_28"],
+   "electric": true,
+   "massTonnes": 112.0,
+   "lengthM": 17.8,
+   "brakeForceKn": 135,
+   "maxPowerKw": 3000,
+   "maxTractiveEffortKn": 255,
+   "maxSpeedKmh": 110,
+   "bogieCentreM": 5.1,
+   "wheelR": 0.546,
+   "zc": 0.0,
+   "frames": false,
+   "cabInterior": 0,
+   "roofY": 4.2,
+   "pantZ": -3.6,
+   "axles": [
+    -6.98,
+    -5.36,
+    -2.97,
+    2.97,
+    5.36,
+    6.98
+   ]
   }
  ]
 }
