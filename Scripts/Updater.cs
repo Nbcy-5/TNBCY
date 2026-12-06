@@ -8,7 +8,7 @@ namespace TNBCY
     //  * New app version (C# code changes): shows a message and opens the APK download link.
     public partial class Updater : Node
     {
-        public const int ApkVersion = 148;   // v5.103: Trains section shows WAP-4 HD, WAM-4 and the three coach models; two-finger zoom and calmer list scrolling   // keep equal to version/code in the Android export preset
+        public const int ApkVersion = 149;   // v5.104: realistic trees, bushes, grass, wild flowers and stones beside the line   // keep equal to version/code in the Android export preset
         const int ContentScale = 100;      // content version = app version * 100 + patch number (content_patch.txt)
         static int BuiltInContent { get { return ApkVersion * ContentScale; } }
         const string CfgPath = "user://update.cfg", PackFile = "content.pck", PackPath = "user://content.pck";
