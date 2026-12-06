@@ -1,3 +1,4 @@
-Smaller install: HD loco and coach models are now an in-game download
-New button top-right in the menu: DOWNLOAD HD MODELS (progress shown in the app)
-Trains use simple models until the HD models are installed
+TNBCY v5.107 / APK 152
+Home menu is now one row of cards: PLAY, TRAINS, RESUME, CONTROLLER, SETTINGS, DOWNLOADS
+New DOWNLOADS card: swipe through every extra pack (HD models and more)
+Update check waits 30 seconds and tries 3 times
