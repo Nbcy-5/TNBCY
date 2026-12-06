@@ -200,6 +200,17 @@ jobs:
                   v["assetsBytes"] = os.path.getsize("rel/assets.pck")
                   v["assetsUrl"] = base + "assets.pck"
                   print("HD models pack uploaded with this release (version %d)" % av)
+
+          # v5.107: extra download packs for the DOWNLOADS screen. They are listed in extra_packs.json (id, title, desc, url, bytes, version, minApk).
+          try:
+              if os.path.exists("extra_packs.json"):
+                  ep = json.load(open("extra_packs.json", encoding="utf-8"))
+                  if isinstance(ep, list) and ep:
+                      v["packs"] = ep
+                      print("extra packs listed:", len(ep))
+          except Exception as e:
+              print("extra_packs.json not used:", e)
+
           json.dump(v, open("rel/version.json", "w"), indent=2)
           PY
           TAG="v${CODE}-build-${GITHUB_RUN_ID}"
