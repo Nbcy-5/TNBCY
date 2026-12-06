@@ -35,7 +35,9 @@ namespace TNBCY
         VBoxContainer pvList; HBoxContainer pvLiveryRow; Label pvCaption;
         List<Button> pvBtns = new List<Button>(); List<string> pvKeys = new List<string>();
         float pvYaw = .7f, pvPitch = .16f, pvDist = 30f, pvIdle = 3f;
-        string pvKind = "", pvLocoId = "", pvSetId = "", pvTypeId = "", pvLivery = "", pvSelKey = "";
+        string pvKind = "", pvLocoId = "", pvSetId = "", pvTypeId = "", pvLivery = "", pvSelKey = "", pvModelCoachId = "";
+        // v5.103: two-finger zoom in the Trains section (the fingers that are down on the picture, and the distance between them)
+        readonly Dictionary<int, Vector2> pvTouches = new Dictionary<int, Vector2>(); float pvPinch;
         SettingsPanel settings;
         List<RouteInfo> routes = new List<RouteInfo>(); List<TrainOption> trains = new List<TrainOption>();
         RouteInfo chosen; float t; string version = "";
@@ -48,7 +50,7 @@ namespace TNBCY
             t += (float)delta; if (Visible) QueueRedraw();
             if (libScr != null && libScr.Visible && pvCam != null)
             {
-                pvIdle += (float)delta; if (pvIdle > 2.5f) pvYaw += (float)delta * .3f;     // slow turntable when nobody is dragging
+                pvIdle += (float)delta; if (pvIdle > 2.5f && pvTouches.Count == 0) pvYaw += (float)delta * .3f;     // slow turntable when nobody is dragging
                 UpdatePreviewCamera();
             }
         }
@@ -121,6 +123,14 @@ namespace TNBCY
         {
             var b = Ui.MakeButton("<  BACK", 22, false, new Vector2(150, 52)); Ui.Place(b, 0, 0, 0, 0, 30, 26, 180, 78); parent.AddChild(b); b.Pressed += act; return b;
         }
+
+        // v5.103: a list that scrolls by dragging a finger. The buttons pass touches on to the list, and a small dead zone keeps a scroll from pressing a button.
+        static void TuneScroll(ScrollContainer sc)
+        {
+            try { sc.Set("scroll_deadzone", 16); } catch (System.Exception) { }
+        }
+
+        static void ListButton(Button b) { b.MouseFilter = MouseFilterEnum.Pass; b.FocusMode = FocusModeEnum.None; }
 
         public void Setup(List<RouteInfo> r, List<TrainOption> tr, string ver)
         {
@@ -200,11 +210,11 @@ namespace TNBCY
             trainsScr = Screen(); Header(trainsScr, "SELECT TRAIN", out trainsSub);
             BackButton(trainsScr, () => Open(routesScr));
             var left = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
-            Ui.Place(left, 0, 0, .36f, 1, 30, 130, -10, -30); trainsScr.AddChild(left);
+            Ui.Place(left, 0, 0, .36f, 1, 30, 130, -10, -30); trainsScr.AddChild(left); TuneScroll(left);
             trainRow = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             trainRow.AddThemeConstantOverride("separation", 12); left.AddChild(trainRow);
             var right = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
-            Ui.Place(right, .36f, 0, 1, 1, 10, 130, -30, -30); trainsScr.AddChild(right);
+            Ui.Place(right, .36f, 0, 1, 1, 10, 130, -30, -30); trainsScr.AddChild(right); TuneScroll(right);
             detailCard = Card(Vector2.Zero, out detailBox); detailCard.SizeFlagsHorizontal = SizeFlags.ExpandFill; right.AddChild(detailCard);
         }
 
@@ -232,7 +242,7 @@ namespace TNBCY
                 if (to.trainNumber > 0 && !seenNumbers.Add(to.trainNumber))
                     GD.PushWarning("Duplicate train number " + to.trainNumber + " found for " + to.name + ". Train numbers must be unique.");
                 var b = Ui.MakeButton(to.name, 24, false, new Vector2(0, 68));
-                b.Alignment = HorizontalAlignment.Left; b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                b.Alignment = HorizontalAlignment.Left; b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill; ListButton(b);
                 b.Pressed += () => ShowTrain(to);
                 trainRow.AddChild(b); trainBtns.Add(b);
             }
@@ -266,16 +276,18 @@ namespace TNBCY
         // ------------------------------------------------------- Trains section (v5.94): real 3D preview
         // Home > TRAINS shows the engines and the coaches as real 3D models on a short piece of track. Drag to turn, pinch or +/- to zoom.
         // The models are built by Main (the same meshes the game uses), so what you see here is what runs on the line.
+        // v5.103: every engine of Data/locos.json is listed (also the ones kept out of the random pick), the coach models of Data/model_coaches.json
+        // are listed under COACH MODELS, two fingers zoom the picture, and the lists scroll by dragging.
         Main FindMain() { Node n = this; while (n != null && !(n is Main)) n = n.GetParent(); return n as Main; }
 
         static void ClearBox(Control box) { foreach (var c in box.GetChildren()) { box.RemoveChild(c); c.QueueFree(); } }
 
         void BuildLibrary()
         {
-            libScr = Screen(); Label sub; Header(libScr, "TRAINS", out sub); sub.Text = "Engines and coaches  -  drag to turn";
+            libScr = Screen(); Label sub; Header(libScr, "TRAINS", out sub); sub.Text = "Engines and coaches  -  drag to turn, pinch to zoom";
             BackButton(libScr, () => Open(home));
             var left = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
-            Ui.Place(left, 0, 0, .30f, 1, 30, 130, -10, -30); libScr.AddChild(left);
+            Ui.Place(left, 0, 0, .30f, 1, 30, 130, -10, -30); libScr.AddChild(left); TuneScroll(left);
             pvList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             pvList.AddThemeConstantOverride("separation", 10); left.AddChild(pvList);
 
@@ -307,7 +319,7 @@ namespace TNBCY
             pvVp.AddChild(pvCam); pvCam.MakeCurrent();
             UpdatePreviewCamera();
 
-            // touch layer on top of the picture: drag turns, wheel / pinch zooms
+            // touch layer on top of the picture: one finger turns, two fingers zoom (pinch), mouse wheel zooms too
             pvTouch = new Control { MouseFilter = MouseFilterEnum.Stop };
             Ui.Place(pvTouch, .30f, 0, 1, 1, 10, 130, -30, -118); libScr.AddChild(pvTouch);
             pvTouch.GuiInput += OnPreviewInput;
@@ -327,12 +339,41 @@ namespace TNBCY
             pvCam.LookAtFromPosition(pos, target, Vector3.Up);
         }
 
-        void Zoom(float k) { pvDist = Mathf.Clamp(pvDist * k, 6f, 90f); pvIdle = 0f; }
+        void Zoom(float k) { pvDist = Mathf.Clamp(pvDist * k, 4f, 120f); pvIdle = 0f; }
+
+        // distance between the first two fingers that are down (0 when fewer than two)
+        float PinchDistance()
+        {
+            if (pvTouches.Count < 2) return 0f;
+            bool haveA = false; Vector2 a = Vector2.Zero;
+            foreach (var p in pvTouches.Values)
+            {
+                if (!haveA) { a = p; haveA = true; continue; }
+                return a.DistanceTo(p);
+            }
+            return 0f;
+        }
 
         void OnPreviewInput(InputEvent ev)
         {
-            if (ev is InputEventMouseMotion mm && (mm.ButtonMask & MouseButtonMask.Left) != 0)
+            if (ev is InputEventScreenTouch stc)
             {
+                if (stc.Pressed) pvTouches[stc.Index] = stc.Position; else pvTouches.Remove(stc.Index);
+                pvPinch = PinchDistance(); pvIdle = 0f;
+            }
+            else if (ev is InputEventScreenDrag sd)
+            {
+                if (pvTouches.ContainsKey(sd.Index)) pvTouches[sd.Index] = sd.Position;
+                if (pvTouches.Count >= 2)
+                {
+                    float d = PinchDistance();
+                    if (pvPinch > 8f && d > 8f) Zoom(pvPinch / d);      // fingers apart = closer
+                    pvPinch = d; pvIdle = 0f;
+                }
+            }
+            else if (ev is InputEventMouseMotion mm && (mm.ButtonMask & MouseButtonMask.Left) != 0)
+            {
+                if (pvTouches.Count >= 2) return;                        // two fingers zoom; they must not turn the model as well
                 pvYaw -= mm.Relative.X * .008f; pvPitch = Mathf.Clamp(pvPitch + mm.Relative.Y * .006f, -.05f, 1.25f); pvIdle = 0f;
             }
             else if (ev is InputEventMouseButton mb && mb.Pressed)
@@ -345,7 +386,7 @@ namespace TNBCY
         void AddPvButton(string text, string key, System.Action act)
         {
             var b = Ui.MakeButton(text, 22, false, new Vector2(0, 60));
-            b.Alignment = HorizontalAlignment.Left; b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            b.Alignment = HorizontalAlignment.Left; b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill; ListButton(b);
             b.Pressed += act; pvList.AddChild(b); pvBtns.Add(b); pvKeys.Add(key);
         }
 
@@ -358,7 +399,7 @@ namespace TNBCY
             LocoSpec firstLoco = null; CoachSetSpec firstSet = null; CoachTypeSpec firstType = null;
             pvList.AddChild(Ui.MakeLabel("ENGINES", 15, Ui.Gold, true));
             if (main != null)
-                foreach (var ls in main.PreviewLocos()) { var l = ls; if (firstLoco == null) firstLoco = l; AddPvButton(l.name, "L:" + l.id, () => ShowLoco(l)); }
+                foreach (var ls in main.PreviewLocosAll()) { var l = ls; if (firstLoco == null) firstLoco = l; AddPvButton(l.name, "L:" + l.id, () => ShowLoco(l)); }
             pvList.AddChild(Ui.MakeLabel("COACHES", 15, Ui.Gold, true));
             foreach (var s in CoachCatalog.All())
                 foreach (var ty in s.types)
@@ -367,6 +408,15 @@ namespace TNBCY
                     if (firstSet == null) { firstSet = set; firstType = kind; }
                     AddPvButton(set.shortName + "  " + kind.name, "C:" + set.id + ":" + kind.id, () => ShowCoach(set, kind));
                 }
+            if (main != null)
+            {
+                var models = main.PreviewModelCoaches();
+                if (models.Count > 0)
+                {
+                    pvList.AddChild(Ui.MakeLabel("COACH MODELS", 15, Ui.Gold, true));
+                    foreach (var mc in models) { var m = mc; AddPvButton(m.name, "M:" + m.id, () => ShowModelCoach(m)); }
+                }
+            }
             if (pvSelKey.Length == 0) { if (firstSet != null) ShowCoach(firstSet, firstType); else if (firstLoco != null) ShowLoco(firstLoco); }
             else { StylePvButtons(); ReloadPreview(); }
         }
@@ -375,6 +425,13 @@ namespace TNBCY
         {
             pvKind = "loco"; pvLocoId = ls.id; pvSelKey = "L:" + ls.id; pvCaption.Text = ls.name;
             pvDist = Mathf.Max(20f, ls.lengthM * 1.6f);
+            ClearBox(pvLiveryRow); StylePvButtons(); ReloadPreview(); pvIdle = 0f;
+        }
+
+        void ShowModelCoach(ModelCoachSpec mc)
+        {
+            pvKind = "mcoach"; pvModelCoachId = mc.id; pvSelKey = "M:" + mc.id; pvCaption.Text = mc.name;
+            pvDist = Mathf.Max(24f, mc.lengthM * 1.7f);
             ClearBox(pvLiveryRow); StylePvButtons(); ReloadPreview(); pvIdle = 0f;
         }
 
@@ -403,7 +460,14 @@ namespace TNBCY
         {
             if (pvItem != null) { pvVp.RemoveChild(pvItem); pvItem.QueueFree(); pvItem = null; }
             Main main = FindMain(); if (main == null) return;
-            Node3D n = pvKind == "loco" ? main.PreviewLocoNode(pvLocoId) : main.PreviewCoachNode(pvSetId, pvTypeId, pvLivery);
+            Node3D n = null;
+            try
+            {
+                if (pvKind == "loco") n = main.PreviewLocoNode(pvLocoId);
+                else if (pvKind == "mcoach") n = main.PreviewModelCoachNode(pvModelCoachId);
+                else n = main.PreviewCoachNode(pvSetId, pvTypeId, pvLivery);
+            }
+            catch (System.Exception ex) { GD.PrintErr("preview: " + ex.Message); }
             if (n == null) return;
             pvVp.AddChild(n); pvItem = n;
         }
@@ -422,6 +486,7 @@ namespace TNBCY
         // ---------------------------------------------------------------- flow
         void Open(Control c)
         {
+            pvTouches.Clear(); pvPinch = 0f;
             home.Visible = c == home; routesScr.Visible = c == routesScr; trainsScr.Visible = c == trainsScr; settingsScr.Visible = c == settingsScr; libScr.Visible = c == libScr;
             if (pvVp != null) pvVp.RenderTargetUpdateMode = c == libScr ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;     // the 3D view only draws while it is on screen
             if (c == settingsScr) settings.Refresh();
