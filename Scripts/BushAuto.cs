@@ -1,0 +1,28 @@
+using Godot;
+
+namespace TNBCY
+{
+    // v5.116: tiny autoload node, the same idea as FarFix. Twice a second it asks the game screen (Main) to place the hedge bushes (MainBushes.cs).
+    // Does nothing once they are placed, and any fault is caught, so it can never stop the game.
+    public partial class BushAuto : Node
+    {
+        double acc;
+
+        public override void _Process(double delta)
+        {
+            acc += delta;
+            if (acc < .5) return;
+            acc = 0;
+            try
+            {
+                var tree = GetTree();
+                if (tree == null) return;
+                var m = tree.CurrentScene as Main;
+                if (m == null && tree.Root != null)
+                    foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
+                if (m != null) m.BushTick();
+            }
+            catch (System.Exception ex) { GD.PrintErr("BushAuto: " + ex.Message); }
+        }
+    }
+}
