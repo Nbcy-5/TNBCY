@@ -9,6 +9,8 @@ namespace TNBCY
     // overhead-line masts and platforms. Letters are flat text on the boards (not floating tags), so they hide behind things like real signs.
     // v5.98: signals redrawn with a round-lens look (tubular post, deep hoods, glow around the lit lamp, "A" plate on automatic signals) and the big
     // relay huts are replaced by small real trackside location boxes (grey cabinet on a plinth, yellow round ID plate, louvres, hazard stripes on some).
+    // v5.114: every signal stands on the LEFT of its own track in the direction of travel, like Indian Railways (FxSignalSide). Signals for the reverse direction
+    // (the hidden twin tracks) used to stand on the driver's right; they now stand on his left too. Only when no free space exists on the left up to 24 m does the old rule apply.
     public partial class Main
     {
         const bool ShowRegionalScripts = true;     // Telugu + Hindi lines on station boards (needs a phone font with those scripts; set false if you see boxes)
@@ -238,6 +240,23 @@ namespace TNBCY
             return (side >= 0f ? 1f : -1f) * 32f;
         }
 
+        // v5.114: a signal always stands on the LEFT of its own track in the direction of travel (Indian Railways). Searches only the left side, from 2.6 m outwards
+        // (up to 24 m), for the first spot that is not on a platform, clear of masts and clear of every other track. Only when the left side has no free spot at all
+        // does the old rule (FxSide) decide, so a signal is never lost. Returns the positive lateral offset (positive = driver's left).
+        float FxSignalSide(TEdge e, float off)
+        {
+            Vector3 p = e.PosAt(off), d = e.DirAt(off);
+            bool mastNear = FxMastNear(e, off, 2.2f);
+            for (float lat = 2.6f; lat <= 24f; lat += .25f)
+            {
+                Vector3 candidate = p - Right(d) * lat;
+                if (FxOnPlatform(candidate)) continue;
+                if (mastNear && lat < 4.5f) continue;
+                if (FxClearOfTracks(candidate, e, 2.0f)) return lat;
+            }
+            return FxSide(e, off, 3.4f);
+        }
+
         // v5.98: the big relay huts (2.4 x 2.5 x 2 m, 15 m from the track) are gone. BuildIndianRailwayObjects skips its hut when this returns 0,
         // and the small real location boxes are built next to each signal instead (FxLocationBox).
         float FxEquipmentSide(TEdge e, float off, float preferredSide)
@@ -276,7 +295,7 @@ namespace TNBCY
             {
                 idx++;
                 var p = s.Edge.PosAt(s.Offset); var d = s.Edge.DirAt(s.Offset); var q = Basis.LookingAt(d, Vector3.Up);
-                float side = FxSide(s.Edge, s.Offset, s.Edge.Virtual ? -3.4f : 3.4f);    // track-aware placement; inter-track positions require clear space on both sides
+                float side = FxSignalSide(s.Edge, s.Offset);    // v5.114: always on the driver's left; track-aware, never on a platform or between tracks without clear space
                 if (Mathf.Abs(side) < .1f) continue;
                 var root = FxRoot(q, p - Right(d) * side);
                 root.AddChild(new MeshInstance3D { Mesh = fxSigMesh, MaterialOverride = fxVert });
