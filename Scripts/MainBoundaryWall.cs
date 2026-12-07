@@ -9,7 +9,7 @@ namespace TNBCY
     //    A 10 m piece is skipped wherever any track passes closer than about 6 m, so a wall never cuts across the throat of the yard.
     //  - Trees and shrubs: stand in staggered rows behind the old wall, behind the extensions, behind the far wall and behind the wings of the station building
     //    (not in front of the porch and forecourt). They reuse the tree and bush shapes of MainScenery2.cs / MainScenery3.cs, so they follow the season colours too.
-    //  - Yard soil: a soft-edged ribbon of dark brown-grey soil with pale clods and a rusty patch (colours taken from the reference photo, painted in code) lies under and beside the yard tracks.
+    //  - Yard soil: since v5.109 a soft-edged ribbon (32 m wide) along every track within 1.5 km of the station, painted by the four-material shader in MainYardClutter.cs.
     // Nothing is loaded from files, and every step is wrapped in try / catch: if anything fails, the earlier scene simply stays.
     // It starts a second after the station build (see BwlSchedule, called from NatureInit).
     public partial class Main
@@ -23,38 +23,6 @@ namespace TNBCY
 
         static readonly Color BwlConcrete = new Color(.52f, .50f, .46f), BwlPlaster = new Color(.84f, .76f, .60f), BwlPier = new Color(.88f, .81f, .66f),
             BwlOxide = new Color(.55f, .26f, .20f), BwlReveal = new Color(.74f, .66f, .52f), BwlCoping = new Color(.62f, .60f, .56f), BwlSteel = new Color(.10f, .11f, .12f);
-
-        // Soil like the reference photo: mean colour about (0.21, 0.18, 0.16), darker crevices, paler clods, a faint reddish patch.
-        const string BwlSoilShader = @"
-shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_lambert, specular_disabled;
-// yard soil v5.106
-varying vec3 wp;
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vn(vec2 p) {
-    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-void fragment() {
-    vec2 p = wp.xz;
-    float n1 = vn(p * 0.18);
-    float n2 = vn(p * 0.9 + vec2(7.3, 1.7));
-    float n3 = vn(p * 3.7 + vec2(2.1, 9.4));
-    float n4 = vn(p * 13.0 + vec2(5.0, 3.3));
-    float tone = 0.55 * n2 + 0.30 * n3 + 0.15 * n4;
-    vec3 dark = vec3(0.115, 0.098, 0.090);
-    vec3 mid = vec3(0.215, 0.182, 0.163);
-    vec3 pale = vec3(0.300, 0.268, 0.245);
-    vec3 col = mix(dark, mid, smoothstep(0.25, 0.70, tone));
-    col = mix(col, pale, smoothstep(0.62, 0.90, n3 * 0.6 + n4 * 0.4) * 0.55);
-    col = mix(col, vec3(0.30, 0.20, 0.15), smoothstep(0.55, 0.85, n1) * 0.28);
-    float speck = step(0.93, h21(floor(p * 55.0)));
-    col *= (1.0 + 0.35 * speck) * (0.92 + 0.16 * n4);
-    ALBEDO = pow(col, vec3(2.2));
-    ROUGHNESS = 1.0;
-    ALPHA = smoothstep(0.0, 1.0, clamp(COLOR.r, 0.0, 1.0));
-}";
 
         // ------------------------------------------------------------------ scheduling
         void BwlSchedule() { if (bwlScheduled) return; bwlScheduled = true; BwlWait(); }
@@ -88,6 +56,12 @@ void fragment() {
                 if (stn == null) return;
                 float lo, b0, b1; SbmPlan(stn, out lo, out b0, out b1);
                 BwlBuild(stn.Edge, (b0 + b1) * .5f, stn.Side == "L" ? -1f : 1f, SecEdge + SecW, lo, b0, b1);
+                try
+                {
+                    Vector3 pc2 = stn.Edge.PosAt((b0 + b1) * .5f); pc2.Y = 0f;
+                    BwlPlaceClutter(pc2);                                   // v5.109: rusted rails and concrete sleepers beside the tracks (MainYardClutter.cs)
+                }
+                catch (System.Exception ex2) { GD.PrintErr("Rails and sleepers: " + ex2.Message); }
             }
             catch (System.Exception ex) { GD.PrintErr("Boundary walls: " + ex.Message); }
         }
@@ -184,9 +158,9 @@ void fragment() {
         // ------------------------------------------------------------------ build
         void BwlBuild(TEdge e, float cs, float sm0, float xb, float lo, float b0, float b1)
         {
-            bwlSpots.Clear();
+            bwlSpots.Clear(); bwlWallPts.Clear();
             Vector3 pc = e.PosAt(cs); pc.Y = 0f;
-            var near = BwlNearEdges(pc, 900f);
+            var near = BwlNearEdges(pc, 1500f);
             try { BwlGround(near, pc); } catch (System.Exception ex) { GD.PrintErr("Yard soil: " + ex.Message); }
 
             if (bwlWallMesh == null)
@@ -257,6 +231,7 @@ void fragment() {
             }
             catch (System.Exception ex) { GD.PrintErr("Far wall: " + ex.Message); }
 
+            foreach (var w in wall) bwlWallPts.Add(w.Origin);               // v5.109: the rails and sleepers keep away from the walls
             for (int c0 = 0; c0 < wall.Count; c0 += 20)
             {
                 int cn = Mathf.Min(20, wall.Count - c0);
@@ -334,11 +309,11 @@ void fragment() {
             st.SetNormal(Vector3.Up); st.SetColor(new Color(ac, 0f, 0f, 1f)); st.AddVertex(c);
         }
 
-        // 28 m wide strip along a run of track points: full soil across the middle 20 m, fading out over the last 4 m on each side.
+        // 32 m wide strip along a run of track points: full soil across the middle 22 m, fading out over the last 5 m on each side.
         void BwlRibbon(List<Vector3> pts, List<Vector3> rts, Material mat)
         {
             if (pts.Count < 2) return;
-            float[] off = { -14f, -10f, 10f, 14f }; float[] al = { 0f, 1f, 1f, 0f };
+            float[] off = { -16f, -11f, 11f, 16f }; float[] al = { 0f, 1f, 1f, 0f };
             var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
             for (int i = 0; i + 1 < pts.Count; i++)
                 for (int k = 0; k < 3; k++)
@@ -351,13 +326,14 @@ void fragment() {
             AddChild(mi); Far(mi, 700f);
         }
 
+        // Every track within 1.5 km of the station gets the soil ribbon (v5.109; before only the station tracks within 900 m).
         void BwlGround(List<TEdge> near, Vector3 pc)
         {
             var mat = new ShaderMaterial { Shader = new Shader { Code = BwlSoilShader } };
-            const float step = 4f, radius = 900f; const int chunk = 30;
+            const float step = 5f, radius = 1500f; const int chunk = 30;
             foreach (var ed in near)
             {
-                if (PfNo(ed.Id) == 0 || ed.Length < 8f) continue;       // the station tracks only: d0, u17 and the yard tracks A to H
+                if (ed.Length < 8f) continue;
                 var pts = new List<Vector3>(); var rts = new List<Vector3>();
                 int n = Mathf.Max(2, Mathf.CeilToInt(ed.Length / step));
                 for (int i = 0; i <= n; i++)
