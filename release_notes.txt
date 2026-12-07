@@ -1,3 +1,2 @@
-TNBCY v5.116 / APK 161
-Long hedge bushes beside the tracks and in the yard gaps at Secunderabad and along the route
-Bushes are solid shapes: no flicker, no shimmer
+TNBCY v5.117 / APK 162
+Opposite Train row no longer flickers: it shows the first oncoming train until it passes, then the next one behind it

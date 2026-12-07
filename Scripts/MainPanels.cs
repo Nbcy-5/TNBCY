@@ -93,12 +93,7 @@ namespace TNBCY
             hudTrainInfo.AfterLimDist = s2 != null ? hudTrainInfo.AfterSigDist : -1f;
 
             hudTrainInfo.FrontTrain = "Clear";     // only one other train exists and it comes from the front, on the other line
-            if (sc.AiTrain != null)
-            {
-                hudTrainInfo.OppositeNo = hudAiNo; hudTrainInfo.OppositeName = string.IsNullOrEmpty(hudAiName) ? "Train" : hudAiName;
-                hudTrainInfo.OppositeLine = sc.AiTrain.FrontSeg.Edge.Dir == 'U' ? "UP" : "DOWN";
-            }
-            else { hudTrainInfo.OppositeNo = ""; hudTrainInfo.OppositeName = ""; hudTrainInfo.OppositeLine = ""; }
+            // v5.117: the "Opposite Train" row is filled only by DriveOppositeInfo (MainDrive.cs); writing it here every frame made the name flicker against "None"
 
             hudTrainInfo.NextStation = nsDist < 0f ? "" : nsName;
             hudTrainInfo.NextStationDist = nsDist < 0f ? "" : Mathf.RoundToInt(nsDist) + " m";     // metres, like the signals

@@ -46,7 +46,7 @@ namespace TNBCY
         {
             if (sc == null) return;
             var T = sc.Train;
-            if (drvSc != sc) { drvSc = sc; drvHeld.Clear(); drvNoted.Clear(); drvT = 1f; }
+            if (drvSc != sc) { drvSc = sc; drvHeld.Clear(); drvNoted.Clear(); drvT = 1f; drvOppLock = null; drvOppNoneMs = 0UL; }
             if (T.PrevEdge == null) { T.PrevEdge = DrivePrevEdge; T.TrailKeep = 450f; }      // the player's train remembers 450 m of track behind it so it can back up
             if (T.BackStopped) { T.BackStopped = false; touch.Notch = 0; Toast("End of track behind - cannot reverse any further", false, 4f); }
             if (T.Phys.Dir < 0) { try { DriveReverseRules(T); } catch (System.Exception ex) { GD.PrintErr("Reverse rules stopped: " + ex.Message); } }
@@ -145,36 +145,52 @@ namespace TNBCY
             return null;
         }
 
-        // v5.100: the nearest train that is coming towards the player: it heads the opposite way (on the other line) and its front is still ahead of the player's front.
-        // Once its front has passed the player's front it no longer counts, so the row moves on to the next oncoming train.
+        // v5.117: the oncoming train shown in the "Opposite Train" row is LOCKED: the first oncoming train stays shown until its front has passed the
+        // player's front, and only then does the row move to the next oncoming train behind it. Trains are ordered by how far ahead they are along the
+        // player's direction of travel (not by straight-line distance), so the row can no longer jump between trains on curves.
         // dist = metres between the two fronts, measured across the ground (the two lines are separate tracks, so there is no single track path between them).
+        Train drvOppLock; ulong drvOppNoneMs;
+
+        // true while o is an oncoming train whose front is still ahead of ours; ahead = metres ahead along our direction, len = straight distance
+        bool DriveOppValid(Train o, Vector3 pp, Vector3 pd, float headingLimit, out float ahead, out float len)
+        {
+            ahead = 0f; len = 0f;
+            if (o == null || o.Finished) return false;
+            Vector3 op, od;
+            o.PointAt(o.Odo, out op, out od);
+            od.Y = 0f;
+            if (od.LengthSquared() < .0001f) return false;
+            od = od.Normalized();
+            if (od.Dot(pd) > headingLimit) return false;              // not heading towards us
+            Vector3 d = op - pp; d.Y = 0f;
+            ahead = d.Dot(pd); len = d.Length();
+            return ahead >= -2f;                                       // below that its front is already behind our front: it has passed
+        }
+
         Train DriveOppositeTrain(out float dist)
         {
             dist = -1f;
             var T = sc.Train; var others = DriveOthers();
-            if (others.Count == 0) return null;
+            if (others.Count == 0) { drvOppLock = null; return null; }
             Vector3 pp, pd;
             T.PointAt(T.Odo, out pp, out pd);
             pd.Y = 0f;
             if (pd.LengthSquared() < .0001f) return null;
             pd = pd.Normalized();
-            Train best = null; float bestD = 1e9f;
+            float lockAhead = 1e9f, lockLen = 0f;
+            if (drvOppLock != null && !(others.Contains(drvOppLock) && DriveOppValid(drvOppLock, pp, pd, -0.1f, out lockAhead, out lockLen))) drvOppLock = null;
+            Train best = null; float bestAhead = 1e9f, bestLen = 0f;
             foreach (var o in others)
             {
-                if (o == null || o.Finished) continue;
-                Vector3 op, od;
-                o.PointAt(o.Odo, out op, out od);
-                od.Y = 0f;
-                if (od.LengthSquared() < .0001f) continue;
-                od = od.Normalized();
-                if (od.Dot(pd) > -0.3f) continue;                      // not heading towards us
-                Vector3 d = op - pp; d.Y = 0f;
-                if (d.Dot(pd) < -2f) continue;                         // its front is already behind our front: it has passed
-                float len = d.Length();
-                if (len < bestD) { bestD = len; best = o; }
+                if (o == drvOppLock) continue;
+                float ahead, len;
+                if (!DriveOppValid(o, pp, pd, -0.3f, out ahead, out len)) continue;
+                if (ahead < bestAhead) { bestAhead = ahead; bestLen = len; best = o; }
             }
-            if (best != null) dist = bestD;
-            return best;
+            // keep the locked train unless another one is clearly closer (more than 100 m nearer along the line)
+            if (best != null && (drvOppLock == null || bestAhead < lockAhead - 100f)) { drvOppLock = best; lockLen = bestLen; }
+            if (drvOppLock != null) dist = lockLen;
+            return drvOppLock;
         }
 
         void DriveTrainLabel(Train t, out string no, out string name)
@@ -214,7 +230,15 @@ namespace TNBCY
             try
             {
                 float dist; var o = DriveOppositeTrain(out dist);
-                if (o == null) { hudTrainInfo.OppositeNo = ""; hudTrainInfo.OppositeName = ""; hudTrainInfo.OppositeLine = ""; return; }
+                ulong now = Time.GetTicksMsec();
+                if (o == null)
+                {
+                    // v5.117: "None" only shows after a full second without an oncoming train, so a short gap can never flicker the row
+                    if (drvOppNoneMs == 0UL) drvOppNoneMs = now;
+                    if (now - drvOppNoneMs >= 1000UL) { hudTrainInfo.OppositeNo = ""; hudTrainInfo.OppositeName = ""; hudTrainInfo.OppositeLine = ""; }
+                    return;
+                }
+                drvOppNoneMs = 0UL;
                 string no, nm; DriveTrainLabel(o, out no, out nm);
                 hudTrainInfo.OppositeNo = no; hudTrainInfo.OppositeName = nm;
                 hudTrainInfo.OppositeLine = o.FrontSeg.Edge.Dir == 'U' ? "UP" : "DOWN";
