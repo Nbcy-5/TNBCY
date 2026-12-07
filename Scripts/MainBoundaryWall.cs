@@ -3,13 +3,14 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // v5.106: Secunderabad boundary walls, a tree backdrop behind them, and a dark soil ground in the yard.
+    // v5.106: Secunderabad boundary walls and a tree backdrop behind them.
     //  - Walls: the Indian Railway boundary wall (footing, oxide-red lower band, cream plaster, 5 piers per 10 m, panel reveals, coping, steel railing; 3.13 m high,
     //    modelled after indian_railway_wall_assets.zip) continues the station wall of Platform 1 past both ends of the platform, and a second wall closes the far side of the yard.
     //    A 10 m piece is skipped wherever any track passes closer than about 6 m, so a wall never cuts across the throat of the yard.
     //  - Trees and shrubs: stand in staggered rows behind the old wall, behind the extensions, behind the far wall and behind the wings of the station building
     //    (not in front of the porch and forecourt). They reuse the tree and bush shapes of MainScenery2.cs / MainScenery3.cs, so they follow the season colours too.
-    //  - Yard soil: since v5.109 a soft-edged ribbon (32 m wide) along every track within 1.5 km of the station, painted by the four-material shader in MainYardClutter.cs.
+    //  - Yard soil: v5.109 to v5.112 painted a separate 32 m ribbon along every track (four-material shader in MainYardClutter.cs). It looked patchy and flickered,
+    //    so since v5.113 the ribbon is no longer drawn: the yard shows the same ground as the rest of the route (grass, brown soil and grey, MainGroundV89.cs).
     // Nothing is loaded from files, and every step is wrapped in try / catch: if anything fails, the earlier scene simply stays.
     // It starts a second after the station build (see BwlSchedule, called from NatureInit).
     public partial class Main
@@ -161,7 +162,7 @@ namespace TNBCY
             bwlSpots.Clear(); bwlWallPts.Clear();
             Vector3 pc = e.PosAt(cs); pc.Y = 0f;
             var near = BwlNearEdges(pc, 1500f);
-            try { BwlGround(near, pc); } catch (System.Exception ex) { GD.PrintErr("Yard soil: " + ex.Message); }
+            // v5.113: the separate yard soil ribbon (BwlGround) is not drawn any more, the yard keeps the ground of the whole route.
 
             if (bwlWallMesh == null)
             {
@@ -299,7 +300,7 @@ namespace TNBCY
             RefreshVisibilityAnchors();
         }
 
-        // ------------------------------------------------------------------ yard soil ribbon
+        // ------------------------------------------------------------------ yard soil ribbon (no longer drawn since v5.113, the code stays for later use)
         static Vector3 BwlV(Vector3 p, Vector3 r, float o) { return new Vector3(p.X + r.X * o, .035f, p.Z + r.Z * o); }
 
         static void BwlTri(SurfaceTool st, Vector3 a, float aa, Vector3 b, float ab, Vector3 c, float ac)
@@ -326,7 +327,7 @@ namespace TNBCY
             AddChild(mi); Far(mi, 700f);
         }
 
-        // Every track within 1.5 km of the station gets the soil ribbon (v5.109; before only the station tracks within 900 m).
+        // Every track within 1.5 km of the station gets the soil ribbon (v5.109; before only the station tracks within 900 m). Not called since v5.113.
         void BwlGround(List<TEdge> near, Vector3 pc)
         {
             var mat = new ShaderMaterial { Shader = new Shader { Code = BwlSoilShader } };
