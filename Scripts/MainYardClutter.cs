@@ -4,12 +4,14 @@ using System.Collections.Generic;
 namespace TNBCY
 {
     // v5.109: a new yard ground for Secunderabad (up to 1.5 km), and rusted rails and concrete sleepers lying beside the tracks.
-    //  - Ground: a mixture of four materials taken from the reference photos, patch by patch (patches 10 to 40 m across, soft transitions):
-    //      A  dark brown soil with blue-black gravel and orange-brown clods,
-    //      B  brown bark chips with pale flecks and black mulch patches,
-    //      C  grey crushed gravel (sharp stones, light and dark),
-    //      D  black crumbly soil.
+    // v5.111: the yard ground is much lighter. No black or dark colours any more: only mud and dirty granite / cement grey (from the reference photos).
+    //  - Ground: a mixture of four materials, patch by patch (patches 10 to 40 m across, soft transitions):
+    //      A  muddy gravel: light brown mud with grey granite chips,
+    //      B  dirty cement grey dust with mud smears,
+    //      C  grey crushed granite gravel (sharp stones, light and mid grey),
+    //      D  dried light mud (brown, a little dusty).
     //    Everything is made in the shader from noise and cell patterns, so there is no tile pattern; far away it fades to the mean colour of each material (no shimmer).
+    //    A final floor keeps every colour channel at 0.34 or more, so nothing in the yard can go dark or black.
     //  - Rusted rails (piles of 12 m rails on wooden bearers) and concrete sleeper stacks (with rusty fastening bolts) stand in empty gaps beside the tracks:
     //    about 26 + 26 within 1.5 km of Secunderabad and 14 + 14 at random places elsewhere on the route.
     //    A spot is used only when no track is closer than about 4 m, it is not on a platform, wall or the foot-over-bridge stairs, and not within 300 m of another station.
@@ -24,7 +26,7 @@ namespace TNBCY
         const string BwlSoilShader = @"
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_lambert, specular_disabled;
-// yard soil v5.109 (mixture of four materials)
+// yard soil v5.111 (light mud and dirty granite / cement grey, nothing dark)
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -46,45 +48,45 @@ vec2 vor(vec2 p) {
     return vec2(d1, id);
 }
 vec3 matD(vec2 p, float fd) {
-    vec3 mean = vec3(0.17, 0.165, 0.16);
+    vec3 mean = vec3(0.55, 0.46, 0.35);
     if (fd > 0.999) return mean;
-    vec3 c = mix(vec3(0.12, 0.118, 0.115), vec3(0.23, 0.225, 0.22), vn(p * 6.0));
+    vec3 c = mix(vec3(0.49, 0.40, 0.30), vec3(0.64, 0.54, 0.42), vn(p * 6.0));
     vec2 v = vor(p * 18.0);
-    c *= mix(0.80, 1.28, (1.0 - smoothstep(0.12, 0.55, v.x)) * v.y);
-    c *= 0.88 + 0.24 * h21(floor(p * 90.0));
+    c *= mix(0.92, 1.10, (1.0 - smoothstep(0.12, 0.55, v.x)) * v.y);
+    c *= 0.95 + 0.10 * h21(floor(p * 90.0));
     return mix(c, mean, fd);
 }
 vec3 matA(vec2 p, float fd) {
-    vec3 mean = vec3(0.25, 0.20, 0.17);
+    vec3 mean = vec3(0.54, 0.49, 0.42);
     if (fd > 0.999) return mean;
-    vec3 c = mix(vec3(0.28, 0.21, 0.16), vec3(0.15, 0.12, 0.10), vn(p * 5.0));
+    vec3 c = mix(vec3(0.52, 0.42, 0.32), vec3(0.62, 0.52, 0.40), vn(p * 5.0));
     vec2 v = vor(p * 30.0);
-    float s = (1.0 - smoothstep(0.16, 0.30, v.x)) * step(0.40, v.y);
-    vec3 stone = vec3(0.09, 0.11, 0.17);
-    if (v.y > 0.78) stone = vec3(0.46, 0.27, 0.13);
+    float s = (1.0 - smoothstep(0.16, 0.30, v.x)) * step(0.35, v.y);
+    float g = 0.46 + 0.26 * v.y;
+    vec3 stone = vec3(g * 1.00, g * 0.98, g * 0.94);
     c = mix(c, stone, s);
-    c *= 0.9 + 0.2 * h21(floor(p * 70.0));
+    c *= 0.95 + 0.10 * h21(floor(p * 70.0));
     return mix(c, mean, fd);
 }
 vec3 matC(vec2 p, float fd) {
-    vec3 mean = vec3(0.33, 0.34, 0.35);
+    vec3 mean = vec3(0.54, 0.53, 0.51);
     if (fd > 0.999) return mean;
     vec2 v = vor(p * 26.0);
-    float g = 0.15 + 0.42 * v.y;
-    vec3 c = vec3(g * 0.96, g * 0.99, g * 1.05) * (1.25 - 0.85 * v.x);
+    float g = 0.42 + 0.30 * v.y;
+    vec3 c = vec3(g * 1.00, g * 0.99, g * 0.96) * (1.12 - 0.28 * v.x);
     return mix(c, mean, fd);
 }
 vec3 matB(vec2 p, float fd) {
-    vec3 mean = vec3(0.40, 0.32, 0.25);
+    vec3 mean = vec3(0.58, 0.55, 0.50);
     if (fd > 0.999) return mean;
     vec2 v = vor(p * 20.0);
-    vec3 c = vec3(0.50, 0.38, 0.27);
-    if (v.y > 0.45) c = vec3(0.72, 0.64, 0.52);
-    if (v.y > 0.75) c = vec3(0.30, 0.22, 0.16);
-    if (v.y > 0.90) c = vec3(0.58, 0.45, 0.32);
-    float bk = smoothstep(0.55, 0.68, vn(p * 0.8 + vec2(4.0, 8.0)));
-    c = mix(c, vec3(0.07) * (0.8 + 0.4 * v.y), bk);
-    c *= 1.15 - 0.65 * v.x;
+    vec3 c = vec3(0.60, 0.58, 0.54);
+    if (v.y > 0.45) c = vec3(0.68, 0.65, 0.60);
+    if (v.y > 0.75) c = vec3(0.54, 0.51, 0.47);
+    if (v.y > 0.90) c = vec3(0.62, 0.55, 0.46);
+    float sm = smoothstep(0.50, 0.70, vn(p * 0.8 + vec2(4.0, 8.0)));
+    c = mix(c, vec3(0.52, 0.43, 0.33) * (0.92 + 0.16 * v.y), sm * 0.8);
+    c *= 1.06 - 0.16 * v.x;
     return mix(c, mean, fd);
 }
 void fragment() {
@@ -101,6 +103,7 @@ void fragment() {
     if (wC > 0.01) { col += wC * matC(p, fd); ws += wC; }
     if (wB > 0.01) { col += wB * matB(p, fd); ws += wB; }
     col /= max(ws, 0.001);
+    col = max(col, vec3(0.34));
     ALBEDO = pow(col, vec3(2.2));
     ROUGHNESS = 1.0;
     ALPHA = smoothstep(0.0, 1.0, clamp(COLOR.r, 0.0, 1.0));
