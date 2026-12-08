@@ -3,18 +3,32 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // Track look update (helpers only; they are called from MainRealTrack.cs).
+    // Track look update (helpers only; they are called from MainRealTrack.cs and MainBallastRocks.cs).
     //  - RTBallastCrown: one height for the top of the ballast. It was .34 and is now .38, so the 21 cm sleepers sit about 75 - 80 % inside the ballast.
     //    The sleepers, rails and rail fittings stay exactly where they were; only the ballast surface (bed, small stones, stones between sleepers) is higher.
+    //  - RTBallastDip / RTBallastTop: between the two rails the ballast is 3 cm lower than at the rail seats, because the sleeper top dips in the middle.
+    //    So the middle of every sleeper stays visible (about the same share as at the ends) instead of being flush with the ballast.
     //  - Rail tread: the top of every running rail is built as its own thin mesh with a lighter, more steel-iron colour and a little shine.
-    //    Only the flat top of the rail head uses it; web, foot and the sides of the head are unchanged.
+    //    The shine is only used close to the camera (RTTreadShineRange); further away the same tread is matte, so it cannot sparkle or flicker.
     //  - Ballast fill: the ground between two (or more) parallel tracks is covered with the same ballast material, so it is ballast colour only.
+    //    It is left out beside crossovers and in the platform zones of stations.
     public partial class Main
     {
         public const float RTBallastCrown = .38f;
+        public const float RTBallastDip = .03f;
+
+        // Height of the ballast surface across the flat top of the bed (lat = distance from the track centre line, 0 .. 1.72 m).
+        static float RTBallastTop(float lat)
+        {
+            float a = Mathf.Abs(lat), lo = RTBallastCrown - RTBallastDip;
+            if (a <= .45f) return lo;
+            if (a <= RailG) return Mathf.Lerp(lo, RTBallastCrown, (a - .45f) / (RailG - .45f));
+            return RTBallastCrown;
+        }
 
         // ------------------------------------------------------------------ rail tread (top of the rail head)
-        StandardMaterial3D rtTreadMat;
+        const float RTTreadShineRange = 45f;       // metres: the tread is shiny up to here and matte from here to 140 m
+        StandardMaterial3D rtTreadMat, rtTreadFarMat;
         static readonly Color RTTreadColor = new Color(.50f, .49f, .48f);
 
         StandardMaterial3D RTTreadMaterial()
@@ -23,10 +37,30 @@ namespace TNBCY
                 rtTreadMat = new StandardMaterial3D
                 {
                     VertexColorUseAsAlbedo = true, AlbedoColor = Colors.White,
-                    Metallic = .35f, MetallicSpecular = .5f, Roughness = .5f,
+                    Metallic = .30f, MetallicSpecular = .5f, Roughness = .55f,
                     CullMode = BaseMaterial3D.CullModeEnum.Disabled
                 };
             return rtTreadMat;
+        }
+
+        // Matte copy for the middle distance: about the same colour as the distant rail strips (rtFarRail), no shine.
+        StandardMaterial3D RTTreadFarMaterial()
+        {
+            if (rtTreadFarMat == null)
+                rtTreadFarMat = new StandardMaterial3D
+                {
+                    VertexColorUseAsAlbedo = true, AlbedoColor = new Color(.85f, .85f, .85f),
+                    Metallic = 0f, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled
+                };
+            return rtTreadFarMat;
+        }
+
+        // The same tread mesh is shown twice: shiny close to the camera, matte further away (up to 140 m, where the flat far strips take over).
+        void RTAddTread(ArrayMesh tm)
+        {
+            if (tm == null || tm.GetSurfaceCount() == 0) return;
+            var near = new MeshInstance3D { Mesh = tm, MaterialOverride = RTTreadMaterial() }; AddChild(near); Lod(near, 0f, RTTreadShineRange);
+            var far = new MeshInstance3D { Mesh = tm, MaterialOverride = RTTreadFarMaterial() }; AddChild(far); Lod(far, RTTreadShineRange, 140f);
         }
 
         // Same as RailExtrude (MainWorld.cs), but the flat top of the rail head goes into its own SurfaceTool (tread).
@@ -60,18 +94,20 @@ namespace TNBCY
         // ------------------------------------------------------------------ ballast fill between parallel tracks
         sealed class RTGapPt { public TEdge E; public Vector2 P; }
         readonly Dictionary<long, List<RTGapPt>> rtGapGrid = new Dictionary<long, List<RTGapPt>>();
+        readonly Dictionary<long, List<Vector2>> rtGapPlat = new Dictionary<long, List<Vector2>>();
         object rtGapGridKey;
         const float RTGapCell = 16f, RTGapMax = 13f, RTGapMin = 4.4f;      // fill gaps whose centre-to-centre distance is 4.4 - 13 m
         const float RTGapIn = 2.10f;                                       // the fill starts at the ballast toe (2.15 m from the centre line)
+        const float RTGapPlatformClear = 14f;                              // no fill within this distance of a station's platform zone
 
         void RTGapGridEnsure()
         {
             if (sc == null || sc.Graph == null) return;
             if (rtGapGridKey == (object)sc.Graph && rtGapGrid.Count > 0) return;
-            rtGapGridKey = sc.Graph; rtGapGrid.Clear();
+            rtGapGridKey = sc.Graph; rtGapGrid.Clear(); rtGapPlat.Clear();
             foreach (var o in sc.Graph.Edges.Values)
             {
-                if (o.Virtual) continue;
+                if (o.Virtual || o.Crossover) continue;       // a crossover only links two tracks: it is not a neighbour for the fill
                 for (float s = 0f; s <= o.Length; s += 1.5f)
                 {
                     Vector3 p = o.PosAt(s);
@@ -80,6 +116,32 @@ namespace TNBCY
                     l.Add(new RTGapPt { E = o, P = new Vector2(p.X, p.Z) });
                 }
             }
+            // platform zones (same length as the platforms: 620 m back from the stop)
+            foreach (var stn in sc.Graph.Stations)
+            {
+                if (stn.Edge == null || stn.Edge.Virtual) continue;
+                float s0 = Mathf.Max(0f, stn.Offset - 625f), s1 = Mathf.Min(stn.Edge.Length, stn.Offset + 12f);
+                for (float s = s0; s <= s1; s += 4f)
+                {
+                    Vector3 p = stn.Edge.PosAt(s);
+                    long key = RTKey(Mathf.FloorToInt(p.X / RTGapCell), Mathf.FloorToInt(p.Z / RTGapCell));
+                    List<Vector2> l; if (!rtGapPlat.TryGetValue(key, out l)) { l = new List<Vector2>(); rtGapPlat[key] = l; }
+                    l.Add(new Vector2(p.X, p.Z));
+                }
+            }
+        }
+
+        bool RTGapNearPlatform(Vector3 c)
+        {
+            if (rtGapPlat.Count == 0) return false;
+            int cx = Mathf.FloorToInt(c.X / RTGapCell), cz = Mathf.FloorToInt(c.Z / RTGapCell); float r2 = RTGapPlatformClear * RTGapPlatformClear;
+            for (int ix = -1; ix <= 1; ix++)
+                for (int iz = -1; iz <= 1; iz++)
+                {
+                    List<Vector2> l; if (!rtGapPlat.TryGetValue(RTKey(cx + ix, cz + iz), out l)) continue;
+                    foreach (var q in l) { float dx = q.X - c.X, dz = q.Y - c.Z; if (dx * dx + dz * dz < r2) return true; }
+                }
+            return false;
         }
 
         // Nearest other track centre line on the right and on the left of edge e at point c (direction d, right vector r).
@@ -112,7 +174,7 @@ namespace TNBCY
         // Covers the ground between this track and its neighbour with ballast. Each gap is filled once (by the edge with the smaller id).
         void RTGapFill(TEdge e)
         {
-            if (e == null || e.Virtual || sc == null) return;
+            if (e == null || e.Virtual || e.Crossover || sc == null) return;
             try
             {
                 RTGapGridEnsure();
@@ -122,6 +184,7 @@ namespace TNBCY
                 for (int i = 0; i <= n; i++)
                 {
                     float s = i * ds; Vector3 c = e.PosAt(s), d = e.DirAt(s), r = Right(d);
+                    if (RTGapNearPlatform(c)) continue;
                     float dR, dL; TEdge eR, eL;
                     RTGapNearest(e, c, d, r, out dR, out eR, out dL, out eL);
                     outR[i] = (eR != null && dR >= RTGapMin && dR <= RTGapMax && string.CompareOrdinal(e.Id, eR.Id) < 0) ? dR - RTGapIn : 0f;
