@@ -21,8 +21,9 @@ namespace TNBCY
     //    RTSleeperPiece (40) sleepers, with fixed hand-over distances (full sleeper 0 - 18 m, middle sleeper 18 - 150 m, far tiers from 90 m),
     //    so there is no gap between the levels of detail whatever the graphics level is. Before, one block of 220 sleepers (132 m) was shown or
     //    hidden as a whole by the distance to its centre, and the hide distance changed with the graphics level, which left gaps with no sleepers.
-    //  - Track look update (MainTrackV30.cs): the ballast crown height is RTBallastCrown (sleepers sit about 75 - 80 % in the ballast), the top of
-    //    the rail head is its own lighter, slightly shiny mesh, the ground between parallel tracks is filled with ballast, and no grass tufts grow there.
+    //  - Track look update (MainTrackV30.cs): the ballast crown height is RTBallastCrown (sleepers sit about 75 - 80 % in the ballast; the ballast
+    //    between the rails is 3 cm lower so the sleeper middles show), the top of the rail head is its own lighter mesh (shiny close up, matte
+    //    further away), the ground between parallel tracks is filled with ballast, and no grass tufts grow there.
     public partial class Main
     {
         // ------------------------------------------------------------------ procedural textures
@@ -267,9 +268,10 @@ void fragment() {
                     RTBand(bed, p0 - r0 * (bw + .25f) + up * dp, p0 - r0 * bw, p1 - r1 * (bw + .25f) + up * dp, p1 - r1 * bw, nl, -(bw + .25f) * .5f, -bw * .5f, ua, ub, cToe, cToe);
                     RTBand(bed, p0 - r0 * bw, p0 - r0 * tw + up * h, p1 - r1 * bw, p1 - r1 * tw + up * h, nl, -bw * .5f, -tw * .5f, ua, ub, cToe, cShl);
                     float[] la = { -tw, -1.30f, -RailG, -.45f, .45f, RailG, 1.30f, tw };
+                    float[] lh = { h, h, h, h - RTBallastDip, h - RTBallastDip, h, h, h };      // the ballast between the rails is a little lower, so the middle of the sleepers shows
                     Color[] lc = { cShl, cOut, cGrs, cMid, cMid, cGrs, cOut, cShl };            // grease and dark stone right under the rails
                     for (int bi = 0; bi < la.Length - 1; bi++)
-                        RTBand(bed, p0 + r0 * la[bi] + up * h, p0 + r0 * la[bi + 1] + up * h, p1 + r1 * la[bi] + up * h, p1 + r1 * la[bi + 1] + up * h, up, la[bi] * .5f, la[bi + 1] * .5f, ua, ub, lc[bi], lc[bi + 1]);
+                        RTBand(bed, p0 + r0 * la[bi] + up * lh[bi], p0 + r0 * la[bi + 1] + up * lh[bi + 1], p1 + r1 * la[bi] + up * lh[bi], p1 + r1 * la[bi + 1] + up * lh[bi + 1], up, la[bi] * .5f, la[bi + 1] * .5f, ua, ub, lc[bi], lc[bi + 1]);
                     RTBand(bed, p0 + r0 * tw + up * h, p0 + r0 * bw, p1 + r1 * tw + up * h, p1 + r1 * bw, nr, tw * .5f, bw * .5f, ua, ub, cShl, cToe);
                     RTBand(bed, p0 + r0 * bw, p0 + r0 * (bw + .25f) + up * dp, p1 + r1 * bw, p1 + r1 * (bw + .25f) + up * dp, nr, bw * .5f, (bw + .25f) * .5f, ua, ub, cToe, cToe);
                     if (!(e.Turnout && (sb <= e.SkipStart + 20f || sa >= e.Length - e.SkipEnd - 20f)))      // v26: distant sleepers are a texture on a strip over the ballast
@@ -291,7 +293,7 @@ void fragment() {
                 bed.GenerateTangents();
                 var mb = new MeshInstance3D { Mesh = bed.Commit(), MaterialOverride = matGravel }; AddChild(mb); Far(mb, 2600f);
                 var mr = new MeshInstance3D { Mesh = rail.Commit(), MaterialOverride = matRail }; AddChild(mr); Lod(mr, 0f, 140f);
-                var mt = new MeshInstance3D { Mesh = tread.Commit(), MaterialOverride = RTTreadMaterial() }; AddChild(mt); Lod(mt, 0f, 140f);
+                RTAddTread(tread.Commit());      // rail head top: shiny up to 45 m, matte from 45 to 140 m (MainTrackV30.cs)
                 var m1 = new MeshInstance3D { Mesh = far1.Commit(), MaterialOverride = rtFarRail }; AddChild(m1); Lod(m1, 140f, 520f);
                 var m2 = new MeshInstance3D { Mesh = far2.Commit(), MaterialOverride = rtFarRail }; AddChild(m2); Lod(m2, 520f, 1150f);
                 var m3 = new MeshInstance3D { Mesh = far3.Commit(), MaterialOverride = rtFarRail }; AddChild(m3); Lod(m3, 1150f, 2600f);
