@@ -13,6 +13,7 @@ namespace TNBCY
     //  - Stones on the sleepers: only at some places, chosen at random (smooth noise along the track); everywhere else the sleepers are clean.
     // Same streaming as before: a 24 m block only gets its stones while it is near the camera, and the cheap 20-face stone shapes are used for
     // nearly all of them, so the frame rate stays smooth.
+    // Track look update: the ballast surface height is now RTBallastCrown (MainTrackV30.cs), so the stones follow the higher ballast.
     public partial class Main
     {
         // ---- tuning knobs ----
@@ -197,7 +198,7 @@ namespace TNBCY
 
         static float RTBallastSurface(float lat)      // height of the ballast surface at a distance from the track centre (matches RTRibbons)
         {
-            const float tw = 1.72f, bw = 2.15f, h = .34f;
+            const float tw = 1.72f, bw = 2.15f, h = RTBallastCrown;
             if (lat <= tw) return h;
             if (lat <= bw) return h * (bw - lat) / (bw - tw);
             return 0f;
@@ -393,7 +394,7 @@ namespace TNBCY
                         Vector3 cc = e.PosAt(sGap), rr = Right(e.DirAt(sGap));
                         float lat = rng.RandfRange(-1.30f, 1.30f);
                         float size = .012f + .014f * rng.Randf();
-                        Vector3 pos = cc + rr * lat; pos.Y = cc.Y + .34f + size * rng.RandfRange(-.20f, .60f);
+                        Vector3 pos = cc + rr * lat; pos.Y = cc.Y + RTBallastCrown + size * rng.RandfRange(-.20f, .60f);
                         put(pos, size * rng.RandfRange(1.0f, 1.6f), size * rng.RandfRange(.6f, 1.0f), size * rng.RandfRange(.9f, 1.4f), .7f, rng.RandfRange(0f, Mathf.Tau), RTRockColor(rng.Randf(), rng.Randf()));
                         if (rng.Randf() < .30f)
                         {
