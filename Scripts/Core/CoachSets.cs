@@ -166,6 +166,7 @@ namespace TNBCY
         }
 
         // "20 × LHB Rajdhani coaches (1 EOG, 1 H1, 4 A, 1 PC, 12 B, 1 EOG)" for the briefing.
+        // v5.118: a train whose coaches are 3D model coaches lists them by name, e.g. "12 × coaches (1 Guard Coach SLR, 5 Express Passenger Compartment, ...)".
         public static string FormationText(ConsistSpec consist)
         {
             if (consist == null || consist.vehicles == null) return "";
@@ -178,7 +179,20 @@ namespace TNBCY
                 int n = System.Math.Max(1, v.count); total += n;
                 parts.Add(n + " " + (ty != null && !string.IsNullOrEmpty(ty.label) ? ty.label : v.coachType));
             }
-            if (parts.Count == 0) return "";
+            if (parts.Count == 0)
+            {
+                int mt = 0; var mp = new List<string>();
+                foreach (var v in consist.vehicles)
+                {
+                    if (v == null || v.powered) continue;
+                    int n = System.Math.Max(1, v.count); mt += n;
+                    mp.Add(n + " " + v.name);
+                }
+                bool anyModel = false;
+                foreach (var v in consist.vehicles) if (v != null && !v.powered && !string.IsNullOrEmpty(v.modelCoach)) anyModel = true;
+                if (!anyModel || mp.Count == 0) return "";
+                return mt + " × coaches (" + string.Join(", ", mp) + ")";
+            }
             return total + " × " + (set != null ? set.name : "coaches") + " (" + string.Join(", ", parts) + ")";
         }
     }
