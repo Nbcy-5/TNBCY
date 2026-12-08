@@ -21,6 +21,8 @@ namespace TNBCY
     //    RTSleeperPiece (40) sleepers, with fixed hand-over distances (full sleeper 0 - 18 m, middle sleeper 18 - 150 m, far tiers from 90 m),
     //    so there is no gap between the levels of detail whatever the graphics level is. Before, one block of 220 sleepers (132 m) was shown or
     //    hidden as a whole by the distance to its centre, and the hide distance changed with the graphics level, which left gaps with no sleepers.
+    //  - Track look update (MainTrackV30.cs): the ballast crown height is RTBallastCrown (sleepers sit about 75 - 80 % in the ballast), the top of
+    //    the rail head is its own lighter, slightly shiny mesh, the ground between parallel tracks is filled with ballast, and no grass tufts grow there.
     public partial class Main
     {
         // ------------------------------------------------------------------ procedural textures
@@ -249,6 +251,7 @@ void fragment() {
                 int i1 = i0 + 1; while (i1 < ss.Count - 1 && ss[i1] - ss[i0] < 150f) i1++;      // v26: 150 m pieces, so the level of detail switches in small steps
                 var bed = new SurfaceTool(); bed.Begin(Mesh.PrimitiveType.Triangles);
                 var rail = new SurfaceTool(); rail.Begin(Mesh.PrimitiveType.Triangles);
+                var tread = new SurfaceTool(); tread.Begin(Mesh.PrimitiveType.Triangles);       // top of the rail head (own mesh, lighter and a little shiny)
                 var far1 = new SurfaceTool(); far1.Begin(Mesh.PrimitiveType.Triangles);
                 var far2 = new SurfaceTool(); far2.Begin(Mesh.PrimitiveType.Triangles);
                 var far3 = new SurfaceTool(); far3.Begin(Mesh.PrimitiveType.Triangles);
@@ -256,8 +259,8 @@ void fragment() {
                 {
                     float sa = ss[i], sb = ss[i + 1];
                     Vector3 p0 = e.PosAt(sa), p1 = e.PosAt(sb), r0 = Right(e.DirAt(sa)), r1 = Right(e.DirAt(sb)), up = Vector3.Up;
-                    // Lower the ballast crown and lift sleepers slightly so their curved concrete tops remain exposed.
-                    const float tw = 1.72f, bw = 2.15f, h = .34f, dp = -.18f;
+                    // The ballast crown height is RTBallastCrown (MainTrackV30.cs); the sleeper tops stay where they were, so the sleepers sit deep in the ballast.
+                    const float tw = 1.72f, bw = 2.15f, h = RTBallastCrown, dp = -.18f;
                     Vector3 nl = (-r0 * h + up * (bw - tw)).Normalized(), nr = (r0 * h + up * (bw - tw)).Normalized();
                     float ua = (sa + uvOff) * .5f, ub = (sb + uvOff) * .5f;       // v24: texture phase continues across piece joints
                     Color cToe = new Color(.50f, .44f, .37f), cShl = new Color(.80f, .75f, .68f), cOut = new Color(.95f, .93f, .90f), cGrs = new Color(.46f, .43f, .40f), cMid = new Color(.68f, .65f, .60f);
@@ -280,7 +283,7 @@ void fragment() {
                     for (int side = -1; side <= 1; side += 2)
                     {
                         if (e.Turnout && ((e.SkipStart > 0f && sb <= TongueLen && side == e.InnerStart) || (e.SkipEnd > 0f && sa >= e.Length - TongueLen && side == e.InnerEnd))) continue;   // v5.29: the inner rail can be either side (crossovers lead right)
-                        RailExtrude(rail, p0, p1, r0, r1, side * RailG, -side);
+                        RTRailExtrude(rail, tread, p0, p1, r0, r1, side * RailG, -side);
                         float fx = side * RailG;      // v26: flat dark-iron strips for the distance; wider the further away, so a rail never shrinks below a pixel
                         RTFarStrip(far1, p0, p1, r0, r1, fx, .10f); RTFarStrip(far2, p0, p1, r0, r1, fx, .30f); RTFarStrip(far3, p0, p1, r0, r1, fx, .60f);
                     }
@@ -288,6 +291,7 @@ void fragment() {
                 bed.GenerateTangents();
                 var mb = new MeshInstance3D { Mesh = bed.Commit(), MaterialOverride = matGravel }; AddChild(mb); Far(mb, 2600f);
                 var mr = new MeshInstance3D { Mesh = rail.Commit(), MaterialOverride = matRail }; AddChild(mr); Lod(mr, 0f, 140f);
+                var mt = new MeshInstance3D { Mesh = tread.Commit(), MaterialOverride = RTTreadMaterial() }; AddChild(mt); Lod(mt, 0f, 140f);
                 var m1 = new MeshInstance3D { Mesh = far1.Commit(), MaterialOverride = rtFarRail }; AddChild(m1); Lod(m1, 140f, 520f);
                 var m2 = new MeshInstance3D { Mesh = far2.Commit(), MaterialOverride = rtFarRail }; AddChild(m2); Lod(m2, 520f, 1150f);
                 var m3 = new MeshInstance3D { Mesh = far3.Commit(), MaterialOverride = rtFarRail }; AddChild(m3); Lod(m3, 1150f, 2600f);
@@ -657,7 +661,7 @@ void fragment() {
             var fanZones = RTFindFanZones();
             foreach (var e in sc.Graph.Edges.Values)
             {
-                RTRibbons(e); RTFormation(e);
+                RTRibbons(e); RTFormation(e); RTGapFill(e);
                 // Each track edge gets its own sleeper across its own rail pair.
                 // Do not create shared/fan sleepers between adjacent tracks at turnouts.
                 int cnt = Mathf.Max(1, Mathf.RoundToInt(e.Length / RTSleeperSpacing)); float slStep = e.Length / cnt;   // v23: even spacing, no odd gap at piece joints
@@ -795,6 +799,7 @@ void fragment() {
                     RTAddCenter(p + r * 1.8f); RTAddCenter(p + r * 3.5f); RTAddCenter(p + r * 5.2f);
                 }
             }
+            RTGapGridEnsure();      // used to keep grass tufts out of the ballast between parallel tracks
             var tuft = RTTuftMesh();
             var grassMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             var rockMesh = new SphereMesh { Radius = .5f, Height = 1f, RadialSegments = 6, Rings = 3 };
@@ -806,13 +811,15 @@ void fragment() {
                 for (float s = 0f; s < e.Length; s += 1.3f)
                 {
                     Vector3 c = e.PosAt(s), r = Right(e.DirAt(s)); int ck = (int)(s / 300f);
+                    float gdR, gdL; TEdge geR, geL;
+                    RTGapNearest(e, c, e.DirAt(s), r, out gdR, out geR, out gdL, out geL);
                     for (int side = -1; side <= 1; side += 2)
                     {
                         if (rng.Randf() < .72f)
                         {
                             float lat = 2.75f + Mathf.Pow(rng.Randf(), 1.7f) * 5.5f;
                             Vector3 pos = c + r * (side * lat); pos.Y = -.01f;
-                            if (RTFree(pos, 2.65f))
+                            if (RTFree(pos, 2.65f) && !(side > 0 ? RTInGap(gdR, geR, lat) : RTInGap(gdL, geL, lat)))
                             {
                                 RTChunk ch; if (!grass.TryGetValue(ck, out ch)) { ch = new RTChunk(); grass[ck] = ch; }
                                 float sz = rng.RandfRange(.7f, 1.6f);
