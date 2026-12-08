@@ -10,12 +10,16 @@ namespace TNBCY
     //    WORLD-SPACE texture, so every sleeper looks different. Rust and oil at the rail seats, dust, dirty long edges.
     //    The bowed (curved) sleeper shape is unchanged from v40.
     // Tuning knobs are the constants just below.
+    // Track look update: sleeper colour gets a little of the warm brownish-grey of the reference photo, and the dark patches
+    // (oil, aggregate, pits, dirty edges) can no longer go black.
     public partial class Main
     {
         Mesh rtSleeperLod;
 
         // ---- tuning knobs ----
         static readonly Color RTSleeperBase = new Color(.64f, .605f, .545f);   // warm concrete; lower = darker sleepers
+        static readonly Color RTSleeperPhotoTone = new Color(.62f, .54f, .45f); // warm brownish grey of the reference photo, blended in a little
+        const float RTSleeperPhotoBlend = .18f;                                 // 0..1  how much of the photo tone is mixed in
         const float RTSleeperTexTilesPerMeter = .85f;                           // grain size on sleepers (higher = finer)
         const int RTBallastCells = 26;                                          // stones per 2 m tile (higher = smaller stones) (v43: 14)
         const float RTBallastNormalScale = 1.3f;                                // stone relief strength (v43: 2.2, which made bright rims)
@@ -62,7 +66,10 @@ namespace TNBCY
             float grimeNoise = RTNoise((x + .5f) * 31f, (z + .5f) * 17f, 32, 1621);
             if (grimeNoise > .84f)
                 c = c.Lerp(new Color(.29f, .30f, .29f), (grimeNoise - .84f) * 1.5f);
-            return c;
+
+            // A little of the warm brownish-grey of the reference photo, and nothing darker than a dark warm grey (never black).
+            c = c.Lerp(RTSleeperPhotoTone, RTSleeperPhotoBlend);
+            return new Color(Mathf.Max(c.R, .36f), Mathf.Max(c.G, .31f), Mathf.Max(c.B, .25f));
         }
 
         static void RTSleeperTopVertex(SurfaceTool st, Vector3 p, Vector3 normal)
@@ -76,11 +83,12 @@ namespace TNBCY
             RTSleeperTopVertex(st, a, normal); RTSleeperTopVertex(st, c, normal); RTSleeperTopVertex(st, d, normal);
         }
 
-        // Sides and ends: dirtier and darker toward the bottom (buried in ballast dust).
+        // Sides and ends: a little darker toward the bottom (buried in ballast dust), but still warm grey, not black.
         static void RTSleeperVertex(SurfaceTool st, Vector3 p, Vector3 normal)
         {
             float t = Mathf.Clamp(p.Y + .5f, 0f, 1f);
-            st.SetColor(new Color(.52f, .49f, .44f) * (.55f + .45f * t)); st.SetNormal(normal); st.AddVertex(p);
+            Color side = new Color(.52f, .49f, .44f).Lerp(RTSleeperPhotoTone, RTSleeperPhotoBlend);
+            st.SetColor(side * (.70f + .30f * t)); st.SetNormal(normal); st.AddVertex(p);
         }
 
         static void RTSleeperQuad(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal)
@@ -175,11 +183,11 @@ namespace TNBCY
                     {
                         bool dark = RTHash(sx, sy, 1724) < .72f;
                         float sh = .75f + .30f * RTHash(sx, sy, 1725);
-                        m *= dark ? .52f + .25f * sh : 1.06f;
+                        m *= dark ? .66f + .22f * sh : 1.06f;       // dark aggregate: softer than before (was .52 + .25 * sh), so it never looks black
                     }
 
                     float f1 = RTHash(x, y, 1703);
-                    if (f1 > .965f || RTHash(x / 2, y / 2, 1704) > .985f) m *= .55f;     // pits
+                    if (f1 > .965f || RTHash(x / 2, y / 2, 1704) > .985f) m *= .70f;     // pits (were .55)
                     m *= .95f + .07f * f1;
                     m = Mathf.Clamp(m, 0f, 1f);
 
