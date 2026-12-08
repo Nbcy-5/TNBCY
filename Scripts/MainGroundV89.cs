@@ -9,6 +9,8 @@ namespace TNBCY
     //  - It covers the whole ground evenly, so there is no zone edge any more. The stone formation under the ballast is not touched.
     // Nothing else is replaced: if the ground is not found, or anything fails, the earlier ground simply stays.
     // v5.109: more of the ground is covered by grass, the greens are richer, and a third, finer grain layer gives the lawn a blade-like texture close up.
+    // v5.119: the shader can cut a hole in the ground plane (emb_mask / emb_box / emb_on / emb_thr, switched off until MainEmbank.cs sets them) for the lowered ground beside
+    //         the embankment at km 3.0 to 3.5. The lowered ground is a separate mesh with the same material; its vertices have UV (-1,-1), so it is never cut.
     public partial class Main
     {
         int groundV89Tries;
@@ -20,11 +22,21 @@ render_mode diffuse_lambert, specular_disabled;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D emb_mask : filter_linear, repeat_disable;
+uniform vec4 emb_box = vec4(0.0, 0.0, 1.0, 1.0);
+uniform float emb_on = 0.0;
+uniform float emb_thr = 0.04;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 vec2 rot(vec2 p, float a) { float c = cos(a); float s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
 float band(float v, float k, float b) { return smoothstep(0.0, 1.0, clamp((v - 0.5) * k + b, 0.0, 1.0)); }
 void fragment() {
+    if (emb_on > 0.5 && UV.x > -0.5) {
+        vec2 eq = (wp.xz - emb_box.xy) / emb_box.zw;
+        if (eq.x > 0.0 && eq.y > 0.0 && eq.x < 1.0 && eq.y < 1.0) {
+            if (textureLod(emb_mask, eq, 0.0).r > emb_thr) { discard; }
+        }
+    }
     vec2 p = wp.xz;
     float fd = smoothstep(50.0, 260.0, length(VERTEX));
     vec3 mA = texture(macro_tex, p * 0.0006).rgb;
