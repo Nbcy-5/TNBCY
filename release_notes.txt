@@ -1,2 +1,2 @@
-TNBCY v5.117 / APK 162
-Opposite Train row no longer flickers: it shows the first oncoming train until it passes, then the next one behind it
+TNBCY v5.118 / APK 163
+Hyderabad Intercity Passenger now runs with the 3D Guard Coach SLR, Express Passenger Compartment and LHB Basic Coach models; Deccan Express runs with 3D LHB Basic Coaches (needs the HD models pack, built-in coaches are used without it)
