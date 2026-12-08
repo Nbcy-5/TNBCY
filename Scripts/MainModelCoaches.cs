@@ -4,7 +4,8 @@ using System.Collections.Generic;
 namespace TNBCY
 {
     // v5.103: coach models that come as .glb files (Assets/Coaches), listed in Data/model_coaches.json.
-    // The game cannot put them into a train yet; they are shown in the Trains section so they can be looked at and used later.
+    // v5.118: a vehicle of a consist can name one of them with "modelCoach" (see VehicleSpec) and the train is then drawn with that 3D model.
+    // They are also shown in the Trains section so they can be looked at.
     [System.Serializable]
     public class ModelCoachSpec
     {
@@ -60,6 +61,17 @@ namespace TNBCY
                 list.Add(l);
             }
             return list;
+        }
+
+        // v5.118: one coach of a train drawn with its 3D model (same model, turn and offset as in the Trains section).
+        // Returns null when the id is unknown or the model file is not installed yet (HD models pack), so the train falls back to the built-in coach and always runs.
+        internal Node3D BuildModelCoachCar(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            LoadModelCoaches();
+            ModelCoachSpec s; if (!modelCoachCat.TryGetValue(id, out s)) return null;
+            if (!ResourceLoader.Exists("res://Assets/Coaches/" + s.model + ".glb")) return null;
+            return PreviewModelCoachNode(id);
         }
 
         internal Node3D PreviewModelCoachNode(string id)
