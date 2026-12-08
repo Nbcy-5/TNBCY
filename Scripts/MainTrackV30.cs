@@ -16,13 +16,14 @@ namespace TNBCY
     {
         public const float RTBallastCrown = .38f;
         public const float RTBallastDip = .03f;
+        const float RTRailSeatX = .873f;           // distance of a rail from the track centre (same as RailG)
 
         // Height of the ballast surface across the flat top of the bed (lat = distance from the track centre line, 0 .. 1.72 m).
         static float RTBallastTop(float lat)
         {
             float a = Mathf.Abs(lat), lo = RTBallastCrown - RTBallastDip;
             if (a <= .45f) return lo;
-            if (a <= RailG) return Mathf.Lerp(lo, RTBallastCrown, (a - .45f) / (RailG - .45f));
+            if (a <= RTRailSeatX) return Mathf.Lerp(lo, RTBallastCrown, (a - .45f) / (RTRailSeatX - .45f));
             return RTBallastCrown;
         }
 
@@ -120,10 +121,10 @@ namespace TNBCY
             foreach (var stn in sc.Graph.Stations)
             {
                 if (stn.Edge == null || stn.Edge.Virtual) continue;
-                float s0 = Mathf.Max(0f, stn.Offset - 625f), s1 = Mathf.Min(stn.Edge.Length, stn.Offset + 12f);
-                for (float s = s0; s <= s1; s += 4f)
+                float z0 = Mathf.Max(0f, stn.Offset - 625f), z1 = Mathf.Min(stn.Edge.Length, stn.Offset + 12f);
+                for (float z = z0; z <= z1; z += 4f)
                 {
-                    Vector3 p = stn.Edge.PosAt(s);
+                    Vector3 p = stn.Edge.PosAt(z);
                     long key = RTKey(Mathf.FloorToInt(p.X / RTGapCell), Mathf.FloorToInt(p.Z / RTGapCell));
                     List<Vector2> l; if (!rtGapPlat.TryGetValue(key, out l)) { l = new List<Vector2>(); rtGapPlat[key] = l; }
                     l.Add(new Vector2(p.X, p.Z));
@@ -183,14 +184,14 @@ namespace TNBCY
                 var outR = new float[n + 1]; var outL = new float[n + 1];
                 for (int i = 0; i <= n; i++)
                 {
-                    float s = i * ds; Vector3 c = e.PosAt(s), d = e.DirAt(s), r = Right(d);
-                    if (RTGapNearPlatform(c)) continue;
+                    float sPos = i * ds; Vector3 cPos = e.PosAt(sPos), dPos = e.DirAt(sPos), rPos = Right(dPos);
+                    if (RTGapNearPlatform(cPos)) continue;
                     float dR, dL; TEdge eR, eL;
-                    RTGapNearest(e, c, d, r, out dR, out eR, out dL, out eL);
+                    RTGapNearest(e, cPos, dPos, rPos, out dR, out eR, out dL, out eL);
                     outR[i] = (eR != null && dR >= RTGapMin && dR <= RTGapMax && string.CompareOrdinal(e.Id, eR.Id) < 0) ? dR - RTGapIn : 0f;
                     outL[i] = (eL != null && dL >= RTGapMin && dL <= RTGapMax && string.CompareOrdinal(e.Id, eL.Id) < 0) ? dL - RTGapIn : 0f;
                 }
-                const float y = .04f;       // below the formation strips (.05 and up), above the ground (-.03)
+                const float gy = .04f;      // below the formation strips (.05 and up), above the ground (-.03)
                 Vector3 up = Vector3.Up; Color white = Colors.White;
                 for (int c0 = 0; c0 < n; c0 += 60)
                 {
@@ -200,7 +201,7 @@ namespace TNBCY
                     {
                         float sa = i * ds, sb = (i + 1) * ds;
                         Vector3 p0 = e.PosAt(sa), p1 = e.PosAt(sb), r0 = Right(e.DirAt(sa)), r1 = Right(e.DirAt(sb));
-                        p0.Y = y; p1.Y = y;
+                        p0.Y = gy; p1.Y = gy;
                         float ua = (sa + uvOff) * .5f, ub = (sb + uvOff) * .5f;
                         for (int side = -1; side <= 1; side += 2)
                         {
