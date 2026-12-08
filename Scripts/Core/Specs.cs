@@ -26,6 +26,7 @@ namespace TNBCY
         public string coachSet = "";        // v5.93: id of a coach set in Data/coaches.json (filled in by the game from the train's "coachSet"; empty = the built-in coach)
         public string coachType = "";       // v5.93: coach type inside that set, e.g. FirstAC
         public string coachLivery = "";     // v5.93: livery id inside that set
+        public string modelCoach = "";      // v5.118: id of a 3D coach model in Data/model_coaches.json (empty = the built-in coach); used when its .glb is installed
     }
 
     // One locomotive model from Data/locos.json: the 3D file, its physical data and where the axles are.
