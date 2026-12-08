@@ -130,11 +130,13 @@ namespace TNBCY
                 bool setCoach = !loco && !v.powered && !string.IsNullOrEmpty(v.coachSet);      // v5.93: coaches of a coach set keep their own livery
                 var col = new Color(((v.colorRgb >> 16) & 255) / 255f, ((v.colorRgb >> 8) & 255) / 255f, (v.colorRgb & 255) / 255f);
                 if (loco && locoCol.HasValue) col = locoCol.Value; else if (!loco && !setCoach && coachCol.HasValue) col = coachCol.Value;
-                LocoSpec ls = null; Node3D car = null;
+                LocoSpec ls = null; Node3D car = null; bool modelCoach = false;
                 if (loco && !string.IsNullOrEmpty(v.model) && locoCat.TryGetValue(v.model, out ls)) car = BuildLocoNode(ls);   // 3D model from Assets/Locos
+                if (car == null && !loco && !v.powered && !string.IsNullOrEmpty(v.modelCoach)) { car = BuildModelCoachCar(v.modelCoach); modelCoach = car != null; }   // v5.118: 3D model from Assets/Coaches (null = model not installed, built-in coach below)
                 if (car == null) { ls = null; car = new MeshInstance3D { Mesh = setCoach ? LhbCoachMesh(v, L) : CarMesh(v, L, col, loco), MaterialOverride = carMat }; }
                 AddChild(car); vis.Cars.Add(car);
                 if (ls != null) AddWheels(vis, car, i, ls.wheelR, ls.axles.ToArray());
+                else if (modelCoach) { }      // v5.118: the coach model brings its own bogies and wheels
                 else if (loco) AddWheels(vis, car, i, .546f, new[] { -L * .37f - 2.1f, -L * .37f, -L * .37f + 2.1f, L * .37f - 2.1f, L * .37f, L * .37f + 2.1f });
                 else
                 {
