@@ -17,7 +17,7 @@ namespace TNBCY
             try { Sg5Schedule(); } catch (System.Exception ex) { GD.PrintErr("Scenery v5.109: " + ex.Message); }       // v5.109: real leaves, limbs, palms, bushes, meadow grass (MainScenery5.cs)
             try { Sg6Schedule(); } catch (System.Exception ex) { GD.PrintErr("Scenery v5.115: " + ex.Message); }       // v5.115: real trees and bushes, round normals, no shimmer (MainScenery6.cs)
             try { BwlSchedule(); } catch (System.Exception ex) { GD.PrintErr("Boundary walls v5.106: " + ex.Message); }   // v5.106: Secunderabad boundary walls, tree backdrop, yard soil (MainBoundaryWall.cs)
-            try { RTDarkBallastSchedule(); } catch (System.Exception ex) { GD.PrintErr("Dark ballast v5.120: " + ex.Message); }   // v5.120: dark grey ballast, dark ground under and beside the tracks and in the station yards (MainDarkBallast.cs)
+            try { RTDarkBallastSchedule(); } catch (System.Exception ex) { GD.PrintErr("Balanced ballast v5.121: " + ex.Message); }   // v5.121: medium-grey granite ballast and grey-brown formation ground at all stations and track corridors (MainDarkBallast.cs)
             if (natMesh != null) return;
             var data = NatureData.Pines;
             natMesh = new ArrayMesh[data.Length]; natMat = new StandardMaterial3D[data.Length];
