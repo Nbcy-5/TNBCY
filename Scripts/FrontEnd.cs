@@ -147,7 +147,7 @@ namespace TNBCY
             Ui.Place(logo, .5f, 0, .5f, 0, -380, 18, 380, 232); home.AddChild(logo);
             var vb = new VBoxContainer(); vb.AddThemeConstantOverride("separation", 14); Ui.Place(vb, .5f, 0, .5f, 0, -250, 250, 250, 640); home.AddChild(vb);
             var play = Ui.MakeButton("PLAY", 34, true, new Vector2(500, 74)); vb.AddChild(play); play.Pressed += () => Open(routesScr);
-            var lib = Ui.MakeButton("TRAINS", 30, false, new Vector2(500, 74)); vb.AddChild(lib); lib.Pressed += () => { RefreshPreviewList(); Open(libScr); };
+            var lib = Ui.MakeButton("TRAINS", 30, false, new Vector2(500, 74)); vb.AddChild(lib); lib.Pressed += () => LibOpen();
             resumeB = Ui.MakeButton("RESUME SESSION", 30, false, new Vector2(500, 74)); vb.AddChild(resumeB); resumeB.Pressed += () => { if (OnResume != null) OnResume(); };
             resumeSub = Ui.MakeLabel("", 16, Ui.Dim, false, HorizontalAlignment.Center); vb.AddChild(resumeSub);
             var set = Ui.MakeButton("SETTINGS", 30, false, new Vector2(500, 74)); vb.AddChild(set); set.Pressed += () => Open(settingsScr);
@@ -285,7 +285,7 @@ namespace TNBCY
         void BuildLibrary()
         {
             libScr = Screen(); Label sub; Header(libScr, "TRAINS", out sub); sub.Text = "Engines and coaches  -  drag to turn, pinch to zoom";
-            BackButton(libScr, () => Open(home));
+            var libBack = BackButton(libScr, () => LibBack());
             var left = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, VerticalScrollMode = ScrollContainer.ScrollMode.Auto };
             Ui.Place(left, 0, 0, .30f, 1, 30, 130, -10, -30); libScr.AddChild(left); TuneScroll(left);
             pvList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -329,6 +329,7 @@ namespace TNBCY
             Ui.Place(pvLiveryRow, .30f, 1, 1, 1, 10, -108, -190, -34); libScr.AddChild(pvLiveryRow);
             var zout = Ui.MakeButton("-", 34, false, new Vector2(70, 70)); Ui.Place(zout, 1, 1, 1, 1, -170, -108, -100, -34); libScr.AddChild(zout); zout.Pressed += () => Zoom(1.15f);
             var zin = Ui.MakeButton("+", 34, false, new Vector2(70, 70)); Ui.Place(zin, 1, 1, 1, 1, -90, -108, -30, -34); libScr.AddChild(zin); zin.Pressed += () => Zoom(.87f);
+            LibMenuInit(sub, libBack);
         }
 
         void UpdatePreviewCamera()
@@ -392,32 +393,44 @@ namespace TNBCY
 
         void StylePvButtons() { for (int i = 0; i < pvBtns.Count; i++) StyleTrainButton(pvBtns[i], pvKeys[i] == pvSelKey); }
 
+        // v5.122: only the models of the family chosen in the menu (libGroup / libCat, see FrontEndLibrary.cs)
         void RefreshPreviewList()
         {
             ClearBox(pvList); pvBtns.Clear(); pvKeys.Clear();
             Main main = FindMain();
-            LocoSpec firstLoco = null; CoachSetSpec firstSet = null; CoachTypeSpec firstType = null;
-            pvList.AddChild(Ui.MakeLabel("ENGINES", 15, Ui.Gold, true));
-            if (main != null)
-                foreach (var ls in main.PreviewLocosAll()) { var l = ls; if (firstLoco == null) firstLoco = l; AddPvButton(l.name, "L:" + l.id, () => ShowLoco(l)); }
-            pvList.AddChild(Ui.MakeLabel("COACHES", 15, Ui.Gold, true));
-            foreach (var s in CoachCatalog.All())
-                foreach (var ty in s.types)
-                {
-                    var set = s; var kind = ty;
-                    if (firstSet == null) { firstSet = set; firstType = kind; }
-                    AddPvButton(set.shortName + "  " + kind.name, "C:" + set.id + ":" + kind.id, () => ShowCoach(set, kind));
-                }
-            if (main != null)
+            LocoSpec firstLoco = null; CoachSetSpec firstSet = null; CoachTypeSpec firstType = null; ModelCoachSpec firstModel = null;
+            if (libGroup == "locos")
             {
-                var models = main.PreviewModelCoaches();
-                if (models.Count > 0)
-                {
-                    pvList.AddChild(Ui.MakeLabel("COACH MODELS", 15, Ui.Gold, true));
-                    foreach (var mc in models) { var m = mc; AddPvButton(m.name, "M:" + m.id, () => ShowModelCoach(m)); }
-                }
+                foreach (var ls in LibLocos(main, libCat)) { var l = ls; if (firstLoco == null) firstLoco = l; AddPvButton(l.name, "L:" + l.id, () => ShowLoco(l)); }
             }
-            if (pvSelKey.Length == 0) { if (firstSet != null) ShowCoach(firstSet, firstType); else if (firstLoco != null) ShowLoco(firstLoco); }
+            else if (libGroup == "coaches")
+            {
+                foreach (var s in CoachCatalog.All())
+                {
+                    if (LibCoachFamily(s.id + " " + s.shortName + " " + s.name) != libCat) continue;
+                    foreach (var ty in s.types)
+                    {
+                        var set = s; var kind = ty;
+                        if (firstSet == null) { firstSet = set; firstType = kind; }
+                        AddPvButton(set.shortName + "  " + kind.name, "C:" + set.id + ":" + kind.id, () => ShowCoach(set, kind));
+                    }
+                }
+                foreach (var mc in LibModelCoaches(main, libCat)) { var m = mc; if (firstModel == null) firstModel = m; AddPvButton(m.name, "M:" + m.id, () => ShowModelCoach(m)); }
+            }
+            if (pvBtns.Count == 0)
+            {
+                if (pvItem != null) { pvVp.RemoveChild(pvItem); pvItem.QueueFree(); pvItem = null; }
+                pvCaption.Text = ""; ClearBox(pvLiveryRow);
+                var none = Ui.MakeLabel("Nothing here yet. Install the HD Models in DOWNLOADS.", 18, Ui.Dim, false);
+                none.AutowrapMode = TextServer.AutowrapMode.WordSmart; pvList.AddChild(none);
+                return;
+            }
+            if (pvSelKey.Length == 0)
+            {
+                if (firstLoco != null) ShowLoco(firstLoco);
+                else if (firstSet != null) ShowCoach(firstSet, firstType);
+                else if (firstModel != null) ShowModelCoach(firstModel);
+            }
             else { StylePvButtons(); ReloadPreview(); }
         }
 
