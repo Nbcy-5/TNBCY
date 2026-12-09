@@ -1,2 +1,2 @@
-TNBCY v5.119 / APK 164
-Track side bushes rebuilt like real railway bushes (dense lumpy leaf clusters, real greens, yellow-green new growth, dry patches), plus banana plants and wild grass tufts. Between km 3.0 and km 3.5 the track now sits on a raised ballast bed with the side ground sloping down into a lowered field, with bushes, grass and banana plants on the slopes (the ground edge fades in and out over 70 m at both ends)
+TNBCY v5.120 / APK 165
+Dark grey Indian railway ballast: charcoal, dark blue-grey and medium grey crushed granite and basalt with dusty fines, on the track bed, between parallel tracks, on the slopes and between the sleepers. The ground under and beside the ballast (also at crossovers and points) is now dark ballast-coloured, and every station yard (Secunderabad Jn and all other stations) gets a wider dark ground strip along its tracks instead of grass or red soil
