@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace TNBCY
 {
-    // v5.120 / APK 165: dark grey Indian railway ballast, and dark ballast-coloured ground under and beside the tracks, with a wider dark apron in the station yards.
+    // Light granite ballast update: medium-light neutral grey crushed granite on the track bed; dark formation ground/apron remains unchanged.
     //  - Ballast bed texture (matGravel): angular crushed granite and basalt, 3 - 6 cm, charcoal grey, dark blue-grey and medium grey stones, a few pale fractured edges,
     //    dusty grey-brown fines in the gaps, rough and matte, with a normal map. It replaces the light grey photo-style bed of MainBallastRocks.cs. The same material is
     //    used for the ballast between parallel tracks, so that is dark too. The texture is made in the background so the start does not stall.
@@ -19,7 +19,7 @@ namespace TNBCY
     {
         static Task<RTTex> rtDarkBallastJob;
         bool rtDarkGroundDone, rtDarkTexDone; int rtDarkTries;
-        static readonly Color RTDarkStoneTint = new Color(.40f, .405f, .44f);
+        static readonly Color RTDarkStoneTint = new Color(.90f, .90f, .89f);
 
         const string RTDarkFormationShader = @"
 shader_type spatial;
@@ -110,7 +110,7 @@ void fragment() {
         void RTDarkBallastSchedule()
         {
             rtDarkGroundDone = false; rtDarkTexDone = false; rtDarkTries = 0;
-            if (rtDarkBallastJob == null) rtDarkBallastJob = Task.Run(() => RTMakeDarkBallast(512));
+            if (rtDarkBallastJob == null) rtDarkBallastJob = Task.Run(() => RTMakePhotoBallast(512));
             Callable.From(() => RTDarkBallastRun()).CallDeferred();
         }
 
@@ -127,7 +127,7 @@ void fragment() {
                 if (!rtDarkTexDone && matGravel != null && rtDarkBallastJob != null && rtDarkBallastJob.Status == TaskStatus.RanToCompletion)
                 {
                     rtDarkTexDone = true;
-                    try { RTDarkBallastTexture(rtDarkBallastJob.Result); } catch (System.Exception ex) { GD.PrintErr("Dark ballast texture v5.120: " + ex.Message); }
+                    try { RTDarkBallastTexture(rtDarkBallastJob.Result); } catch (System.Exception ex) { GD.PrintErr("Light granite ballast texture: " + ex.Message); }
                 }
                 if ((!rtDarkGroundDone || !rtDarkTexDone) && ++rtDarkTries < 120) GetTree().CreateTimer(.25).Timeout += RTDarkBallastRun;
             }
@@ -149,7 +149,7 @@ void fragment() {
             rtMudMat.Shader = new Shader { Code = RTDarkFormationShader };
             rtMudMat.SetShaderParameter("mud_tex", oldMud); rtMudMat.SetShaderParameter("macro_tex", oldMacro);
 
-            // 2) loose stones: dark blue-grey tint (the streamed stones, and the little chips beside the track, which share one white vertex-colour material)
+            // 2) loose stones: neutral light granite tint to match the light-grey ballast bed.
             rtChipMat.AlbedoColor = RTDarkStoneTint;
             foreach (var ch in GetChildren())
             {
