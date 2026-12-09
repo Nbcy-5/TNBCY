@@ -1,0 +1,24 @@
+COACH SETS (v5.93)
+
+A coach set is a family of coaches that any train can use. It lives in Data/coaches.json and needs no code change.
+
+HOW TO GIVE A SET TO A TRAIN
+  In Data/trains.json add one line to the train:   "coachSet": "lhb_rajdhani"
+  Optional livery:                                 "coachLivery": "PremiumMidnight"   (RajdhaniClassic is the default)
+  The locomotive stays as it is. The coaches of the consist file are replaced by the set's formation, same number of coaches.
+  To go back to the old coaches, remove the line.
+  This is a silent content update (Data only): raise content_patch.txt by 1.
+
+HOW TO ADD A NEW SET
+  Add another object to "coachSets" in Data/coaches.json:
+    id, name, shortName, lengthM, brakeForceKn, maxSpeedKmh, liveries (body / stripe / roof / underframe colours),
+    types (id, label, name, style = ac | power | pantry, massTonnes, windows), formation (type + count, one entry with "filler": true takes the leftover coaches).
+  Keep lengthM the same as the consist's coaches (23.5) unless the platform rules should change.
+  A new coach SHAPE (not just colours and window counts) needs C# in Scripts/MainCoaches.cs.
+
+TRAINS ONLY FOR SHOW
+  Data/train_library.json lists trains that appear in HOME > TRAINS (details and preview) but cannot be driven yet.
+  To make one playable later: move its entry into Data/trains.json and give it routeStartEdge / routeStartOffsetM.
+
+CURRENT SETS
+  lhb_rajdhani - LHB Rajdhani coaches (EOG power cars, First AC, Second AC, Pantry Car, Third AC). Used by Simhapuri Express and the Rajdhani Express.

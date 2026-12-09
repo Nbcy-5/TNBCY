@@ -12,10 +12,18 @@ namespace TNBCY
     // What it does
     //  - Ballast: angular dark granite (like your photo) with a normal map, so the stones have real relief under the sun.
     //  - Sleepers: grey concrete with pits, dark aggregate and stains (like your photo), exactly 0.6 m apart, with rail pads and clips.
-    //  - No flicker: sleepers are real geometry only within 90 m (they were drawn out to 1700 m and shimmered). The ballast bed now reaches
-    //    below the ground and the camera near plane is larger, so ground and track no longer fight for the same pixels.
+    //  - Stable distance LOD: the far sleeper strip sits below the real sleeper tops (no coplanar z-fighting).
+    //    Coarser sleeper cadence preserves visible cross-ties at long range without forcing unstable high-frequency detail.
     //  - Points: the grey boxes are gone. The crossing now has a V-shaped cast frog with a polished top between the wing rails and check rails.
     //  - Grass tufts and small stones beside the track (not on platforms, not on the other track).
+    //  - v48: the small stones beside the track are now small light grey granite chips (they were big dark grey blobs).
+    //  - v50: sleepers that were missing in places are fixed. The close and middle sleepers are now built in small pieces of
+    //    RTSleeperPiece (40) sleepers, with fixed hand-over distances (full sleeper 0 - 18 m, middle sleeper 18 - 150 m, far tiers from 90 m),
+    //    so there is no gap between the levels of detail whatever the graphics level is. Before, one block of 220 sleepers (132 m) was shown or
+    //    hidden as a whole by the distance to its centre, and the hide distance changed with the graphics level, which left gaps with no sleepers.
+    //  - Track look update (MainTrackV30.cs): the ballast crown height is RTBallastCrown (sleepers sit about 75 - 80 % in the ballast; the ballast
+    //    between the rails is 3 cm lower so the sleeper middles show), the top of the rail head is its own lighter mesh (shiny close up, matte
+    //    further away), the ground between parallel tracks is filled with ballast, and no grass tufts grow there.
     public partial class Main
     {
         // ------------------------------------------------------------------ procedural textures
@@ -192,7 +200,7 @@ namespace TNBCY
                 AlbedoTexture = RTTexture(c.Albedo, c.Size, false), NormalEnabled = true, NormalTexture = RTTexture(c.Normal, c.Size, true), NormalScale = 1.1f,
                 Roughness = .95f, VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic
             };
-            rtFarRail = new StandardMaterial3D { AlbedoColor = new Color(.30f, .26f, .23f), Metallic = 0f, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };   // matte iron, never reflects the sky
+            rtFarRail = new StandardMaterial3D { AlbedoColor = new Color(.40f, .39f, .36f), Metallic = 0f, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };   // matte iron, never reflects the sky
             rtSleeperBedMat = TexMat(ProcTex.SleeperBed());
         }
 
@@ -219,6 +227,14 @@ void fragment() {
     ROUGHNESS = 0.96;
 }";
 
+        MultiMesh RTMultiMeshLod(Mesh mesh, Material material, int count, float begin, float end)
+        {
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = count };
+            var instance = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = material };
+            AddChild(instance); Lod(instance, begin, end);
+            return mm;
+        }
+
         // ------------------------------------------------------------------ ballast bed and rails
         // Same as BuildRibbons, but the bed has a buried skirt (no gap or z-fight with the ground) and tangents for the normal map.
         void RTRibbons(TEdge e)
@@ -236,47 +252,51 @@ void fragment() {
                 int i1 = i0 + 1; while (i1 < ss.Count - 1 && ss[i1] - ss[i0] < 150f) i1++;      // v26: 150 m pieces, so the level of detail switches in small steps
                 var bed = new SurfaceTool(); bed.Begin(Mesh.PrimitiveType.Triangles);
                 var rail = new SurfaceTool(); rail.Begin(Mesh.PrimitiveType.Triangles);
+                var tread = new SurfaceTool(); tread.Begin(Mesh.PrimitiveType.Triangles);       // top of the rail head (own mesh, lighter and a little shiny)
                 var far1 = new SurfaceTool(); far1.Begin(Mesh.PrimitiveType.Triangles);
                 var far2 = new SurfaceTool(); far2.Begin(Mesh.PrimitiveType.Triangles);
                 var far3 = new SurfaceTool(); far3.Begin(Mesh.PrimitiveType.Triangles);
-                var sbed = new SurfaceTool(); sbed.Begin(Mesh.PrimitiveType.Triangles); bool anySbed = false;
                 for (int i = i0; i < i1; i++)
                 {
                     float sa = ss[i], sb = ss[i + 1];
                     Vector3 p0 = e.PosAt(sa), p1 = e.PosAt(sb), r0 = Right(e.DirAt(sa)), r1 = Right(e.DirAt(sb)), up = Vector3.Up;
-                    const float tw = 1.72f, bw = 2.15f, h = .40f, dp = -.18f;
+                    // The ballast crown height is RTBallastCrown (MainTrackV30.cs); the sleeper tops stay where they were, so the sleepers sit deep in the ballast.
+                    const float tw = 1.72f, bw = 2.15f, h = RTBallastCrown, dp = -.18f;
                     Vector3 nl = (-r0 * h + up * (bw - tw)).Normalized(), nr = (r0 * h + up * (bw - tw)).Normalized();
                     float ua = (sa + uvOff) * .5f, ub = (sb + uvOff) * .5f;       // v24: texture phase continues across piece joints
                     Color cToe = new Color(.50f, .44f, .37f), cShl = new Color(.80f, .75f, .68f), cOut = new Color(.95f, .93f, .90f), cGrs = new Color(.46f, .43f, .40f), cMid = new Color(.68f, .65f, .60f);
                     RTBand(bed, p0 - r0 * (bw + .25f) + up * dp, p0 - r0 * bw, p1 - r1 * (bw + .25f) + up * dp, p1 - r1 * bw, nl, -(bw + .25f) * .5f, -bw * .5f, ua, ub, cToe, cToe);
                     RTBand(bed, p0 - r0 * bw, p0 - r0 * tw + up * h, p1 - r1 * bw, p1 - r1 * tw + up * h, nl, -bw * .5f, -tw * .5f, ua, ub, cToe, cShl);
                     float[] la = { -tw, -1.30f, -RailG, -.45f, .45f, RailG, 1.30f, tw };
+                    float[] lh = { h, h, h, h - RTBallastDip, h - RTBallastDip, h, h, h };      // the ballast between the rails is a little lower, so the middle of the sleepers shows
                     Color[] lc = { cShl, cOut, cGrs, cMid, cMid, cGrs, cOut, cShl };            // grease and dark stone right under the rails
                     for (int bi = 0; bi < la.Length - 1; bi++)
-                        RTBand(bed, p0 + r0 * la[bi] + up * h, p0 + r0 * la[bi + 1] + up * h, p1 + r1 * la[bi] + up * h, p1 + r1 * la[bi + 1] + up * h, up, la[bi] * .5f, la[bi + 1] * .5f, ua, ub, lc[bi], lc[bi + 1]);
+                        RTBand(bed, p0 + r0 * la[bi] + up * lh[bi], p0 + r0 * la[bi + 1] + up * lh[bi + 1], p1 + r1 * la[bi] + up * lh[bi], p1 + r1 * la[bi + 1] + up * lh[bi + 1], up, la[bi] * .5f, la[bi + 1] * .5f, ua, ub, lc[bi], lc[bi + 1]);
                     RTBand(bed, p0 + r0 * tw + up * h, p0 + r0 * bw, p1 + r1 * tw + up * h, p1 + r1 * bw, nr, tw * .5f, bw * .5f, ua, ub, cShl, cToe);
                     RTBand(bed, p0 + r0 * bw, p0 + r0 * (bw + .25f) + up * dp, p1 + r1 * bw, p1 + r1 * (bw + .25f) + up * dp, nr, bw * .5f, (bw + .25f) * .5f, ua, ub, cToe, cToe);
                     if (!(e.Turnout && (sb <= e.SkipStart + 20f || sa >= e.Length - e.SkipEnd - 20f)))      // v26: distant sleepers are a texture on a strip over the ballast
                     {
-                        float sy = h + .035f;
-                        Strip(sbed, p0 - r0 * 1.375f + up * sy, p0 + r0 * 1.375f + up * sy, p1 - r1 * 1.375f + up * sy, p1 + r1 * 1.375f + up * sy, up, 0f, 1f, sa / sStep, sb / sStep);
-                        anySbed = true;
+                        // Keep this distance-only sleeper surface below the real sleeper tops and rail feet.
+                        // This removes the coplanar overlap that caused shimmer while stopped or moving.
+                        float sy = h + .015f;
+                        Vector3 a0 = p0 - r0 * 1.375f + up * sy, b0 = p0 + r0 * 1.375f + up * sy;
+                        Vector3 a1 = p1 - r1 * 1.375f + up * sy, b1 = p1 + r1 * 1.375f + up * sy;
                     }
                     for (int side = -1; side <= 1; side += 2)
                     {
-                        if (e.Turnout && side > 0 && ((e.SkipStart > 0f && sb <= TongueLen) || (e.SkipEnd > 0f && sa >= e.Length - TongueLen))) continue;
-                        RailExtrude(rail, p0, p1, r0, r1, side * RailG, -side);
+                        if (e.Turnout && ((e.SkipStart > 0f && sb <= TongueLen && side == e.InnerStart) || (e.SkipEnd > 0f && sa >= e.Length - TongueLen && side == e.InnerEnd))) continue;   // v5.29: the inner rail can be either side (crossovers lead right)
+                        RTRailExtrude(rail, tread, p0, p1, r0, r1, side * RailG, -side);
                         float fx = side * RailG;      // v26: flat dark-iron strips for the distance; wider the further away, so a rail never shrinks below a pixel
                         RTFarStrip(far1, p0, p1, r0, r1, fx, .10f); RTFarStrip(far2, p0, p1, r0, r1, fx, .30f); RTFarStrip(far3, p0, p1, r0, r1, fx, .60f);
                     }
                 }
                 bed.GenerateTangents();
                 var mb = new MeshInstance3D { Mesh = bed.Commit(), MaterialOverride = matGravel }; AddChild(mb); Far(mb, 2600f);
-                var mr = new MeshInstance3D { Mesh = rail.Commit(), MaterialOverride = matRail }; AddChild(mr); Lod(mr, 0f, 200f);
+                var mr = new MeshInstance3D { Mesh = rail.Commit(), MaterialOverride = matRail }; AddChild(mr); Lod(mr, 0f, 140f);
+                RTAddTread(tread.Commit());      // rail head top: shiny up to 45 m, matte from 45 to 140 m (MainTrackV30.cs)
                 var m1 = new MeshInstance3D { Mesh = far1.Commit(), MaterialOverride = rtFarRail }; AddChild(m1); Lod(m1, 140f, 520f);
-                var m2 = new MeshInstance3D { Mesh = far2.Commit(), MaterialOverride = rtFarRail }; AddChild(m2); Lod(m2, 440f, 1150f);
-                var m3 = new MeshInstance3D { Mesh = far3.Commit(), MaterialOverride = rtFarRail }; AddChild(m3); Lod(m3, 1000f, 2600f);
-                if (anySbed) { var msb = new MeshInstance3D { Mesh = sbed.Commit(), MaterialOverride = rtSleeperBedMat }; AddChild(msb); Lod(msb, 90f, 450f); }
+                var m2 = new MeshInstance3D { Mesh = far2.Commit(), MaterialOverride = rtFarRail }; AddChild(m2); Lod(m2, 520f, 1150f);
+                var m3 = new MeshInstance3D { Mesh = far3.Commit(), MaterialOverride = rtFarRail }; AddChild(m3); Lod(m3, 1150f, 2600f);
                 i0 = i1;
             }
         }
@@ -284,7 +304,7 @@ void fragment() {
         // Flat strip lying on the top of a rail (used only far away).
         static void RTFarStrip(SurfaceTool st, Vector3 p0, Vector3 p1, Vector3 r0, Vector3 r1, float xc, float hw)
         {
-            Vector3 up = Vector3.Up * .60f;
+            Vector3 up = Vector3.Up * .615f;
             Strip(st, p0 + r0 * (xc - hw) + up, p0 + r0 * (xc + hw) + up, p1 + r1 * (xc - hw) + up, p1 + r1 * (xc + hw) + up, Vector3.Up, 0f, 1f, 0f, 1f);
         }
 
@@ -338,16 +358,102 @@ void fragment() {
             var green = Mat(new Color(.15f, .35f, .22f)); var dark = Mat(new Color(.12f, .12f, .14f));
             foreach (var n in sc.Graph.Switches)
             {
-                var main = n.Outs[0]; var lp = n.Outs[1]; Vector3 d = main.DirAt(0f), r = Right(d);
-                Box(this, n.Pos + r * 3.0f + Vector3.Up * .45f, Basis.LookingAt(d, Vector3.Up), new Vector3(.5f, .9f, .7f), green);       // point machine
-                Box(this, n.Pos + r * 2.2f + Vector3.Up * .3f, Basis.LookingAt(d, Vector3.Up), new Vector3(1.8f, .08f, .15f), dark);      // drive rod
-                Vector3 ra = Right(lp.DirAt(0f));
-                RailPiece(lp.PosAt(0f) + ra * RailG, lp.PosAt(TongueLen) + Right(lp.DirAt(TongueLen)) * RailG);   // switch rail of the loop line
-                Box(this, lp.PosAt(2.5f) + Vector3.Up * .42f, Basis.LookingAt(lp.DirAt(2.5f), Vector3.Up), new Vector3(2.0f, .05f, .12f), dark);   // stretcher bar
-                if (lp.Turnout && lp.SkipStart > 0f) RTAddFrog(lp, lp.SkipStart, main, Mathf.Min(lp.SkipStart, main.Length));
+                if (n.Outs == null || n.Outs.Count < 2) continue;
+                var main = n.Outs[0]; Vector3 d = main.DirAt(0f), r = Right(d);
+                // Every branch after MAIN is a separate turnout route. Drawing only Outs[1]
+                // left later ladder legs without blades or frog hardware.
+                for (int branchIndex = 1; branchIndex < n.Outs.Count; branchIndex++)
+                {
+                    var lp = n.Outs[branchIndex];
+                    if (lp == null || !lp.Turnout) continue; // a non-turnout reverse merge uses the forward edge's single physical frog; no duplicate point machine
+                    if (main.Virtual && !lp.Crossover) continue; // hidden twin points are represented by the physical-direction turnout
+
+                    float ms = Mathf.Abs(lp.InnerStart) > .1f ? lp.InnerStart : 1f;
+                    // Keep each point machine and its short drive link outside every neighbouring rail envelope.
+                    float preferredSide = -3.0f * ms;
+                    float machineSide = FxFindSafeSide(main, 0f, preferredSide, 3.25f, 18f, 2.0f);
+                    if (Mathf.Abs(machineSide) < .1f) machineSide = preferredSide >= 0f ? 28f : -28f;
+                    Vector3 branchShift = d * ((branchIndex - 1) * 1.25f);
+                    Vector3 machinePos = n.Pos - r * machineSide + branchShift;
+                    Box(this, machinePos + Vector3.Up * .45f, Basis.LookingAt(d, Vector3.Up), new Vector3(.5f, .9f, .7f), green);
+
+                    Vector3 towardSwitch = (n.Pos + branchShift - machinePos).Normalized();
+                    Vector3 rodPos = machinePos + towardSwitch * .45f;
+                    Box(this, rodPos + Vector3.Up * .3f, Basis.LookingAt(d, Vector3.Up), new Vector3(.65f, .08f, .12f), dark);
+
+                    Vector3 ra = Right(lp.DirAt(0f));
+                    RailPiece(lp.PosAt(0f) + ra * (RailG * lp.InnerStart),
+                              lp.PosAt(TongueLen) + Right(lp.DirAt(TongueLen)) * (RailG * lp.InnerStart));
+                    Box(this, lp.PosAt(2.5f) + Vector3.Up * .42f, Basis.LookingAt(lp.DirAt(2.5f), Vector3.Up),
+                        new Vector3(2.0f, .05f, .12f), dark);
+                    if (lp.Turnout && lp.SkipStart > 0f)
+                        RTAddFrog(lp, lp.SkipStart, main, Mathf.Min(lp.SkipStart, main.Length));
+                }
             }
+            // Draw the merge-end frog/check rails for every turnout edge, in both running directions.
             foreach (var e in sc.Graph.Edges.Values)
-                if (e.Turnout && e.SkipEnd > 0f) { var m = MainOf(e, false); if (m != null) RTAddFrog(e, e.Length - e.SkipEnd, m, Mathf.Max(0f, m.Length - e.SkipEnd)); }
+                if (e.Turnout && e.SkipEnd > 0f)
+                {
+                    var m = MainOf(e, false);
+                    if (m != null) RTAddFrog(e, e.Length - e.SkipEnd, m, Mathf.Max(0f, m.Length - e.SkipEnd));
+                }
+            try { RTCrossoverFrogs(); } catch (System.Exception ex) { GD.PrintErr("Crossover crossing frogs not added: " + ex.Message); }
+            // v5.78: diamond crossings between ordinary tracks and any placed by hand in Data/diamonds.json
+            try { RTPlainCrossings(); RTDataDiamonds(); } catch (System.Exception ex) { GD.PrintErr("Diamond crossings not added: " + ex.Message); }
+        }
+
+        static float RTCross2(Vector2 a, Vector2 b) { return a.X * b.Y - a.Y * b.X; }
+
+        static bool RTSegmentCrossing(Vector3 a, Vector3 b, Vector3 c, Vector3 d, out float ta, out float tb)
+        {
+            Vector2 p = new Vector2(a.X, a.Z), r = new Vector2(b.X - a.X, b.Z - a.Z);
+            Vector2 q = new Vector2(c.X, c.Z), v = new Vector2(d.X - c.X, d.Z - c.Z);
+            float den = RTCross2(r, v);
+            ta = 0f; tb = 0f;
+            if (Mathf.Abs(den) < 0.0001f) return false;
+            Vector2 qp = q - p;
+            ta = RTCross2(qp, v) / den;
+            tb = RTCross2(qp, r) / den;
+            return ta >= 0f && ta <= 1f && tb >= 0f && tb <= 1f;
+        }
+
+        void RTCrossoverFrogs()
+        {
+            if (sc == null || sc.Graph == null) return;
+            var edges = new List<TEdge>(sc.Graph.Edges.Values);
+            var seen = new HashSet<string>(); int count = 0;
+            for (int i = 0; i < edges.Count; i++)
+            {
+                TEdge e = edges[i];
+                if (e == null || !e.Crossover || e.Virtual || e.Pts.Count < 2) continue;
+                for (int j = 0; j < edges.Count; j++)
+                {
+                    TEdge m = edges[j];
+                    if (m == null || m == e || m.Virtual || m.Pts.Count < 2 || m.BaseId == e.BaseId) continue;
+                    if (m.Crossover && string.CompareOrdinal(m.Id, e.Id) < 0) continue;
+                    for (int a = 0; a + 1 < e.Pts.Count; a++)
+                    {
+                        Vector3 a0 = e.Pts[a], a1 = e.Pts[a + 1]; float aLen = a0.DistanceTo(a1);
+                        if (aLen < 0.1f) continue;
+                        for (int b = 0; b + 1 < m.Pts.Count; b++)
+                        {
+                            float ta, tb; Vector3 b0 = m.Pts[b], b1 = m.Pts[b + 1];
+                            if (!RTSegmentCrossing(a0, a1, b0, b1, out ta, out tb)) continue;
+                            float se = e.Cum[a] + ta * aLen;
+                            float sm = m.Cum[b] + tb * b0.DistanceTo(b1);
+                            if (se < 18f || e.Length - se < 18f || sm < 18f || m.Length - sm < 18f) continue;
+                            Vector3 pe = e.PosAt(se), pm = m.PosAt(sm);
+                            if (pe.DistanceTo(pm) > 0.75f) continue;
+                            Vector3 de = e.DirAt(se), dm = m.DirAt(sm);
+                            if (Mathf.Abs(de.X * dm.Z - de.Z * dm.X) < 0.10f) continue;
+                            string key = e.Id + "|" + m.Id + "|" + Mathf.RoundToInt(pe.X * 2f) + "|" + Mathf.RoundToInt(pe.Z * 2f);
+                            if (!seen.Add(key)) continue;
+                            RTDiamond(e, se, m, sm); count++;      // v5.78: a full diamond crossing (four cast crossings and check rails) instead of a single frog
+                        }
+                    }
+                }
+            }
+            GD.Print("Diamond crossings at crossover intersections: " + count);
         }
 
         float RTZoneStart(TEdge e, TEdge m)
@@ -369,6 +475,7 @@ void fragment() {
 
         float MastPlace(TEdge e, float s)
         {
+            if (e.Virtual || e.Crossover) return -1f;                    // v5.29: no masts on a crossover (it lies between the mains) or on a hidden twin
             if (e.Turnout && NearMainLine(e.PosAt(s), e, 5.5f)) return -1f;
             for (int k = 0; k <= 20; k++)
             {
@@ -409,63 +516,228 @@ void fragment() {
             return false;
         }
 
+
+        // A turnout's shared zone uses one long bearer supporting both tracks.
+        // The two ordinary sleeper rows are suppressed in this zone, so no sleepers overlap.
+        sealed class RTFanZone
+        {
+            public TEdge Turnout, Main;
+            public float Length;
+            public bool AtStart;
+        }
+
+        List<RTFanZone> RTFindFanZones()
+        {
+            var zones = new List<RTFanZone>();
+            foreach (var e in sc.Graph.Edges.Values)
+            {
+                if (!e.Turnout) continue;
+                var startMain = MainOf(e, true);
+                if (startMain != null)
+                {
+                    float len = RTZoneStart(e, startMain);
+                    if (len > RTSleeperSpacing)
+                        zones.Add(new RTFanZone { Turnout = e, Main = startMain, Length = len, AtStart = true });
+                }
+                var endMain = MainOf(e, false);
+                if (endMain != null)
+                {
+                    float len = RTZoneEnd(e, endMain);
+                    if (len > RTSleeperSpacing)
+                        zones.Add(new RTFanZone { Turnout = e, Main = endMain, Length = len, AtStart = false });
+                }
+            }
+            return zones;
+        }
+
+        bool RTInFanZone(TEdge edge, float s, List<RTFanZone> zones)
+        {
+            foreach (var z in zones)
+            {
+                bool viaTwin = z.Main != null && z.Main.Virtual && edge == z.Main.Twin;      // v5.29: the main is a hidden twin: its real rails are the twin's, run the other way
+                if (edge != z.Turnout && edge != z.Main && !viaTwin) continue;
+                float edgeLength = edge.Length;
+                bool atStart = viaTwin ? !z.AtStart : z.AtStart;
+                if (atStart && s <= z.Length + RTSleeperSpacing * .5f) return true;
+                if (!atStart && s >= edgeLength - z.Length - RTSleeperSpacing * .5f) return true;
+            }
+            return false;
+        }
+
+        void RTBuildFanSleepers(RTFanZone zone)
+        {
+            var bodies = new List<Transform3D>();
+            var fittings = new List<Transform3D>();
+            int count = Mathf.Max(1, Mathf.RoundToInt(zone.Length / RTSleeperSpacing));
+            float step = zone.Length / count;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (i + .5f) * step;
+                float es = zone.AtStart ? t : zone.Turnout.Length - t;
+                float ms = zone.AtStart ? t : zone.Main.Length - t;
+                Vector3 ep = zone.Turnout.PosAt(es), mp = zone.Main.PosAt(ms);
+                Vector3 ed = zone.Turnout.DirAt(es), md = zone.Main.DirAt(ms);
+                Vector3 averageDir = md + ed;
+                averageDir.Y = 0f;
+                if (averageDir.LengthSquared() < 1e-5f) averageDir = md;
+                averageDir = averageDir.Normalized();
+                Basis bearerBasis = Basis.LookingAt(averageDir, Vector3.Up);
+                Vector3 axis = bearerBasis.X;
+                Vector3[] railSeats =
+                {
+                    mp - Right(md) * RailG, mp + Right(md) * RailG,
+                    ep - Right(ed) * RailG, ep + Right(ed) * RailG
+                };
+                float min = float.MaxValue, max = float.MinValue;
+                foreach (var seat in railSeats)
+                {
+                    float projection = seat.Dot(axis);
+                    min = Mathf.Min(min, projection);
+                    max = Mathf.Max(max, projection);
+                }
+                float bearerWidth = Mathf.Max(2.75f, max - min + .55f);
+                Vector3 center = (mp + ep) * .5f;
+                center += axis * ((min + max) * .5f - center.Dot(axis));
+                center += Vector3.Up * .345f;
+                bodies.Add(Xf(bearerBasis, center, new Vector3(bearerWidth, .21f, .26f)));
+
+                // A shared bearer has a fitting at each distinct rail seat; coincident rails get one fitting only.
+                var usedSeats = new List<Vector3>();
+                Basis mainBasis = Basis.LookingAt(md, Vector3.Up);
+                Basis loopBasis = Basis.LookingAt(ed, Vector3.Up);
+                for (int rail = 0; rail < 4; rail++)
+                {
+                    Vector3 seat = railSeats[rail];
+                    bool duplicate = false;
+                    foreach (var used in usedSeats)
+                        if (used.DistanceTo(seat) < .22f) { duplicate = true; break; }
+                    if (duplicate) continue;
+                    usedSeats.Add(seat);
+                    Basis seatBasis = rail < 2 ? mainBasis : loopBasis;
+                    fittings.Add(Xf(seatBasis, seat + Vector3.Up * .445f, Vector3.One));
+                }
+            }
+
+            if (bodies.Count == 0) return;
+            var close = RTMultiMeshLod(rtSleeperLod, matConcrete, bodies.Count, 0f, 18f);
+            var middle = RTMultiMeshLod(rtSleeperLod, matConcrete, bodies.Count, 18f, 150f);
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                close.SetInstanceTransform(i, bodies[i]);
+                middle.SetInstanceTransform(i, bodies[i]);
+            }
+
+            var farNear = new List<Transform3D>();
+            var farMid = new List<Transform3D>();
+            var farFar = new List<Transform3D>();
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                var low = new Transform3D(bodies[i].Basis, bodies[i].Origin - Vector3.Up * .015f);
+                if (i % 2 == 0) farNear.Add(low);
+                if (i % 4 == 0) farMid.Add(low);
+                if (i % 8 == 0) farFar.Add(low);
+            }
+            var fn = RTMultiMeshLod(rtSleeperLod, matConcrete, farNear.Count, 90f, 480f);
+            for (int i = 0; i < farNear.Count; i++) fn.SetInstanceTransform(i, farNear[i]);
+            var fm = RTMultiMeshLod(rtSleeperLod, matConcrete, farMid.Count, 480f, 1250f);
+            for (int i = 0; i < farMid.Count; i++) fm.SetInstanceTransform(i, farMid[i]);
+            var ff = RTMultiMeshLod(rtSleeperLod, matConcrete, farFar.Count, 1250f, 2600f);
+            for (int i = 0; i < farFar.Count; i++) ff.SetInstanceTransform(i, farFar[i]);
+
+            if (fittings.Count > 0)
+            {
+                var fit = RTMultiMeshLod(fitMesh, matFit, fittings.Count, 0f, 55f);
+                for (int i = 0; i < fittings.Count; i++) fit.SetInstanceTransform(i, fittings[i]);
+            }
+        }
+
         void BuildRealTrack()
         {
             RTMaterials();
             MakeTrackMeshes();
             RTV24Init();                                            // v24: N26-style sleeper and rail fastening
+            RTV28Init();                                            // v28 base track materials
+            RTV29Init();                                            // v29: rounded rail profile, muddy ballast, gently bowed sleepers
             RTFixJoints();                                          // v23: both pieces share one direction at every joint
             var min = new Vector3(1e9f, 0, 1e9f); var max = new Vector3(-1e9f, 0, -1e9f);
+            var fanZones = RTFindFanZones();
             foreach (var e in sc.Graph.Edges.Values)
             {
-                RTRibbons(e); RTFormation(e);
-                // points area: where a loop line is closer than 3.2 m to its main line the sleepers are long and carry both tracks
-                TEdge mS = null, mE = null; float zS = 0f, zE = 0f;
-                if (e.Turnout)
-                {
-                    if (e.SkipStart > 0f) { mS = MainOf(e, true); if (mS != null) zS = RTZoneStart(e, mS); }
-                    if (e.SkipEnd > 0f) { mE = MainOf(e, false); if (mE != null) zE = RTZoneEnd(e, mE); }
-                }
-                var fanT = new List<Transform3D>(); var fanC = new List<Color>();
+                RTRibbons(e); RTFormation(e); RTGapFill(e);
+                // Each track edge gets its own sleeper across its own rail pair.
+                // Do not create shared/fan sleepers between adjacent tracks at turnouts.
                 int cnt = Mathf.Max(1, Mathf.RoundToInt(e.Length / RTSleeperSpacing)); float slStep = e.Length / cnt;   // v23: even spacing, no odd gap at piece joints
                 for (int c0 = 0; c0 < cnt; c0 += 220)
                 {
                     int cn = Mathf.Min(220, cnt - c0);
                     var tl = new List<Transform3D>(); var cl = new List<Color>(); var fl = new List<Transform3D>();
+                    // Sleeper-top granite chips are supplied by the camera-streamed angular-chip system in MainBallastRocks.cs.
+                var lodNear = new List<Transform3D>(); var lodMid = new List<Transform3D>(); var lodFar = new List<Transform3D>();
                     for (int k = 0; k < cn; k++)
                     {
                         float st = (c0 + k + .5f) * slStep; if (st > e.Length) break;
+                        if (RTInFanZone(e, st, fanZones)) continue;
                         var p = e.PosAt(st); var q = Basis.LookingAt(e.DirAt(st), Vector3.Up);
                         min = min.Min(p); max = max.Max(p); if ((c0 + k) % 60 == 0) trackPts.Add(p);
                         float shade = .86f + .24f * RTHash(c0 + k, 11, 3);
-                        TEdge mm = null; float tm = 0f;
-                        if (mS != null && st < zS) { mm = mS; tm = Mathf.Min(st, mS.Length); }
-                        else if (mE != null && st > e.Length - zE) { mm = mE; tm = Mathf.Max(0f, mE.Length - (e.Length - st)); }
-                        if (mm != null)
-                        {
-                            var mq = Basis.LookingAt(mm.DirAt(tm), Vector3.Up); Vector3 pm = mm.PosAt(tm), pl = e.PosAt(st);
-                            float off = (pl - pm).Dot(mq.X);
-                            fanT.Add(Xf(mq, pm + mq.X * (off * .5f) + Vector3.Up * .335f, new Vector3(Mathf.Abs(off) + 2.75f, .21f, .26f)));
-                            fanC.Add(new Color(shade, shade * .99f, shade * .96f));
-                            continue;
-                        }
-                        Vector3 sp = p + Vector3.Up * .33f;
-                        tl.Add(Xf(q, sp, new Vector3(2.75f, .21f, .26f))); cl.Add(new Color(shade, shade * .99f, shade * .96f));
+                        Vector3 sp = p + Vector3.Up * .345f;
+                        var sleeperXf = Xf(q, sp, new Vector3(2.75f, .21f, .26f));
+                        tl.Add(sleeperXf); cl.Add(new Color(shade, shade * .99f, shade * .96f));
+                        int sleeperIndex = c0 + k;
+                        if (sleeperIndex % 2 == 0) lodNear.Add(sleeperXf);
+                        if (sleeperIndex % 4 == 0) lodMid.Add(sleeperXf);
+                        if (sleeperIndex % 8 == 0) lodFar.Add(sleeperXf);
                         fl.Add(Xf(q, sp + q.Y * .1f - q.X * RailG, Vector3.One)); fl.Add(Xf(q, sp + q.Y * .1f + q.X * RailG, Vector3.One));
                     }
                     if (tl.Count == 0) continue;
-                    var slp = MM(rtSleeperN26, matConcrete, tl.Count, 90f, true); var fit = MM(fitMesh, matFit, fl.Count, 55f);
-                    for (int i = 0; i < tl.Count; i++) { slp.SetInstanceTransform(i, tl[i]); slp.SetInstanceColor(i, cl[i]); }
-                    for (int i = 0; i < fl.Count; i++) fit.SetInstanceTransform(i, fl[i]);
+                    // v50: the close sleepers (full shape with clips, 0 - 18 m), the middle sleepers (same curved shape, fewer segments, 18 - 150 m)
+                    // and the rail fittings are built in small pieces of RTSleeperPiece sleepers (about 24 m). Each piece is shown or hidden by the
+                    // distance to its own centre, so the hand-over between the levels is exact (the full sleeper ends at the distance where the
+                    // middle one starts) and does not depend on the graphics level. The far tiers below start at 90 m and sit 1.5 cm lower, so they
+                    // never flicker against the middle sleepers where they overlap, and they close every gap beyond the middle tier.
+                    for (int pb = 0; pb < tl.Count; pb += RTSleeperPiece)
+                    {
+                        int pn = Mathf.Min(RTSleeperPiece, tl.Count - pb);
+                        var pSlp = RTMultiMeshLodColor(rtSleeperN26, matConcrete, pn, 0f, RTSleeperNearRange);
+                        var pMid = RTMultiMeshLodColor(rtSleeperMid, matConcrete, pn, RTSleeperNearRange, 150f);
+                        var pFit = RTMultiMeshLod(fitMesh, matFit, pn * 2, 0f, 55f);
+                        for (int pk = 0; pk < pn; pk++)
+                        {
+                            pSlp.SetInstanceTransform(pk, tl[pb + pk]); pSlp.SetInstanceColor(pk, cl[pb + pk]);
+                            pMid.SetInstanceTransform(pk, tl[pb + pk]); pMid.SetInstanceColor(pk, cl[pb + pk]);
+                            pFit.SetInstanceTransform(pk * 2, fl[(pb + pk) * 2]); pFit.SetInstanceTransform(pk * 2 + 1, fl[(pb + pk) * 2 + 1]);
+                        }
+                    }
+                    // v51: keep distant LOD batches small too. Large far-tier MultiMeshes used to span
+                    // the entire 220-sleeper section, so their visibility-range AABB could cross the
+                    // camera range in one jump and hide a long run of sleepers at once.
+                    // Partition every far tier by the same small sleeper pieces; geometry, spacing,
+                    // materials and distance windows remain unchanged.
+                    for (int pb = 0; pb < tl.Count; pb += RTSleeperPiece)
+                    {
+                        int pn = Mathf.Min(RTSleeperPiece, tl.Count - pb);
+                        var pFarNear = new List<Transform3D>();
+                        var pFarMid = new List<Transform3D>();
+                        var pFarFar = new List<Transform3D>();
+                        for (int pk = 0; pk < pn; pk++)
+                        {
+                            int sleeperIndex = c0 + pb + pk;
+                            var sleeper = tl[pb + pk];
+                            if (sleeperIndex % 2 == 0) pFarNear.Add(sleeper);
+                            if (sleeperIndex % 4 == 0) pFarMid.Add(sleeper);
+                            if (sleeperIndex % 8 == 0) pFarFar.Add(sleeper);
+                        }
+                        var pFarNearMm = RTMultiMeshLod(rtSleeperFar1, matConcrete, pFarNear.Count, 90f, 480f);
+                        for (int i = 0; i < pFarNear.Count; i++) pFarNearMm.SetInstanceTransform(i, pFarNear[i]);
+                        var pFarMidMm = RTMultiMeshLod(rtSleeperFar1, matConcrete, pFarMid.Count, 480f, 1250f);
+                        for (int i = 0; i < pFarMid.Count; i++) pFarMidMm.SetInstanceTransform(i, pFarMid[i]);
+                        var pFarFarMm = RTMultiMeshLod(rtSleeperFar2, matConcrete, pFarFar.Count, 1250f, 2600f);
+                        for (int i = 0; i < pFarFar.Count; i++) pFarFarMm.SetInstanceTransform(i, pFarFar[i]);
+                    }
                 }
-                if (fanT.Count > 0)
-                {
-                    var fan = MM(sleeperMesh, matConcrete, fanT.Count, 160f, true);
-                    for (int i = 0; i < fanT.Count; i++) { fan.SetInstanceTransform(i, fanT[i]); fan.SetInstanceColor(i, fanC[i]); }
-                }
-
                 RTBuildOHE(e);                                       // v23: realistic 25 kV overhead line
             }
+            foreach (var zone in fanZones) RTBuildFanSleepers(zone);
             foreach (var e in sc.Graph.Edges.Values) if (e.Turnout) BuildJoints(e);
             RTTurnouts();
             var c = (min + max) * .5f;
@@ -529,6 +801,7 @@ void fragment() {
                     RTAddCenter(p + r * 1.8f); RTAddCenter(p + r * 3.5f); RTAddCenter(p + r * 5.2f);
                 }
             }
+            RTGapGridEnsure();      // used to keep grass tufts out of the ballast between parallel tracks
             var tuft = RTTuftMesh();
             var grassMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             var rockMesh = new SphereMesh { Radius = .5f, Height = 1f, RadialSegments = 6, Rings = 3 };
@@ -540,13 +813,15 @@ void fragment() {
                 for (float s = 0f; s < e.Length; s += 1.3f)
                 {
                     Vector3 c = e.PosAt(s), r = Right(e.DirAt(s)); int ck = (int)(s / 300f);
+                    float gdR, gdL; TEdge geR, geL;
+                    RTGapNearest(e, c, e.DirAt(s), r, out gdR, out geR, out gdL, out geL);
                     for (int side = -1; side <= 1; side += 2)
                     {
                         if (rng.Randf() < .72f)
                         {
                             float lat = 2.75f + Mathf.Pow(rng.Randf(), 1.7f) * 5.5f;
                             Vector3 pos = c + r * (side * lat); pos.Y = -.01f;
-                            if (RTFree(pos, 2.65f))
+                            if (RTFree(pos, 2.65f) && !(side > 0 ? RTInGap(gdR, geR, lat) : RTInGap(gdL, geL, lat)))
                             {
                                 RTChunk ch; if (!grass.TryGetValue(ck, out ch)) { ch = new RTChunk(); grass[ck] = ch; }
                                 float sz = rng.RandfRange(.7f, 1.6f);
@@ -562,10 +837,10 @@ void fragment() {
                             if (RTFree(pos, 2.2f))
                             {
                                 RTChunk ch; if (!rocks.TryGetValue(ck, out ch)) { ch = new RTChunk(); rocks[ck] = ch; }
-                                float sz = rng.RandfRange(.06f, .2f);
+                                float sz = rng.RandfRange(.03f, .09f);                    // v48: small chips (were .06 - .2 m blobs)
                                 var bs = new Basis(Vector3.Up, rng.RandfRange(0f, Mathf.Tau)) * Basis.FromScale(new Vector3(sz * rng.RandfRange(.9f, 1.7f), sz * rng.RandfRange(.45f, .9f), sz * rng.RandfRange(.9f, 1.7f)));
                                 pos.Y = sz * .2f; ch.T.Add(new Transform3D(bs, pos));
-                                float g = rng.RandfRange(.28f, .55f); ch.C.Add(new Color(g, g * .97f, g * .92f));
+                                float g = rng.RandfRange(.66f, .90f); ch.C.Add(new Color(g, g * .995f, g * .985f));   // v48: light grey granite like the ballast photo
                             }
                         }
                     }

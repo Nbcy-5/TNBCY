@@ -1,0 +1,46 @@
+{
+  "include": [],
+  "crossings": [
+    { "id": "LC1", "name": "Level crossing LC1", "edge": "d5", "offsetM": 800, "roadHalfM": 3.2, "spanLeftM": 7, "spanRightM": 11.5 }
+  ],
+  "triggers": [
+    {
+      "id": "LC1-D-CLOSE", "name": "LC1 approach (Down)", "edge": "d5", "offsetM": 150, "lengthM": 20,
+      "mode": "enter", "train": "any", "dir": "D",
+      "actions": [
+        { "type": "crossing", "target": "LC1", "value": "close" },
+        { "type": "message", "who": "player", "text": "Level crossing LC1 ahead: gates closing" }
+      ]
+    },
+    {
+      "id": "LC1-D-OPEN", "name": "LC1 cleared (Down)", "edge": "d5", "offsetM": 790, "lengthM": 20,
+      "mode": "clear", "train": "any", "dir": "D",
+      "actions": [
+        { "type": "crossing", "target": "LC1", "value": "open" }
+      ]
+    },
+    {
+      "id": "LC1-U-CLOSE", "name": "LC1 approach (Up)", "edge": "u12", "offsetM": 100, "lengthM": 20,
+      "mode": "enter", "train": "any", "dir": "U",
+      "actions": [
+        { "type": "crossing", "target": "LC1", "value": "close" },
+        { "type": "message", "who": "player", "text": "Level crossing LC1 ahead: gates closing" }
+      ]
+    },
+    {
+      "id": "LC1-U-OPEN", "name": "LC1 cleared (Up)", "edge": "u12", "offsetM": 690, "lengthM": 20,
+      "mode": "clear", "train": "any", "dir": "U",
+      "actions": [
+        { "type": "crossing", "target": "LC1", "value": "open" }
+      ]
+    },
+    {
+      "id": "EXAMPLE-HOLD-D5", "name": "Example: hold signal D5 at red for 20 s", "edge": "d11", "offsetM": 50, "lengthM": 20,
+      "enabled": false, "train": "player", "once": true,
+      "actions": [
+        { "type": "signal", "target": "D5", "value": "red", "seconds": 20 },
+        { "type": "message", "text": "Signal D5 held at red for 20 s", "value": "bad" }
+      ]
+    }
+  ]
+}

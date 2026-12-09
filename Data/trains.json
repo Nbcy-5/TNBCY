@@ -1,46 +1,90 @@
 {
- "trains": [
-  {
-   "name": "MEMU 12 coaches",
-   "file": "consist_memu12",
-   "desc": "fast, 258 m",
-   "kind": "MEMU",
-   "coaches": 12
-  },
-  {
-   "name": "DEMU 8 coaches",
-   "file": "consist_demu8",
-   "desc": "short, 172 m",
-   "kind": "DEMU",
-   "coaches": 8
-  },
-  {
-   "name": "Passenger 16 coaches",
-   "file": "consist_passenger16",
-   "desc": "any WAP loco, 395 m",
-   "kind": "Passenger",
-   "coaches": 16
-  },
-  {
-   "name": "Express 20 coaches",
-   "file": "consist_express20",
-   "desc": "any WAP loco, 491 m",
-   "kind": "Express",
-   "coaches": 20
-  },
-  {
-   "name": "Superfast 24 coaches",
-   "file": "consist_superfast24",
-   "desc": "any WAP loco, 585 m",
-   "kind": "Superfast",
-   "coaches": 24
-  },
-  {
-   "name": "WAP-7 + 12 coaches",
-   "file": "consist_demo",
-   "desc": "original, 303 m",
-   "kind": "Express",
-   "coaches": 12
-  }
- ]
+  "trains": [
+    {
+      "name": "Simhapuri Express",
+      "file": "consist_express20",
+      "desc": "Long-distance express passenger service",
+      "kind": "Superfast Express",
+      "coaches": 20,
+      "origin": "Secunderabad Jn",
+      "destination": "Gudur Jn",
+      "locomotive": "WAP-7 VSKP Dusty",
+      "locoId": "wap7_vskp_dust",
+      "platform": 1,
+      "trainNumber": 56718,
+      "routeStartEdge": "d0",
+      "routeStartOffsetM": 765,
+      "routeSection": "Secunderabad Jn → Ghatkesar (playable section)",
+      "coachSet": "lhb_rajdhani"
+    },
+    {
+      "name": "Deccan Express",
+      "file": "consist_passenger16",
+      "desc": "Intercity express passenger service",
+      "kind": "Express",
+      "coaches": 16,
+      "origin": "Kakinada Jn",
+      "destination": "Secunderabad Jn",
+      "locomotive": "WAP-7 Lalaguda",
+      "locoId": "wap7_lalaguda",
+      "platform": 2,
+      "trainNumber": 87623,
+      "routeStartEdge": "u0",
+      "routeStartOffsetM": 670,
+      "routeSection": "Ghatkesar → Secunderabad Jn (Kakinada section not built yet)",
+      "finalStop": "Secunderabad Jn (SC)",
+      "aiPartner": 87625
+    },
+    {
+      "name": "Hyderabad Intercity Passenger",
+      "file": "consist_intercity12",
+      "desc": "Daily intercity passenger service from Moula Ali to Secunderabad Jn",
+      "kind": "Local Passenger",
+      "coaches": 12,
+      "origin": "Moula Ali",
+      "destination": "Secunderabad Jn",
+      "locomotive": "WAP-7 WAP-9 VSKP",
+      "locoId": "wap7_wap9_vskp",
+      "platform": 2,
+      "trainNumber": 87625,
+      "routeStartEdge": "u10",
+      "routeStartOffsetM": 2335.1,
+      "routeSection": "Moula Ali → Secunderabad Jn (playable section)",
+      "days": "Daily",
+      "distanceKm": 6,
+      "departure": "09:30",
+      "arrival": "09:42",
+      "finalStop": "Secunderabad Jn (SC)",
+      "stops": [
+        { "station": "Moula Ali (MLY)", "arr": "", "dep": "09:30" },
+        { "station": "Secunderabad Jn (SC)", "arr": "09:42", "dep": "" }
+      ]
+    },
+    {
+      "name": "Cherlapalli Intercity Passenger",
+      "file": "consist_passenger10",
+      "desc": "Daily intercity passenger service from Secunderabad Jn to Charlapalli",
+      "kind": "Local Passenger",
+      "coaches": 10,
+      "origin": "Secunderabad Jn",
+      "destination": "Charlapalli",
+      "locomotive": "WAP-4 LGD",
+      "locoId": "wap4_lgd",
+      "platform": 4,
+      "trainNumber": 45617,
+      "routeStartEdge": "r~sc_yard_b_seg4",
+      "routeStartOffsetM": 1225,
+      "routeSection": "Secunderabad Jn → Charlapalli (playable section)",
+      "days": "Daily",
+      "distanceKm": 12,
+      "departure": "09:15",
+      "arrival": "09:34",
+      "finalStop": "Charlapalli (CHZ)",
+      "stops": [
+        { "station": "Secunderabad Jn (SC)", "arr": "", "dep": "09:15" },
+        { "station": "Moula Ali (MLY)", "arr": "09:23", "dep": "09:24" },
+        { "station": "Charlapalli (CHZ)", "arr": "09:34", "dep": "" }
+      ]
+    }
+  ]
 }

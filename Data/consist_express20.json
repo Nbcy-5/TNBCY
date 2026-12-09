@@ -1,22 +1,24 @@
 {
- "name": "Express 20 coaches (WAP-7)",
+ "name": "Express 20 coaches (WAP-7 VSKP Dusty)",
  "brakeApplyRate": 0.09,
  "brakeReleaseRate": 0.032,
  "vehicles": [
   {
-   "name": "WAP-7 electric loco",
+   "name": "WAP-7 VSKP Dusty electric loco",
    "count": 1,
    "massTonnes": 123,
-   "lengthM": 20.6,
+   "lengthM": 21.5,
    "brakeForceKn": 150,
    "davisA": 25,
    "davisB": 0.5,
    "davisC": 6,
    "maxSpeedKmh": 130,
-   "colorRgb": 2051740,
+   "colorRgb": 2060124,
    "powered": true,
    "maxPowerKw": 6120,
-   "maxTractiveEffortKn": 258
+   "maxTractiveEffortKn": 258,
+   "model": "wap7_vskp_dust",
+   "bogieCentreM": 6.0
   },
   {
    "name": "Coach",
@@ -31,5 +33,5 @@
    "colorRgb": 9121322
   }
  ],
- "randomElectricLoco": true
+ "randomElectricLoco": false
 }

@@ -12,6 +12,7 @@ namespace TNBCY
         const float MastSpacing = 54f;
         readonly List<GeometryInstance3D> farNodes = new List<GeometryInstance3D>();
         readonly List<float> farBase = new List<float>();
+        readonly Dictionary<GeometryInstance3D, Node3D> visibilityAnchors = new Dictionary<GeometryInstance3D, Node3D>();
         DirectionalLight3D sun;
         int quality = 1;                    // 0 fast, 1 balanced, 2 high, 3 ultra
 
@@ -42,16 +43,48 @@ namespace TNBCY
             var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); f(st); return st.Commit();
         }
 
+        // Generated track/scenery meshes store vertices or MultiMesh transforms in route/world coordinates
+        // while their GeometryInstance3D node stays at the origin. Godot measures visibility ranges from
+        // the node origin by default, which made rails, ballast and scenery disappear as the train travelled
+        // away from (0,0,0). Give each instance a lightweight anchor at the centre of its real bounds.
+        void AnchorVisibility(GeometryInstance3D n)
+        {
+            var bounds = n.GetAabb();
+            if (bounds.Size.LengthSquared() < 0.0001f) return;
+            var anchor = new Node3D();
+            AddChild(anchor);
+            anchor.Position = ToLocal(n.ToGlobal(bounds.GetCenter()));
+            n.VisibilityParent = n.GetPathTo(anchor);
+            visibilityAnchors[n] = anchor;
+        }
+
+        // MultiMesh transforms are assigned after Lod() is called. Recalculate their bounds only
+        // after the complete route, stations and scenery have been generated.
+        void RefreshVisibilityAnchors()
+        {
+            foreach (var pair in visibilityAnchors)
+            {
+                var n = pair.Key;
+                if (!GodotObject.IsInstanceValid(n) || !GodotObject.IsInstanceValid(pair.Value)) continue;
+                var bounds = n.GetAabb();
+                if (bounds.Size.LengthSquared() < 0.0001f) continue;
+                pair.Value.Position = ToLocal(n.ToGlobal(bounds.GetCenter()));
+            }
+        }
+
         void Far(GeometryInstance3D n, float range)
         {
-            n.VisibilityRangeEnd = range * visScale; n.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            AnchorVisibility(n);
+            n.VisibilityRangeEnd = range * visScale;
+            n.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             farNodes.Add(n); farBase.Add(range);
         }
         float visScale = .8f;
 
         // Fixed visibility window (not scaled by the graphics level): detailed geometry up to "end", a simpler version takes over from "begin".
-        static void Lod(GeometryInstance3D n, float begin, float end)
+        void Lod(GeometryInstance3D n, float begin, float end)
         {
+            AnchorVisibility(n);
             if (begin > 0f) n.VisibilityRangeBegin = begin;
             if (end > 0f) n.VisibilityRangeEnd = end;
             n.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -132,9 +165,14 @@ void fragment() {
         // 60 kg flat-bottom rail section (x across, y up from the underside of the foot), counter-clockwise.
         static readonly Vector2[] RailProfile =
         {
-            new Vector2(-.075f, 0f), new Vector2(.075f, 0f), new Vector2(.075f, .012f), new Vector2(.030f, .030f), new Vector2(.0085f, .052f), new Vector2(.0085f, .100f),
-            new Vector2(.0295f, .118f), new Vector2(.036f, .128f), new Vector2(.036f, .158f), new Vector2(.030f, .172f),
-            new Vector2(-.030f, .172f), new Vector2(-.036f, .158f), new Vector2(-.036f, .128f), new Vector2(-.0295f, .118f), new Vector2(-.0085f, .100f), new Vector2(-.0085f, .052f), new Vector2(-.030f, .030f), new Vector2(-.075f, .012f)
+            new Vector2(-.075f, 0f), new Vector2(.075f, 0f), new Vector2(.075f, .012f),
+            new Vector2(.030f, .030f), new Vector2(.0085f, .052f), new Vector2(.0085f, .100f),
+            new Vector2(.0295f, .118f), new Vector2(.036f, .128f), new Vector2(.036f, .155f),
+            new Vector2(.034f, .164f), new Vector2(.030f, .171f), new Vector2(.022f, .175f),
+            new Vector2(.012f, .176f), new Vector2(-.012f, .176f), new Vector2(-.022f, .175f),
+            new Vector2(-.030f, .171f), new Vector2(-.034f, .164f), new Vector2(-.036f, .155f),
+            new Vector2(-.036f, .128f), new Vector2(-.0295f, .118f), new Vector2(-.0085f, .100f),
+            new Vector2(-.0085f, .052f), new Vector2(-.030f, .030f), new Vector2(-.075f, .012f)
         };
 
         // Extrude the rail section between two track positions. xc: sideways position of the rail centre (0 for loose pieces); gaugeSide: -1/+1 = which head side
@@ -147,11 +185,13 @@ void fragment() {
                 Vector2 a = RailProfile[j], b = RailProfile[(j + 1) % n];
                 Vector2 n2 = new Vector2(b.Y - a.Y, -(b.X - a.X)).Normalized();
                 Vector3 nn = (r0 * n2.X + Vector3.Up * n2.Y).Normalized();
+                float midX = (a.X + b.X) * .5f, highY = Mathf.Max(a.Y, b.Y), lowY = Mathf.Min(a.Y, b.Y);
                 Color c = new Color(.27f, .18f, .13f);                                                     // web and under-head: rusty iron
-                if (j == 9) c = new Color(.36f, .34f, .33f);                                               // v26: running surface is worn dark steel, not white
-                else if (j == 8 || j == 10) c = new Color(.29f, .25f, .22f);                               // rounded head corners
-                else if (j == 7 || j == 11) c = (gaugeSide != 0 && ((j == 7) == (gaugeSide > 0))) ? new Color(.34f, .31f, .29f) : new Color(.30f, .21f, .16f);   // gauge face / outer face
-                else if (j <= 3 || j >= 16) c = new Color(.16f, .12f, .09f);                               // foot
+                if (lowY >= .1745f) c = new Color(.36f, .34f, .33f);                                       // worn steel tread, flat centre
+                else if (lowY >= .153f && Mathf.Abs(midX) >= .029f) c = new Color(.29f, .25f, .22f);       // smoothly rounded rail-head shoulders
+                else if (highY >= .118f && Mathf.Abs(midX) >= .025f)
+                    c = (gaugeSide != 0 && ((midX > 0f) == (gaugeSide > 0))) ? new Color(.34f, .31f, .29f) : new Color(.30f, .21f, .16f);
+                else if (highY <= .030f) c = new Color(.16f, .12f, .09f);                                  // foot
                 st.SetColor(c);
                 Strip(st, p0 + r0 * (xc + a.X) + Vector3.Up * (y0 + a.Y), p0 + r0 * (xc + b.X) + Vector3.Up * (y0 + b.Y),
                           p1 + r1 * (xc + a.X) + Vector3.Up * (y0 + a.Y), p1 + r1 * (xc + b.X) + Vector3.Up * (y0 + b.Y), nn, 0f, 1f, 0f, 1f);
@@ -461,7 +501,8 @@ void fragment() {
             var slabs = new List<Transform3D>(); var lines = new List<Transform3D>(); var roofs = new List<Transform3D>(); var poles = new List<Transform3D>();
             foreach (var st in sc.Graph.Stations)
             {
-                float sm = st.Side == "L" ? -1f : 1f; bool sec = RTIsSec(st);     // v23: Secunderabad gets the detailed platforms (MainSecunderabad.cs)
+                if (st.Edge.Virtual) continue; // reverse-direction stop marks must not create duplicate platform geometry
+                float sm = st.Side == "L" ? -1f : 1f; bool sec = RTIsSec(st); bool secVisual = sec && st.Edge.Id != "sc_yard_b" && st.Edge.Id != "sc_yard_d";     // Render one island per paired track set; the partner track supplies the opposite platform face.
                 var e = st.Edge; float hi = Mathf.Min(e.Length, st.Offset + 10f), remain = PlatLen;
                 for (int guard = 0; remain > 1f && e != null && guard < 6; guard++)
                 {
@@ -470,24 +511,28 @@ void fragment() {
                     {
                         float e1 = Mathf.Min(s0 + Piece, hi), len = e1 - s0, mid = (s0 + e1) * .5f;
                         var pp = e.PosAt(mid); var dd = e.DirAt(mid); var qq = Basis.LookingAt(dd, Vector3.Up); var rr = Right(dd) * sm;
-                        if (sec) { RTSecPiece(e, s0, e1, sm, e1 >= hi - .5f || s0 <= lo + .5f, st); continue; }
+                        if (sec) { if (secVisual) RTSecPiece(e, s0, e1, sm, e1 >= hi - .5f || s0 <= lo + .5f, st); continue; }
                         slabs.Add(Xf(qq, pp + rr * 3.5f + Vector3.Up * .72f, new Vector3(3.4f, 1.45f, len + .2f)));
                         for (float u = s0 + 5f; u < e1; u += 10f) fxPlat.Add(e.PosAt(u) + Right(e.DirAt(u)) * sm * 3.5f);   // for keeping signs off platforms
                         lines.Add(Xf(qq, pp + rr * 1.9f + Vector3.Up * 1.46f, new Vector3(.35f, .02f, len + .2f)));
                         roofs.Add(Xf(qq, pp + rr * 4.6f + Vector3.Up * 5.4f, new Vector3(3.8f, .25f, len + .2f)));
                         poles.Add(Xf(qq, pp + rr * 5.4f + Vector3.Up * 3.4f, new Vector3(.25f, 3.9f, .25f)));
                     }
-                    if (sec && guard == 0) RTSecRamp(e, hi, 1f, sm);
-                    if (sec && (lo <= 0f || remain - (hi - lo) <= 1f)) RTSecRamp(e, lo, -1f, sm);
+                    if (secVisual && guard == 0) RTSecRamp(e, hi, 1f, sm);
+                    if (secVisual && (lo <= 0f || remain - (hi - lo) <= 1f)) RTSecRamp(e, lo, -1f, sm);
                     remain -= hi - lo;
                     if (lo > 0f) break;
                     e = PredOf(e); if (e != null) hi = e.Length;
                 }
-                float cs = Mathf.Max(0f, st.Offset - 150f);          // station building and name board sit behind the stop mark
-                var p = st.Edge.PosAt(cs); var d = st.Edge.DirAt(cs); var q = Basis.LookingAt(d, Vector3.Up); var r = Right(d) * sm;
-                Box(this, p + r * 17f + Vector3.Up * 3f, q, new Vector3(9f, 6f, 70f), brick);
-                Box(this, p + r * 17f + Vector3.Up * 6.3f, q, new Vector3(10f, .6f, 72f), rf2);
-                if (st.Stop || st.Name.StartsWith("Sec")) Tag(st.Name, p + r * 3.5f + Vector3.Up * 8f, Colors.Yellow);
+                if (secVisual && st.Edge.Id == "d0")
+                {
+                    // Keep one main station building attached to Platform 1 only.
+                    float cs = Mathf.Max(0f, st.Offset - 150f);
+                    var p = st.Edge.PosAt(cs); var d = st.Edge.DirAt(cs); var q = Basis.LookingAt(d, Vector3.Up); var r = Right(d) * sm;
+                    Box(this, p + r * 9.8f + Vector3.Up * 3f, q, new Vector3(9f, 6f, 70f), brick);
+                    Box(this, p + r * 9.8f + Vector3.Up * 6.3f, q, new Vector3(10f, .6f, 72f), rf2);
+                    if (st.Stop || st.Name.StartsWith("Sec")) Tag(st.Name, p + r * 3.5f + Vector3.Up * 8f, Colors.Yellow);
+                }
             }
             FillMM(slabs, matConcrete); FillMM(lines, yellow); FillMM(roofs, roof); FillMM(poles, pole);
             RTSecFinish();
@@ -523,13 +568,16 @@ void fragment() {
             var roofMat = Mat(new Color(.25f, .25f, .27f));
             foreach (var st in sc.Graph.Stations)
             {
+                if (st.Edge.Virtual) continue; // keep one physical station board per platform
                 FxStationBoard(st);   // yellow trilingual name board on two posts (MainFurniture.cs)
             }
             // Signal relay/equipment huts, positioned outside the running clearance.
             foreach (var sg in sc.Graph.Signals)
             {
                 var p = sg.Edge.PosAt(sg.Offset); var d = sg.Edge.DirAt(sg.Offset); var q = Basis.LookingAt(d, Vector3.Up);
-                var side = -Right(d) * 15f;
+                float hutOffset = FxEquipmentSide(sg.Edge, sg.Offset, -15f);
+                if (Mathf.Abs(hutOffset) < .1f) continue;
+                var side = -Right(d) * hutOffset;
                 Box(this, p + side + Vector3.Up * 1.25f, q, new Vector3(2.4f, 2.5f, 2.0f), hutMat);
                 Box(this, p + side + Vector3.Up * 2.58f, q, new Vector3(2.55f, .18f, 2.15f), roofMat);
                 Box(this, p + side * .916f + Vector3.Up * 1.05f, q, new Vector3(.08f, .9f, .65f), boardWhite);

@@ -15,12 +15,35 @@ namespace TNBCY
     {
         const float SecEdge = 1.70f, SecW = 7.0f, SecTop = 1.46f;
         readonly List<Transform3D> secBody = new List<Transform3D>(), secTopL = new List<Transform3D>(), secCop = new List<Transform3D>(), secRed = new List<Transform3D>(),
-            secTac = new List<Transform3D>(), secRail = new List<Transform3D>(), secPost = new List<Transform3D>(), secRoof = new List<Transform3D>(),
+            secTac = new List<Transform3D>(), secRail = new List<Transform3D>(), secPost = new List<Transform3D>(), secRoof = new List<Transform3D>(), secRib = new List<Transform3D>(),
             secCol = new List<Transform3D>(), secBeam = new List<Transform3D>(), secSeat = new List<Transform3D>(), secBack = new List<Transform3D>(),
             secLeg = new List<Transform3D>(), secLight = new List<Transform3D>(), secSign = new List<Transform3D>();
         bool secFobOk, secDone; Vector3 secFobC, secFobD; int secIdx;
 
         static bool RTIsSec(TStation st) { return st.Name.StartsWith("Sec"); }
+
+        // World-space painted-metal finish with restrained dust fading and rust freckles.
+        // The same noise field spans adjacent canopy modules, avoiding visible texture breaks.
+        const string SecRoofShader = @"
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+varying vec3 world_pos;
+float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+    vec2 p = world_pos.xz;
+    float broad = hash21(floor(p * vec2(0.42, 0.18)));
+    float fine = hash21(floor(p * 3.4));
+    float streak = smoothstep(0.72, 0.96, hash21(floor(p * vec2(1.8, 0.24))));
+    float rust = smoothstep(0.84, 0.98, fine) * 0.20;
+    float dust = 0.035 + 0.07 * broad + 0.05 * streak;
+    vec3 blue = vec3(0.105, 0.335, 0.535);
+    blue = mix(blue, vec3(0.34, 0.255, 0.17), rust);
+    blue = mix(blue, vec3(0.43, 0.415, 0.36), dust);
+    ALBEDO = blue;
+    ROUGHNESS = 0.91;
+    METALLIC = 0.08;
+}";
 
         const string SecTileShader = @"
 shader_type spatial;
@@ -31,9 +54,9 @@ float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void fragment() {
     vec2 uv = wp.xz / 0.6; vec2 id = floor(uv); vec2 f = fract(uv);
     float line = min(step(f.x, 0.03) + step(f.y, 0.03), 1.0);
-    vec3 base = vec3(0.66, 0.65, 0.61) * (0.90 + 0.16 * h(id));
-    base *= 0.92 + 0.08 * h(floor(wp.xz * 3.0));
-    ALBEDO = mix(base, vec3(0.36, 0.36, 0.34), line * 0.75);
+    vec3 base = vec3(0.43, 0.44, 0.42) * (0.94 + 0.08 * h(id));
+    base *= 0.94 + 0.06 * h(floor(wp.xz * 4.0));
+    ALBEDO = mix(base, vec3(0.25, 0.26, 0.24), line * 0.48);
     ROUGHNESS = 0.9;
 }";
         const string SecTactileShader = @"
@@ -78,7 +101,7 @@ void fragment() {
             secTac.Add(Xf(qq, pp + rr * 2.45f + up * 1.468f, new Vector3(.50f, .016f, L)));
             secRail.Add(Xf(qq, pp + rr * 8.55f + up * (SecTop + .95f), new Vector3(.05f, .05f, L)));
             secRail.Add(Xf(qq, pp + rr * 8.55f + up * (SecTop + .50f), new Vector3(.04f, .04f, L)));
-            for (float u = s0 + 5f; u < e1; u += 10f) fxPlat.Add(e.PosAt(u) + Right(e.DirAt(u)) * sm * 5.2f);     // keeps signs off the platform
+            for (float u = s0 + 5f; u < e1; u += 10f) fxPlat.Add(e.PosAt(u) + Right(e.DirAt(u)) * sm * 5.7f);     // keeps signs off the platform
             for (float u = s0 + 1.5f; u < e1; u += 3f)
             {
                 Vector3 pu = e.PosAt(u), du = e.DirAt(u); Basis qu = Basis.LookingAt(du, up); Vector3 ru = Right(du) * sm;
@@ -89,12 +112,12 @@ void fragment() {
             {
                 Vector3 pu = e.PosAt(u) , du = e.DirAt(u); Basis qu = Basis.LookingAt(du, up); Vector3 ru = Right(du) * sm;
                 if (RTSecFobZone(pu)) continue;
-                secLight.Add(Xf(qu, pu + ru * 6.0f + up * 5.02f, new Vector3(.14f, .07f, 1.3f)));
+                secLight.Add(Xf(qu, pu + ru * 6.5f + up * 5.02f, new Vector3(.14f, .07f, 1.3f)));
             }
             if (RTSecFobZone(pp)) return;                                                         // the stairs of the bridge come down here
-            secRoof.Add(Xf(qq, pp + rr * 6.225f + up * 5.2f, new Vector3(4.15f, .12f, L)));        // blue roof, edge 4.15 m from the track (clear of masts)
-            secBeam.Add(Xf(qq, pp + rr * 6.225f + up * 5.0f, new Vector3(4.15f, .20f, .18f)));
-            secCol.Add(Xf(qq, pp + rr * 8.0f + up * ((SecTop + 5.14f) * .5f), new Vector3(.28f, 5.14f - SecTop, .28f)));
+            secRoof.Add(Xf(qq, pp + rr * 6.7f + up * 5.2f, new Vector3(3.0f, .12f, L)));        // blue roof, edge 4.15 m from the track (clear of masts)
+            secBeam.Add(Xf(qq, pp + rr * 6.7f + up * 5.0f, new Vector3(3.0f, .20f, .18f)));
+            secCol.Add(Xf(qq, pp + rr * 8.2f + up * ((SecTop + 5.14f) * .5f), new Vector3(.28f, 5.14f - SecTop, .28f)));
             if (len >= 25f)
             {
                 Vector3 pb = e.PosAt(s0 + len * .5f + 6f), db = e.DirAt(s0 + len * .5f + 6f); Basis qb = Basis.LookingAt(db, up); Vector3 rb = Right(db) * sm;
@@ -110,8 +133,10 @@ void fragment() {
             }
             if (secIdx % 2 == 0)                                                                    // hanging platform number board
             {
-                string num = e.Id.Length > 0 && e.Id[0] == 'd' ? "1" : "2";
-                Vector3 bp = pp + rr * 5.2f + up * 4.2f;
+                int platformNo = PfNo(e.Id);
+                if (platformNo == 0) platformNo = 1;
+                string num = platformNo.ToString();
+                Vector3 bp = pp + rr * 5.7f + up * 4.2f;
                 secSign.Add(Xf(qq, bp, new Vector3(2.6f, 1.0f, .08f)));
                 FxInit();
                 var r1 = FxRoot(Basis.LookingAt(dd, up), bp - dd * .05f); var r2 = FxRoot(Basis.LookingAt(-dd, up), bp + dd * .05f);
@@ -137,10 +162,11 @@ void fragment() {
             secDone = true;
             var tile = new ShaderMaterial { Shader = new Shader { Code = SecTileShader } };
             var tac = new ShaderMaterial { Shader = new Shader { Code = SecTactileShader } };
+            var roofWeather = new ShaderMaterial { Shader = new Shader { Code = SecRoofShader } };
             var lamp = new StandardMaterial3D { AlbedoColor = new Color(.96f, .96f, .92f), EmissionEnabled = true, Emission = new Color(1f, .96f, .82f), EmissionEnergyMultiplier = 1.2f };
-            FillMM(secBody, Mat(new Color(.56f, .56f, .54f))); FillMM(secTopL, tile); FillMM(secCop, Mat(new Color(.88f, .88f, .84f)));
+            FillMM(secBody, Mat(new Color(.46f, .47f, .45f))); FillMM(secTopL, tile); FillMM(secCop, Mat(new Color(.88f, .88f, .84f)));
             FillMM(secRed, Mat(new Color(.63f, .17f, .14f))); FillMM(secTac, tac); FillMM(secRail, Solid(new Color(.30f, .32f, .35f), .3f, .5f));
-            FillMM(secPost, Solid(new Color(.30f, .32f, .35f), .3f, .5f)); FillMM(secRoof, Solid(new Color(.16f, .42f, .66f), .2f, .6f));
+            FillMM(secPost, Solid(new Color(.30f, .32f, .35f), .3f, .5f)); FillMM(secRoof, roofWeather); FillMM(secRib, Solid(new Color(.075f, .27f, .45f), .22f, .88f));
             FillMM(secCol, Mat(new Color(.25f, .27f, .30f))); FillMM(secBeam, Mat(new Color(.25f, .27f, .30f)));
             FillMM(secSeat, Mat(new Color(.62f, .20f, .16f))); FillMM(secBack, Mat(new Color(.62f, .20f, .16f))); FillMM(secLeg, Mat(new Color(.22f, .24f, .27f)));
             FillMM(secLight, lamp); FillMM(secSign, Mat(new Color(.13f, .36f, .59f)));

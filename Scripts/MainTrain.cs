@@ -11,6 +11,7 @@ namespace TNBCY
         StandardMaterial3D carMat;
         Node3D cabRig, leverPower, leverBrake, leverRev;
         SubViewport gaugeVp; GaugeCluster gauge; StandardMaterial3D matBtn1, matBtn2;
+        CanvasLayer cabOverlay; TextureRect cabPic;
 
         static void VC(SurfaceTool st, Vector3 p, Vector3 n, Color c) { st.SetColor(c); st.SetNormal(n); st.AddVertex(p); }
         static void QC(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Color col)
@@ -126,15 +127,22 @@ namespace TNBCY
             {
                 var c = T.Cars[i]; var v = c.Spec; float L = c.Length; string nm = (v.name ?? "").ToLowerInvariant();
                 bool loco = v.powered && nm.Contains("loco"), pant = v.powered && !nm.Contains("demu") && !nm.Contains("diesel");
+                bool setCoach = !loco && !v.powered && !string.IsNullOrEmpty(v.coachSet);      // v5.93: coaches of a coach set keep their own livery
                 var col = new Color(((v.colorRgb >> 16) & 255) / 255f, ((v.colorRgb >> 8) & 255) / 255f, (v.colorRgb & 255) / 255f);
-                if (loco && locoCol.HasValue) col = locoCol.Value; else if (!loco && coachCol.HasValue) col = coachCol.Value;
-                LocoSpec ls = null; Node3D car = null;
+                if (loco && locoCol.HasValue) col = locoCol.Value; else if (!loco && !setCoach && coachCol.HasValue) col = coachCol.Value;
+                LocoSpec ls = null; Node3D car = null; bool modelCoach = false;
                 if (loco && !string.IsNullOrEmpty(v.model) && locoCat.TryGetValue(v.model, out ls)) car = BuildLocoNode(ls);   // 3D model from Assets/Locos
-                if (car == null) { ls = null; car = new MeshInstance3D { Mesh = CarMesh(v, L, col, loco), MaterialOverride = carMat }; }
+                if (car == null && !loco && !v.powered && !string.IsNullOrEmpty(v.modelCoach)) { car = BuildModelCoachCar(v.modelCoach); modelCoach = car != null; }   // v5.118: 3D model from Assets/Coaches (null = model not installed, built-in coach below)
+                if (car == null) { ls = null; car = new MeshInstance3D { Mesh = setCoach ? LhbCoachMesh(v, L) : CarMesh(v, L, col, loco), MaterialOverride = carMat }; }
                 AddChild(car); vis.Cars.Add(car);
                 if (ls != null) AddWheels(vis, car, i, ls.wheelR, ls.axles.ToArray());
+                else if (modelCoach) { }      // v5.118: the coach model brings its own bogies and wheels
                 else if (loco) AddWheels(vis, car, i, .546f, new[] { -L * .37f - 2.1f, -L * .37f, -L * .37f + 2.1f, L * .37f - 2.1f, L * .37f, L * .37f + 2.1f });
-                else AddWheels(vis, car, i, .4575f, new[] { -L * .37f - 1.25f, -L * .37f + 1.25f, L * .37f - 1.25f, L * .37f + 1.25f });
+                else
+                {
+                    float bc = v.bogieCentreM > .5f ? v.bogieCentreM : L * .37f;      // v5.94: coach sets can set their own bogie spacing
+                    AddWheels(vis, car, i, .4575f, new[] { -bc - 1.25f, -bc + 1.25f, bc - 1.25f, bc + 1.25f });
+                }
                 if (pant)
                 {
                     float baseY = ls != null ? RailTop + ls.roofY : 1.05f + (loco ? 3.4f : 3.0f) + .1f;
@@ -146,6 +154,8 @@ namespace TNBCY
         }
 
         // Cars sit on their bogies: each car stands between two points on the track 13% in from its ends.
+        // v5.105: the wheels are only turned while some car of the train is within 260 m of the camera (the wheels are hidden beyond 170 m anyway),
+        // so far trains no longer cost hundreds of wheel updates every frame. The angle comes from the distance run, so it is right again the moment the train comes near.
         void UpdateTrain(TrainVis vis, bool hideLoco, float pantK)
         {
             var T = vis.T;
@@ -158,6 +168,17 @@ namespace TNBCY
             }
             if (vis.Cars.Count > 0) vis.Cars[0].Visible = !hideLoco;
             foreach (var pn in vis.Pants) pn.Scale = new Vector3(1f, Mathf.Lerp(.12f, 1f, pantK), 1f);
+            bool wheelsNear = true;
+            if (cam != null)
+            {
+                Vector3 cp = cam.GlobalPosition; wheelsNear = false;
+                for (int ci = 0; ci < vis.Cars.Count; ci++)
+                {
+                    Vector3 co = vis.Cars[ci].Transform.Origin; float dx = co.X - cp.X, dz = co.Z - cp.Z;
+                    if (dx * dx + dz * dz < 260f * 260f) { wheelsNear = true; break; }
+                }
+            }
+            if (!wheelsNear) return;
             float odo = T.Odo;      // the wheels turn with the distance run: angle = distance / radius
             foreach (var w in vis.Wheels)
             {
@@ -167,51 +188,64 @@ namespace TNBCY
         }
 
         // ------------------------------------------------------------------ driver's cab
+        // v5.58: the cab picture is a full-screen 2D overlay (CanvasLayer behind the HUD) instead of a 3D quad.
+        //   - Crisp: 2D textures are imported lossless and drawn at the screen's native resolution (a 3D texture gets VRAM-compressed and blurred).
+        //   - Fits the screen: scaled to COVER the whole screen on any aspect ratio, keeping the picture's proportions.
+        //   - HD: loads Assets/Cab/tnbcy_realistic_cab_hd.png when it exists, otherwise the older tnbcy_realistic_cab.webp.
+        // v5.60: the cab glass comes DOWN. The picture is anchored near the top instead of the bottom, so the windscreen opens far lower
+        //   and the track and scenery outside are visible; only the bottom edge of the dashboard (under the HUD buttons) is cropped.
+        const float CabCropTop = .15f;     // share of the hidden overflow that is cropped from the TOP (the rest is cropped from the bottom)
+        void BuildCabOverlay()
+        {
+            Texture2D tex = null;
+            foreach (var path in new[] { "res://Assets/Cab/tnbcy_realistic_cab_hd.png", "res://Assets/Cab/tnbcy_realistic_cab.webp" })
+            {
+                if (!ResourceLoader.Exists(path)) continue;
+                tex = GD.Load<Texture2D>(path);
+                if (tex != null) break;
+            }
+            cabOverlay = new CanvasLayer { Layer = -1, Visible = false };      // behind the HUD and touch controls, in front of the 3D world
+            AddChild(cabOverlay);
+            if (tex == null) return;
+            cabPic = new TextureRect
+            {
+                Texture = tex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale,
+                MouseFilter = Control.MouseFilterEnum.Ignore,                  // touches pass through to the controls
+                TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps
+            };
+            cabOverlay.AddChild(cabPic);
+        }
+
+        void LayoutCabOverlay()
+        {
+            if (cabPic == null || cabPic.Texture == null) return;
+            Vector2 vs = GetViewport().GetVisibleRect().Size;
+            Vector2 ts = cabPic.Texture.GetSize();
+            if (vs.X < 1f || vs.Y < 1f || ts.X < 1f || ts.Y < 1f) return;
+            float k = Mathf.Max(vs.X / ts.X, vs.Y / ts.Y);                     // cover: no empty edges on any screen shape
+            Vector2 sz = ts * k;
+            float over = Mathf.Max(0f, sz.Y - vs.Y);                           // picture height that does not fit on the screen
+            cabPic.Size = sz;
+            cabPic.Position = new Vector2((vs.X - sz.X) * .5f, -over * CabCropTop);   // centred sideways, glass pulled down so the track shows
+        }
+
         void BuildCab()
         {
+            // Shared photographic cab overlay: one cabin asset is used by every current and future locomotive.
             cabRig = new Node3D(); cam.AddChild(cabRig); cabRig.Visible = false;
-            var cream = Mat(new Color(.80f, .76f, .64f)); var dark = Mat(new Color(.09f, .10f, .12f)); var panelC = Mat(new Color(.16f, .18f, .21f));
-            var ceil = Mat(new Color(.86f, .85f, .80f)); var rubber = Mat(new Color(.06f, .06f, .07f)); var metal = Solid(new Color(.65f, .67f, .72f), .8f, .35f);
-            var lamp = Solid(Colors.White); lamp.EmissionEnabled = true; lamp.Emission = new Color(.9f, .9f, .8f);
-            Box(cabRig, new Vector3(0f, -1.6f, -.3f), Basis.Identity, new Vector3(2.9f, .1f, 3.4f), rubber);
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                Box(cabRig, new Vector3(sx * 1.45f, -.98f, -.2f), Basis.Identity, new Vector3(.1f, 1.25f, 2.6f), cream);
-                Box(cabRig, new Vector3(sx * 1.45f, .78f, -.2f), Basis.Identity, new Vector3(.1f, .45f, 2.6f), cream);
-                Box(cabRig, new Vector3(sx * 1.45f, -.3f, .8f), Basis.Identity, new Vector3(.1f, 2.6f, .8f), cream);
-                Box(cabRig, new Vector3(sx * 1.45f, .1f, -1.5f), Basis.Identity, new Vector3(.12f, 1.2f, .14f), dark);
-                Box(cabRig, new Vector3(sx * 1.26f, .28f, -1.6f), new Basis(Vector3.Back, -sx * .22f), new Vector3(.30f, 2.2f, .22f), dark);      // heavy raked windscreen pillars
-                Box(cabRig, new Vector3(sx * .81f, -.083f, -1.55f), new Basis(Vector3.Back, -sx * .95f), new Vector3(.03f, 1.3f, .02f), dark);    // long wiper arms
-                Box(cabRig, new Vector3(sx * .30f, -.45f, -1.55f), Basis.Identity, new Vector3(.07f, .05f, .05f), metal);                       // wiper pivots
-            }
-            Box(cabRig, new Vector3(0f, .3f, -1.6f), Basis.Identity, new Vector3(.12f, 2.0f, .18f), dark);       // centre pillar
-            Box(cabRig, new Vector3(0f, .98f, -1.6f), Basis.Identity, new Vector3(2.9f, .2f, .28f), dark);       // header
-            Box(cabRig, new Vector3(0f, .80f, -1.38f), new Basis(Vector3.Right, .10f), new Vector3(2.7f, .05f, .6f), Mat(new Color(.52f, .53f, .52f)));    // grey sun blind
-            Box(cabRig, new Vector3(0f, 1.0f, -.2f), Basis.Identity, new Vector3(2.9f, .08f, 2.8f), ceil);
-            Box(cabRig, new Vector3(0f, .95f, -.3f), Basis.Identity, new Vector3(.5f, .04f, .2f), lamp);
-            Box(cabRig, new Vector3(0f, -1.05f, -1.15f), Basis.Identity, new Vector3(2.9f, 1.1f, 1.0f), dark);   // console body (top at -0.5)
-            Box(cabRig, new Vector3(0f, -.48f, -1.2f), Basis.Identity, new Vector3(2.9f, .06f, .9f), panelC);
-            Box(cabRig, new Vector3(0f, -.22f, -1.28f), Basis.Identity, new Vector3(1.45f, .5f, .3f), dark);     // instrument hood
-            foreach (float sx in new[] { -1f, 1f }) Box(cabRig, new Vector3(sx * 1.0f, -.50f, -.88f), new Basis(Vector3.Right, .3f), new Vector3(.9f, .08f, .7f), panelC);
-
+            BuildCabOverlay();
+            // Keep the simulator's live instrument data and control state initialized for all loco types.
             gaugeVp = new SubViewport { Size = new Vector2I(1536, 448), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, TransparentBg = false, Disable3D = true };
             AddChild(gaugeVp);
             gauge = new GaugeCluster { Position = Vector2.Zero, Size = new Vector2(1536f, 448f) }; gaugeVp.AddChild(gauge);
-            var gm = new StandardMaterial3D { AlbedoTexture = gaugeVp.GetTexture(), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, TextureFilter = BaseMaterial3D.TextureFilterEnum.Linear };
-            cabRig.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(1.9f, .5542f) }, MaterialOverride = gm, Position = new Vector3(0f, -.30f, -1.0f), Rotation = new Vector3(-.55f, 0f, 0f) });
-
-            matBtn1 = Solid(new Color(.1f, .3f, .12f)); matBtn1.EmissionEnabled = true; matBtn2 = Solid(new Color(.1f, .3f, .12f)); matBtn2.EmissionEnabled = true;
-            Box(cabRig, new Vector3(.82f, -.47f, -1.05f), Basis.Identity, new Vector3(.09f, .04f, .09f), matBtn1);
-            Box(cabRig, new Vector3(.96f, -.47f, -1.05f), Basis.Identity, new Vector3(.09f, .04f, .09f), matBtn2);
-            leverPower = new Node3D { Position = new Vector3(.98f, -.5f, -.85f) }; cabRig.AddChild(leverPower);
-            leverBrake = new Node3D { Position = new Vector3(-.98f, -.5f, -.85f) }; cabRig.AddChild(leverBrake);
-            leverRev = new Node3D { Position = new Vector3(.62f, -.5f, -.9f) }; cabRig.AddChild(leverRev);
-            foreach (var lv in new[] { leverPower, leverBrake, leverRev })
-            {
-                Box(lv, new Vector3(0f, .11f, 0f), Basis.Identity, new Vector3(.03f, .22f, .03f), metal);
-                Box(lv, new Vector3(0f, .25f, 0f), Basis.Identity, new Vector3(.09f, .08f, .09f), Mat(lv == leverPower ? new Color(.94f, .63f, .19f) : (lv == leverBrake ? new Color(.85f, .3f, .22f) : new Color(.3f, .5f, .8f))));
-            }
-            AddCabDetail(dark, panelC, metal);
+            matBtn1 = Solid(new Color(.1f, .3f, .12f)); matBtn1.EmissionEnabled = true;
+            matBtn2 = Solid(new Color(.1f, .3f, .12f)); matBtn2.EmissionEnabled = true;
+            leverPower = new Node3D(); cabRig.AddChild(leverPower);
+            leverBrake = new Node3D(); cabRig.AddChild(leverBrake);
+            leverRev = new Node3D(); cabRig.AddChild(leverRev);
+            cabDigi = null;
         }
 
         Label3D cabDigi;
@@ -237,6 +271,8 @@ namespace TNBCY
 
         void UpdateCab(bool active)
         {
+            if (cabOverlay != null) cabOverlay.Visible = active;
+            if (active) LayoutCabOverlay();
             gaugeVp.RenderTargetUpdateMode = active ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
             if (!active) return;
             var T = sc.Train; var P = T.Phys; float L = P.BrakeLevel;

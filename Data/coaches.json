@@ -1,0 +1,41 @@
+{
+  "coachSets": [
+    {
+      "id": "lhb_rajdhani",
+      "name": "LHB Rajdhani coaches",
+      "shortName": "LHB",
+      "family": "LHB (Linke Hofmann Busch) air-conditioned stock",
+      "desc": "LHB coaches: power cars (EOG) at both ends, one First AC, Second AC, a Pantry Car and Third AC coaches in the middle. The Third AC count adjusts to the length of the train.",
+      "lengthM": 23.5,
+      "brakeForceKn": 58,
+      "davisA": 25,
+      "davisB": 0.5,
+      "davisC": 4.0,
+      "maxSpeedKmh": 160,
+      "bogieCentreM": 7.3,
+      "referenceCoaches": 22,
+      "defaultLivery": "LHBRedGrey",
+      "liveries": [
+        { "id": "LHBRedGrey", "name": "Red and Grey (Indian Railways)", "body": "#E52A2E", "lower": "#8E9092", "stripe": "#F2E416", "roof": "#A3A5A7", "underframe": "#55504A" },
+        { "id": "RajdhaniClassic", "name": "Rajdhani Classic", "body": "#7A1020", "stripe": "#E8C872", "roof": "#2B2D31", "underframe": "#1C1C1E" },
+        { "id": "PremiumMidnight", "name": "Premium Midnight", "body": "#0F1E3C", "stripe": "#D4AF37", "roof": "#C9CED6", "underframe": "#15171C" },
+        { "id": "PearlGold", "name": "Pearl Gold", "body": "#EEE8DA", "stripe": "#B8872B", "roof": "#8A8F98", "underframe": "#23262B" }
+      ],
+      "types": [
+        { "id": "PowerCar", "label": "EOG", "name": "Power Car", "style": "power", "massTonnes": 45, "windows": 4, "desc": "End-on generation car with luggage space" },
+        { "id": "FirstAC", "label": "H1", "name": "First AC", "style": "ac", "massTonnes": 40, "windows": 7, "desc": "First class air-conditioned, 2 and 4 berth cabins" },
+        { "id": "SecondAC", "label": "A", "name": "Second AC", "style": "ac", "massTonnes": 42, "windows": 9, "desc": "Two-tier air-conditioned sleeper" },
+        { "id": "ThirdAC", "label": "B", "name": "Third AC", "style": "ac", "massTonnes": 42, "windows": 10, "desc": "Three-tier air-conditioned sleeper" },
+        { "id": "Pantry", "label": "PC", "name": "Pantry Car", "style": "pantry", "massTonnes": 43, "windows": 5, "desc": "Kitchen and catering car" }
+      ],
+      "formation": [
+        { "type": "PowerCar", "count": 1 },
+        { "type": "FirstAC", "count": 1 },
+        { "type": "SecondAC", "count": 4 },
+        { "type": "Pantry", "count": 1 },
+        { "type": "ThirdAC", "count": 14, "filler": true },
+        { "type": "PowerCar", "count": 1 }
+      ]
+    }
+  ]
+}

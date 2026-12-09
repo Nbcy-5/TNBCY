@@ -1,464 +1,346 @@
-[v26] v25 (real track, locos, sounds, Secunderabad) + the v12 front end, plus a rail and track rendering fix
- NEW  Home screen with the TNBCY logo: PLAY (route, then train), RESUME SESSION, SETTINGS, EXIT. The update-check line from v25 is shown at the bottom.
- NEW  Settings (home screen and in-game pause menu): camera sensitivity, ride shake, phone vibration, graphics, FPS readout.
- NEW  Eye button (top right) hides all controls for a clear view. Menu button next to it: pause, settings, save and go home.
- NEW  Resume session: saved every 8 s, when the menu opens and when the app goes to the background.
- NEW  Top bar (speed, speed-limit sign, next stop with distance, clock), restyled glass controls with filled throttle / brake bars.
- NEW  Ride feel: wheel rumble, rail-joint clack every 25 m, jolt over points, curve roll, braking dip, phone vibration (all adjustable).
- NEW  Cab: raked windscreen pillars, long wipers, grey sun blind, perforated board, key panel, emergency button, red digital speed display, wider instrument screen.
- NEW  Poppins font, new logo and app icon (adaptive icon layers).
- FIX  Rails looked white and shimmered while the train was running. Causes and fixes:
-      - rail head was drawn almost white (0.74) and metallic, so it mirrored the sky. Now dark worn steel, rusty web and foot, matte (almost no metallic).
-      - a 7 cm rail head is smaller than a pixel beyond about 100 m. Rails are now real 3D up to 200 m, then flat dark-iron strips that get wider with distance
-        (0.2 m, 0.6 m, 1.2 m), so a rail never shrinks below a pixel. The strips are matte iron colour, never white.
-      - sleepers vanished at 90 m and the ballast looked empty. A concrete-sleeper texture strip now shows between 90 m and 450 m (darker, closer to the real sleepers).
-      - track pieces are 150 m long (were 300 m), so the switch between detail levels happens in small steps.
-      - MSAA 4x on High / Ultra, 2x on Fast / Balanced (was off), FXAA, 16x anisotropic textures, no more 65 % resolution mode, camera near plane 0.5 m outside the cab
-        (4x more depth precision), far plane 2.6 km, a little more haze.
-      - overhead wires are less shiny and vanish at 520 m (were 750 m), masts unchanged.
- LOOK Ballast: rose granite and rust-orange stones added to the granite texture (like the reference photo), concrete sleepers a little darker, frog and joints in iron colours.
- NOT DONE  Not compiled or run here (no Godot/.NET in my sandbox). Check on the phone: home screen, Play -> route -> train, eye button, Resume, the far view of the track while
-           running at 100+ km/h, the points, the cab. If the build fails send the last 20 lines with "error CS".
- Android version 3.5 (code 26).
+TNBCY v5.85 / APK 130
+- Removed every orange marker post and yellow crossover board: crossovers, intersections and diamond crossings no longer have any orange or yellow markers anywhere on the route.
+- Frogs and diamond crossings now look like real rusty cast iron: patchy dark brown, brown iron and orange rust with small pits, and a dull non-metallic finish. Before, they were grey and shiny like plastic. This covers the single frogs at turnouts and every part of the diamonds (cast leaves, wing rails).
+- Drawing only: tracks, switches, signals, crossings, line rules and the dispatcher are unchanged. The new code runs inside try/catch, so a fault only leaves a frog in its old colours.
+- The rust code is in Scripts/MainRustIron.cs; the diamonds are drawn by Scripts/MainDiamondCrossings.cs.
 
-[v25] Same content as v24, rebuilt as version code 25 (name stays 3.4). No code change.
+TNBCY v5.84 / APK 129
+- Line discipline: every train - yours, the other service and every timetable train - now leaves a station on its own line. A Down train reaches the Down main and an Up train the Up main, through the station's crossovers. Before, a Down train standing on a platform of the Up main (for example Cherlapalli Intercity on Secunderabad Platform 4) ran out onto the Up line's rails.
+- The Controller works out the way, sets the switches in time (never under or right in front of a train, never into an occupied crossover) and keeps the signal ahead at red until the whole way is set. The Dispatcher log shows each switch it sets and when a train waits for its way.
+- Safety net: if a switch is still set towards the other line when a train reaches it, the train takes the other way out instead, whatever the switch says. This also protects trains when the Controller is on manual.
+- Platforms, timetables, train start positions and the track layout are unchanged. The routing code is in Scripts/Controller/LineRules.cs, the Dispatcher and Train.PickNext, and runs inside try/catch so a fault only leaves it out. It needs the Controller on Autopilot (on by default).
 
-[v24] N26-style concrete track and seamless joints
- + Sleepers: new heavy monoblock concrete sleeper (N26 type): full-height rail-seat blocks, narrower and lower waist, lowered end caps and cast-in steel shoulders at each rail seat. Same 2.75 m length and 0.65 m spacing.
- + Fastening: rubber pad, nylon insulator against the rail foot and a spring clip at every rail seat.
- + Joints: the ballast texture used to restart at every track piece (a straight seam line in the stones at each joint). It now runs on across the joint.
- + Points area keeps the plain long sleepers (their rail seats do not line up with the new sleeper shape).
- ! The new sleeper and fastening are drawn in code. No files from the Trainz "Concrete track N26" pack (ALTDK, trainz.ru) are included: its licence does not allow reuse in other software, and the .im meshes cannot be read by Godot anyway.
- ! NOT compiled or run in my sandbox (no Godot/.NET). If the build fails send the last 20 lines with "error CS".
- Android version 3.4 (code 24).
+TNBCY v5.83 / APK 128
+- Day and night: the sky, sun, moon and light now follow a 24 hour clock that starts from the train's departure time. Sunrise and sunset depend on the season, the sky turns orange at dawn and dusk, and the night is lit by a dim blue moon. Pick a time (Dawn, Morning, Noon, Evening, Night, Midnight) or time lapse x10 / x60 on the new WEATHER tab of the Controller Centre.
+- Seasons: Summer, Monsoon, Autumn, Winter and Spring are picked at random each drive (or choose one on the WEATHER tab). A season changes sunrise and sunset, the colour of the ground and of the trees and bushes (dry and golden in summer, lush green in the monsoon, pale in winter), and how often it rains or fogs.
+- Weather: clear, partly cloudy, overcast, light rain and heavy rain with thunderstorms (lightning flashes, thunder, rain sound and falling rain streaks), blending smoothly into each other and changing by themselves every few minutes. A moving cloud layer is drawn in the sky.
+- Fog: early morning fog (most often in winter, autumn and the monsoon) and sometimes fog at midnight. It clears after sunrise. Fog can also be chosen on the WEATHER tab.
+- Wet and muddy ground: rain darkens the ground, makes it shine, adds puddles and mud patches, and wets the rails and the ballast. The ground dries out again some minutes after the rain stops.
+- Real lights near the player only: a headlamp (spotlight) on the train, a cab glow and up to three platform lamp lights that follow the train, switched on at night, in fog and under heavy cloud. Only five lights exist, so the speed stays the same.
+- Platforms: waiting passengers in groups (some with bags), clocks on poles that show the game time (the hands move and the face glows at night), and vendor stalls (tea, books, water, snacks, fruit, cold drinks) with an awning, a lamp, goods and a vendor behind the counter.
+- Overhead line: mast number plates (km/pole, like 12/7 on the Down main) on the masts nearest to the train, section insulators, and a neutral section on every long main-line piece with warning boards (NEUTRAL SECTION AHEAD, OPEN DJ, CLOSE DJ) for both running directions. A message tells you when you are inside a neutral section. This is drawing and a notice only: the traction power is not cut.
+- Everything new runs inside try/catch, so a fault only leaves that part out and the drive goes on. Train physics, signals, switches, platform choice, triggers and the dispatcher are unchanged.
+- Renumbered: another session had already used v5.82 / APK 127 for reverse running, so this build is v5.83 / APK 128 and contains both.
 
-[v23] Secunderabad station rebuilt, realistic track and overhead line
- + Track: concrete sleepers now 0.65 m apart (was 0.60), spaced evenly so there is no odd gap where two track pieces meet.
- + Ballast: granite / cement grey with dried-mud patches and black grease right under the rails, mud at the toe of the slope.
- + Under and beside the ballast: muddy cement formation strip (2.95 m each side) instead of the green grass strip. World-space shader, no seams.
- + Joints: track pieces met with 0.6 to 1.6 degree kinks (checked on all 22 joints) which left small wedge gaps. Both pieces now share one direction.
- + Overhead line (25 kV AC): I-section steel masts on concrete blocks, cantilever with stay tube, registration arm, ribbed insulators,
-   messenger wire that sags between masts, contact wire at 5.75 m zig-zagging +-0.2 m, droppers. Wires join exactly at piece ends.
- + Secunderabad: 7 m platforms (top 0.85 m above rail, edge 1.70 m from track centre), tiled paving, cream coping, red line, studded yellow tactile band,
-   railing, end ramps, blue-roof shelters with columns, benches, tube lights, hanging PLATFORM 1 / 2 boards, foot-over-bridge with 28 degree stairs.
- ! P2 pack checked: platform edge 3.06 m from the track (real 1.70), platform only 0.18 m above rail (real 0.85), yellow strip floating off the platform,
-   stairs 55 degrees (real about 30), no materials (vertex colours only), Z-up axis. The new code uses the P2 look but corrected sizes.
- ! NOT compiled or run in my sandbox (no Godot/.NET). If the build fails send the last 20 lines with "error CS".
- ! No reference photos reached me in this chat, so the overhead line follows standard Indian 25 kV practice. Send the photos to match them exactly.
- Android version 3.2 (code 23).
+TNBCY v5.82 / APK 127
+- Reverse running: the train can back up at up to 25 km/h. The rear follows the track behind it, the train remembers 450 m of track behind it, and at the end of the track it stops with the message "End of track behind - cannot reverse any further". Slopes work the right way round when backing up.
+- While reversing, a platform you ran past can be stopped at again, and a signal you backed behind counts as not passed yet.
+- Train Information has an In Front Train row: the nearest other train ahead on the same line (along the way the switches are set) with its distance, Clear when there is none, and Reversing while you back up.
+- Signal hold: a signal shows red while another train stands in the block beyond it, so the train behind waits. Guard signals keep their own interlocking, and a hold is lifted after 5 minutes so a stuck train can never lock a line for good. A message tells you when a signal ahead is held at danger.
 
-[v22] Electric locos only
- - All diesel locomotives (WDM, WDG, WDP, WDAP: 38 models) removed from Data/locos.json and Assets/Locos (smaller APK).
- - The loco picker button/arrows are removed from the menu.
- - Passenger 16, Express 20 and Superfast 24 now couple a random electric WAP loco (WAP-4 LGD, WAP-7 Lalaguda, WAP-7 VSKP Dusty, WAP-7 WAP-9 VSKP) every start.
-   Switch on/off per train with "randomElectricLoco" in its Data/consist_*.json. Android version 3.1 (code 22).
+TNBCY v5.81 / APK 126
+- Platform choice chip: after you choose a platform, the small "PLATFORM: ..." chip now hides itself 5 seconds later. Before, it stayed on the screen until you passed the station. Choosing again (CHANGE) shows it for 5 seconds again.
+- New HUD chip next to the clock: TO STOP MARK shows the distance from the front of the train to the stop mark of the platform you are heading for. It appears within 2 km, counts down in metres (one decimal in the last 30 m), is amber inside 100 m, green inside 12 m, and turns red as PAST STOP MARK with a + distance if you run past it (up to 40 m). It follows the way the switches are set and works for loop platforms too.
+- Drawing and display only: platform choice rules, signals, switches, triggers and the dispatcher are unchanged. The new distance code runs inside try/catch, so a fault only leaves the chip out.
 
-[v21] Photo-real pine trees from the nature pack
- + 40 % of the trees are now photo-textured pines (5 different ones, crossed quads, cut-out edges) mixed with the old round trees. Random size 8-22 m, random turn and shade.
- + Textures fixed: photo and mask merged to PNG, dark/orange colour casts balanced, colour spread under the transparent edge (no dark outline).
- ! Checked and fixed in the pack: the foxglove files store the cut-out mask in separate _alpha files, and the alpha inside the .tga is the wrong way round (would show a green wall).
-   Folder names do not match the models (3286 is not "light green"; the "22 m" and "23 m" trees are really 24 m and 25 m tall).
- + Credit line for the author in the menu and CREDITS.txt (the licence allows non-commercial use only).
- + Foxglove converted (Assets/Nature/foxglove_*.png) but not placed: it is a European garden flower and looks out of place near Hyderabad.
- + Never breaks the scene: if a tree texture is missing the old tree is used. Android version 3.0 (code 21).
+TNBCY v5.80 / APK 125
+- New TRIGGERS feature in the Controller Centre. A trigger is an invisible zone on the track (20 m long by default) that fires when a train reaches it, or when the whole train has left it. Nothing is drawn for a trigger in the game.
+- What a trigger can do: change a signal to red or green (for a set time if you like), set a switch, show a message, play a sound from Data/train_sounds.json, close or open a level crossing, mark a station as served, end the scenario, or enable, disable or fire another trigger. Any action can be delayed.
+- A trigger can be limited to your train or the computer trains, to the Down or Up direction, to a minimum speed, to firing once, and to a minimum time between firings.
+- Triggers are data in Data/triggers.json (and any extra files named in its "include" list), placed by route-file edge and offset, so they work anywhere on any route and need no code change. A new kind of action later is one small method added to the registry in Scripts/Core/Triggers.cs. Other game code can call TriggerSystem.Fire(id, train) and Enable(id, on).
+- New TRIGGERS tab: every trigger with its place, zone length, conditions, actions, state (READY, TRAIN INSIDE, OFF, USED) and last firing; SWITCH ON / SWITCH OFF and TEST buttons; the level crossings with CLOSE and OPEN; a list of recent activity. REFRESH updates the screen.
+- New level crossings: four striped boom gates and four flashing red lights. The lights flash 3 seconds before the gates come down (5 seconds), and the gates open again when the train has cleared the crossing. Two trains close to each other keep it shut until both have passed, and a gate never stays shut for more than 10 minutes.
+- Sample on the Secunderabad - Moula Ali line: level crossing LC1 on the Down main (d5 at 800 m, between signals D2 and D3), closed by triggers 650 m before it in both directions and opened when the train has cleared it. One switched-off example trigger (hold signal D5 at red for 20 s) shows how a signal trigger is written.
+- Triggers work on the route's own track pieces, including the two-way Secunderabad yard tracks. A trigger whose track is not on the loaded route is listed as NOT USABLE and does nothing.
+- Everything new runs inside try/catch: a faulty trigger is stopped and logged, and the drive goes on. Trains, signals, switches, MAIN defaults, AI crossover rules and the dispatcher are unchanged unless a trigger acts on them.
 
-[v20] Realistic signals and lineside signs
- + Colour-light signals rebuilt: black target plate with white edge, three round lenses with hoods that glow when lit, tubular post, ladder, concrete foundation and a flat number plate
-   (the floating white signal-number tag is gone). Head is lower and closer to real height (about 5 m).
- + Kilometre posts: white concrete post with a black top and the number painted on the face (the see-through floating numbers are gone).
- + Station name boards: yellow board with black border on two posts, name in English, Telugu and Hindi (set ShowRegionalScripts=false in MainFurniture.cs if the phone font shows boxes).
- + New: speed boards where the line speed drops, T/P boards where it returns to 100 km/h, gradient posts (two arms and "1 IN 200") where the gradient changes.
- + Everything faces the driver, stays on the left, steps aside for overhead-line masts and moves to the right-hand side where a platform is on the left.
- ! Checked from the Signal_signs_etc pack and fixed before use: bool assigned to a float (would not compile), letters 10x too small, lens rims and T/P disc lying flat,
-   whistle board 75 cm too low against the pack's own rule (underside should be 2.1 m), level-crossing barrier at 2.1 m instead of about 1 m, no glow on lenses, blue station board.
-   Whistle boards and the crossing gate are NOT placed: this route has no level crossing.
- + Poles of v19 re-checked: all 1003 masts are at least 2.79 m from every other track, none is on a rail.
- Android version 2.9 (code 20).
+TNBCY v5.79 / APK 124
+- Diamond crossing lock: signals now keep a train out of a diamond that another train is using. Each diamond has a shared zone of 14 m either side of the crossing point. While a train is on it, the guard signals on the approaches of the other track show red. When trains of both tracks come within 150 m, the nearer one gets the crossing and the other waits at red.
+- New guard signals are placed in front of the first diamond on each crossed track and its reverse twin, about 250 m before the crossing (as far back as the track allows), so a train has room to stop. Crossovers keep their own guard signals at the points, which now also watch the diamonds ahead of them.
+- Full castings: each crossing point of a diamond now has a cast crossing made of two tapered nose leaves with a polished running surface and rusty sides, wing rails on every arm with a flangeway beside the through rail and flared ends, and the check rails. The old plain bars are gone. A whole diamond is one mesh. Crossings flatter than about 5 degrees keep the old single frog.
+- Diamonds are found once in the game rules (Core/Diamonds.cs) and drawn from that list, so the drawing and the lock always agree. They include crossovers crossing tracks, ordinary tracks crossing, and any placed by hand in Data/diamonds.json.
+- Two-way running, MAIN defaults, AI crossover rules and the dispatcher are unchanged. All new code runs inside try/catch: a fault only leaves the lock or a drawing out. Saved drives from before this version start fresh because new signals were added.
 
-[v19] The 42 locomotives and real track together with the update status line, and poles off the tracks
- + Merged: the update-check line under the title in the menu (build number, newest build, or why the check failed) is now in the version with the 42 locomotives.
- ! Overhead-line poles: 8 poles stood too close to a loop line near the points (two of them almost on the rails: 0.4 m from the loop line's centre).
-   A pole now slides along its track (up to 20 m) until it is at least 2.7 m from every loop line, and is left out if there is no free spot.
-   Loop-line poles that would stand beside the main line's own poles are left out; the wires are unchanged.
- Android version 2.8 (code 19).
+TNBCY v5.78 / APK 123
+- Diamond crossings: wherever two tracks cross flat without a switch between them, the game now draws a proper diamond: four cast crossings (one where each rail of one track meets each rail of the other), flush with the rail heads, plus check rails on both tracks. Before, only a single frog was drawn at such a crossing.
+- It applies automatically where a crossover crosses another track (all the Secunderabad ladders and the Charlapalli loops) and where two ordinary tracks cross. A crossing at a different height (a bridge) is left alone, and a crossing flatter than about 5 degrees keeps the old single frog.
+- For future routes a diamond can be placed by hand in the new file Data/diamonds.json (two track ids and the distance along each to the crossing point). The file is empty for now.
+- Two-way running is unchanged: every diamond lies on tracks that already have reverse twins, so trains cross in both directions.
+- Drawing only: switches, signals, MAIN defaults, AI crossover rules and the dispatcher are unchanged. Everything runs inside try/catch, so a fault leaves a diamond out instead of stopping the game.
 
-[v18] 42 locomotives added, wheels that turn
- + 42 real 3D locomotives (WAP-7, WAP-4, WDP-4D, WDM-3D, WDG-3A, WDM-2, WDAP-5) in Assets/Locos, listed in Data/locos.json.
- + Menu: pick a loco with < > and press "Drive the chosen locomotive + 16 coaches".
- + All wheels (locos and coaches) are now round iron wheelsets with spokes that turn with the speed.
- + Real track (MainRealTrack.cs): granite ballast and concrete sleepers with relief, cast frogs, grass tufts, no more flicker.
- + Bogie frames added where a model had none. Android version 2.7 (code 18).
+TNBCY v5.76 / APK 121
+- Charlapalli now has two more platform tracks after the station sketch: Platform 1 (Down direction) and Platform 2 (Up direction), west of the existing Down loop. A new platform stands on each side of Platform 2 (Platform 1 | Platform 2 and Platform 2 | Platform 3), with the same blue shed, railing, benches and edge markings as the other platforms.
+- Both tracks are loop lines like the existing ones: they leave and rejoin the mains at the same points, every switch still defaults to MAIN, and the controller lists them as loop platforms. Platform 2 crosses the Down main and the Down loop near the points, as in the sketch.
+- Charlapalli platforms now carry number boards on both faces: Platform 1 and 2 (new), Platform 3 (Down loop), Platform 4 (Down main), Platform 5 (Up main) and Platform 6 (Up loop). The controller's platform list uses the same numbers.
+- The new track is built at start-up by CharlapalliYard.cs inside a try/catch: if anything fails the old route is left unchanged. Saved drives from before this version start fresh.
 
-[v17] Silent content updates now work (data and sounds without a new APK)
- + Content version = app version x 100 + a patch number kept in content_patch.txt. Raise that number, push, and phones that already have this app
-   download the new content pack (data files and sounds) at the next start, apply it and reload; no new APK, no window.
- + A new app version always wins over an older downloaded pack (the old pack is dropped), so content can never go back to an old state.
- + The build warns if the content pack could not be built.
- Android version 2.6 (code 17).
+TNBCY v5.75 / APK 120
+- Secunderabad now has Platforms 7, 8, 9 and 10 (new yard tracks E, F, G and H, east of Platform 6). Platform 6 and 7 share an island, Platforms 8 and 9 share one, and Platform 10 is a side platform with its own number boards.
+- The new tracks branch off the yard entry ladder (D to E to F to G to H), so the Up main reaches all of them and, through the reverse running tracks, every one of them can also leave toward the Down main. They run north and merge into one exit line.
+- Each new track also gets its own crossovers from Platform 1 (Down main) and Platform 2 (Up main), guarded like the existing ones. Every switch still defaults to MAIN and AI trains never take a crossover.
+- Platforms 6, 7 and 10 are a little shorter so they stay clear of the new junctions. Stop marks, starter signals and platform labels were added for 7 to 10.
+- All new track is built at start-up by YardExtension.cs inside a try/catch: if anything fails the old route is left unchanged.
 
-[v16] In-game updates through GitHub
- + Every GitHub build now publishes a release (the APK, and a small version.json) to the public repository Nbcy-5/tnbcy-updates.
- + The game checks that address when it starts. If a newer build exists a window appears: "New version available" with what is new, and Download / Later buttons.
-   Download opens the APK in the browser; tap it to install over the old game (same signing key).
- + The build refuses to publish if the version code in the export preset and ApkVersion in Updater.cs differ, so a wrong number can never reach the game.
- + The updater now treats the content built into the app as already installed, and drops an old downloaded content pack when the app itself is newer.
- + Needs the secret UPDATES_TOKEN on the main repository (one-time setup, see UPDATES.txt).
- Android version 2.5 (code 16).
+TNBCY v5.74 / APK 119
+- Added the missing Platform 2 to Platform 5 and Platform 2 to Platform 6 crossovers at the Secunderabad yard throat. They leave the Up main at the node about 1900 m from the station end, just before the platforms start, and land on Track C at its throat and on Track D at its first node; nothing crosses between platform sections.
+- The Platform 1 to 3 and Platform 1 to 4 crossovers (v5.70) are kept as they are.
+- Each new junction leg uses the existing cast frog, wing rails and check rails, and the existing crossing-frog pass adds frogs where a new crossover crosses the yard tracks.
+- Every switch still defaults to MAIN, AI trains never take a crossover, and the dispatcher keeps routing control. The new code runs inside the existing try/catch, so a failure only leaves that crossover out.
 
-[v15] Speed-based train sounds (5 to 95 km/h) and a sound system you can extend
- + From your reference video (the phone speedometer in it was read second by second) the sound between 5 and 95 km/h was cut into eleven
-   seamless loops, roll_07 ... roll_93, one for each speed band. They crossfade as the speed changes, the volume rises with speed and the pitch follows speed a little.
- + Above 95 km/h the rolling sound hands over to the high-speed loop from v14 (smooth crossfade 95 to 105 km/h).
- + TrainSounds.cs reads Data/train_sounds.json: add more speed loops or one-shot sounds (horn, brakes, doors ...) just by adding entries. See SOUNDS_GUIDE.txt.
- + HighSpeedSound.cs from v14 is replaced by this system (its sound is now an entry in the JSON file).
- + Android export takes everything in Assets/Audio and Data/*.json, so new sounds need no change in export_presets.cfg.
- Android version 2.4 (code 15).
+TNBCY v5.73 / APK 118
+- Fixed the Cherlapalli Intercity Passenger 45617 start position: it started at 540 m on the Platform 4 track, 115 m past the platform stop mark (425 m) and ahead of its own starter signal, so about half the train stood beyond the platform end.
+- It now starts with its front on the Platform 4 stop mark, the whole 10-coach train on the platform and behind its starter signal.
+- Corrected its platform number to 4 (the B track was Platform 3 before the v5.69 renumbering). Platform numbers of the other timetable services were checked and already match: Platform 1 (Simhapuri Express) and Platform 2 (Deccan Express, Hyderabad Intercity).
+- Data-only change: crossovers, frogs, signals, MAIN defaults and dispatcher control are unchanged.
 
-[v14] High-speed running sound
- + New sound (taken from your video, looped without a click): Assets/Audio/high_speed_loop.ogg.
- + HighSpeedSound.cs plays it only after the train goes faster than 95 km/h: fades in over 1.5 s, gets louder up to 140 km/h,
-   fades out over 2 s when the speed drops below 92 km/h (the gap stops it flickering on and off around 95).
- + Added the sound to the Android export list in export_presets.cfg (the export only includes listed files).
- Android version 2.3 (code 14).
+TNBCY v5.72 / APK 117
+- Prevented duplicate switch machines and frogs on reverse crossover edges that are merges into existing track; the forward merge frog remains the single physical frog.
+- Kept full multi-branch turnout rendering: every actual branch is processed, with its own switch blades, point mechanism and start frog where a real turnout exists.
+- Retained safe trackside placement for point machines, all Secunderabad platform connections, approach-mounted guard signals and dispatcher control.
 
-[v13] Real-looking rail track (checked against your photos and IndianBroadGaugeTrack.cs)
- + Rails use a real 60 kg flat-bottom section (head, web with fillets, foot) instead of three flat boxes: polished running surface, polished gauge face, rusty outer side and web, dark foot.
-   Rails in the points (wing, check and switch rails) use the same section.
- + Concrete sleepers each have a slightly different shade; each rail seat has a black rubber pad and a spring clip on both sides of the rail foot (shown within 60 m).
- + Ballast is filled up almost to the top of the sleepers (it was 11 cm below), so the sleepers sit in the stones like the photos.
- + Loop lines in the yard have 13 m rails joined by fishplates with four bolts each (the main lines stay welded).
- + Frog and fittings use a rust-steel colour to match the rails.
- ! The standalone IndianBroadGaugeTrack.cs was not used as is: it places the rail centre at half the gauge (real gauge would be 1,604 mm), makes the rail 215 mm tall, leaves the rail pads floating,
-   and builds one node per part (about 10,000 nodes per 100 m), which is far too heavy for a 20 km route on a phone. Its good ideas (600 mm sleepers, pads, clips, fishplates) are built here with instancing.
- Android version 2.2 (code 13).
+TNBCY v5.71 / APK 116
+- Fixed the v115 C# build error by restoring the crossover length used in the station-ladder diagnostic.
+- Every route branching from a Secunderabad switch now receives its own switch rail, point mechanism, drive link and start/merge frog treatment; no additional crossover leg is left unrendered.
+- Both directions of each new crossover are treated as physical turnouts, so reverse movements also receive inner-rail clearance and frogs.
+- Point machines and drive links are placed clear of neighbouring running rails; added branch hardware is spaced along the switch instead of stacking at one spot.
+- Retained the v115 platform connections, approach-mounted guarded signals, MAIN defaults and dispatcher route control.
 
-[v12] Water pipe lines on the platforms and realistic points (turnouts)
- + Water pipe line: a dark pipe on yellow-and-black posts (every 6 m) runs along each platform in the gap between the two main lines at Secunderabad, Charlapalli and Ghatkesar,
-   with brass taps every 24 m and water running down to the ground. It stands 2.25 m from each line, 0.5 m clear of the carriage sides.
- + Points now look like real points: the loop line leaves the main line on a 500 m lead curve (about 1 in 12) instead of a 625 m long stretch, so the inner rails cross at a normal frog angle.
-   The closure rails are drawn all the way from the switch rails to the frog (before, the inner rail was missing there).
- + Frog: V nose and heavy body, wing rails with a flangeway beside the nose and flared ends, check rails opposite on both the main and the loop line.
- + Long sleepers across both tracks where the loop is closer than 3.2 m to the main line, as in the photos (the overlapping short sleepers are no longer drawn there).
- + The four loops (dl_one, dl_two, ul_one, ul_two) were rebuilt with these curves; the parallel stretch beside the platforms is unchanged (7.75 m from the main line), so platforms, stops and signals stay where they were.
- Android version 2.1 (code 12).
+TNBCY v5.70 / APK 115
+- Completed the Secunderabad throat ladder with a direct Platform 2–Platform 1 link and a direct Platform 3–Platform 4 crossover; corrected the Platform 1–Platform 4 throat attachment.
+- Platforms 1–6 have connected two-way route paths through the P1/P3/P4/P5/P6 ladders and the P2/P1/P4 links, all beyond platform stopping sections.
+- Moved the added crossover guard signals to incoming approach tracks before their switches, rather than placing signal poles on crossover rails.
+- Made signal and relay-cabinet placement check neighboring track clearances; inter-track signal positions are used only when clear of both running tracks.
+- Retained cast frogs, wing rails and check rails at turnout and crossover intersections; MAIN remains the default and dispatcher control is unchanged.
 
-[v11] Review of MainWorld.cs, ProcTex.cs and TouchControls.cs, then merged into v10
- + ProcTex.cs: new ballast texture (granite chips in grey, pink and pale stone, with a little red-soil fines). Only the gravel function changed; the public methods are the same.
- + MainWorld.cs: new ballast bed (top half-width 1.72 m, base 2.15 m, height 0.32 m). It no longer pokes into the platform edge (1.8 m) and the beds of the two lines no longer overlap. Sleepers sit 9 cm into it.
- + TouchControls.cs: new layout. Levers in the two lower corners, reverser as a FWD / NEUTRAL / REV row in the centre, six smaller buttons, labelled detents. Same members as before, so nothing else had to change.
- ! Rail position: the uploaded MainWorld.cs moved the rail centre-lines from 0.873 m to 0.838 m. 0.838 m is half of 1676 mm measured to the INNER face of the rail, but the code draws the rail centre-line (head 0.07 m wide). That made the gauge 1606 mm, 7 cm too narrow, and it no longer matched the points code in TrackGraph (clears the main line at 1.75 m = 2 x 0.873). Put back to 0.873 m (6 places: rails, frog, switch blades).
- ! Coach buttons ( < COACH  COACH > ) were moved to y = 22 and sat on top of the speed / limit readout in Chase and Free views. Moved to y = 122 (below the readout).
- ! PC testing: with touch emulation on, one mouse click arrived as a touch AND as a mouse event, so toggle buttons (pantograph, breaker, camera) flipped twice. The mouse path is now used only if touch is not emulated. Phones were not affected.
- Android version 2.0 (code 11).
+TNBCY v5.69 / APK 114
+- Secunderabad platform faces are numbered independently from left to right: d0=1, u17=2, A=3, B=4, C=5 and D=6; signs show the correct number on each face.
+- Updated all forward and reverse Secunderabad stop names and dispatcher labels to match Platforms 1–6.
+- Added a second set of drawn crossover ladder legs in the Ghatkesar-side throat, outside the platform limits; kept the opposite throat's existing ladder.
+- Added paired reverse-direction links and guarded signals; all crossover legs default to MAIN, AI trains continue to avoid crossovers, and the dispatcher retains routing control.
+- Reused the cast-frog, wing-rail and check-rail meshes at turnout ends and added those same frogs at intermediate track intersections. No crossover is placed between platform sections.
 
-[v10] TNBCY02 - cab, controls, smooth track (from TNBCY03 v08) merged into the 20 km Indian route (v09)
- + From TNBCY03 v08: faster loading and lower lag (Graphics menu Auto/Fast/Balanced/High/Ultra, fps readout), screen follows the phone in both landscape directions,
-   cameras fade between views, Chase/Free orbit around any coach (drag, pinch, < COACH >), real driver's cab with working gauges and moving levers,
-   brake handle detents REL RUN MIN 50 75 FULL EMG, 8-notch power lever, reverser, pantograph + VCB (ENGINE for DEMU) with interlocks,
-   continuous rails and ballast, smooth heading along curves, real turnouts with blades, frogs, point machine and stretcher bars.
-   (The curve shapes come from the v09 20 km network; TNBCY03's regenerated easement geometry belongs to its 8 km network and is not used here.)
- + Kept from v09: 20 km route SC - MLY - CHZ - GT, train menu and consists, station boards, kilometre posts, signal huts, 620 m platforms, correct up-line order.
- + Loop lines are flagged as turnouts (dl_one, dl_two, ul_one, ul_two) so the new switch and frog geometry is built.
- ! Platforms and tracks: at Moula Ali and Charlapalli the platform ran across the points, so the loop line cut through it (it came within 0.5 m of the slab).
-   The stops now sit in the straight part where the loop runs parallel (island platform between main and loop, 7.75 m apart).
- ! Up and down platforms were staggered (up platforms 270-600 m away from the down ones). All eight platforms are now 630 m and each up platform is exactly opposite its down platform.
-   Ghatkesar up line starts 173 m further so its platform is the full length too.
- ! Station name boards stood across the loop line; they now stand on the platform facing the track. Station buildings moved from 14 m to 17 m, signal huts to 15 m, kilometre posts to 2.9 m
-   (posts near the points slide along the track until they clear the loop line).
- ! Moved with the platforms: Moula Ali stop 1275 m on d7 (signal DM1 25 m beyond the platform end), Charlapalli stop 1256 m on d12 (signal D6 moved to 1280 m).
-   Moula Ali is now about 6.9 km and Charlapalli about 12.9 km from Secunderabad (the real distances are about 6 km and 12 km): the route stays schematic.
- Android version 1.9 (code 10).
+TNBCY v5.68 / APK 113
+- Secunderabad yard: removed all nine crossovers between adjacent platform tracks; platforms no longer have unwanted cross-links.
+- Removed yellow crossover boards and orange marker posts from the Secunderabad yard and its main-line junctions.
+- Replaced the invisible virtual platform-to-Down link with a drawn, smooth S-curve crossover that joins the Down main on d1 through a proper track merge.
+- Kept the Up-main platform entry ladder and reverse-direction platform tracks, so all four platform roads remain reachable and can route out to the Down main.
+- Added guarded entry/exit signals for the platform-to-Down connection.
 
-[v09] CHECK FIXES on v08 (found by reading the v08 files)
- ! Up line (the oncoming AI train): Moula Ali and Charlapalli were in the wrong order. From Ghatkesar the first stop is Charlapalli, then Moula Ali. Names swapped on u5 / u10.
- ! Platforms at Moula Ali and Charlapalli (down line) were only 275 m, shorter than even the 303 m WAP-7 train. Platforms are 620 m again at every stop (they continue onto the track behind the stop mark).
- ! Menu trains braked much faster than the WAP-7 train (apply 0.25 / release 0.12, about 0.9 m/s2). Now every train uses the realistic air brake (apply 0.08-0.14, release 0.03-0.05, about 0.76 m/s2).
- ! Signal D2 sat exactly at the start of track piece d5 (offset 0); moved 20 m in.
- ! Menu subtitle still said 8 km; now 20 km. Train descriptions show the real lengths (491 m / 585 m).
- ! Content preset now lists all consist files and trains.json, so content updates can carry them.
- Still true (not changed): the up-line stops are about 0.8 km closer to Ghatkesar than the real 8 km and 14 km; the route is a schematic stretch, not survey data.
- Android version 1.8 (code 9).
+TNBCY v5.62 / APK 107
+- Dispatcher now routes through station crossovers so Down-line and Up-line trains can reach every Secunderabad platform.
+- Added reverse-direction platform stop markers so trains can stop at the same platforms in either direction.
+- Added direction-specific starter signals for Platforms 2, 3 and 4; existing approach and crossover guard signals remain.
 
-[v08] CHECK FIXES (applied after review)
- ! Kilometre posts used a typed table of edge start distances that drifted up to ~145 m from the real track; now computed from the actual edge lengths.
- ! Kilometre posts and signal relay huts were placed on the inner side, on top of the other line / its masts (lines are only 4.5 m apart); moved to the outer side, clear of the track.
- ! Four stations (MLY down, CHZ down, GT up, SC up) had side R, which put the platform and building across the neighbouring line; all stations use side L like v07.
- ! Ghatkesar (down) and Secunderabad (up) stop marks were exactly at the end of the line (no overrun room); moved back 60 m like v07.
+TNBCY v5.59 / APK 104
+- Fixed two trains starting on top of each other at Secunderabad Platform 1.
+- The second train now waits behind the first on the same track and follows it out.
+- Your own train always keeps the platform stop mark.
 
-[v08] TNBCY02 - Indian route and infrastructure upgrade
- + Route stations now follow Secunderabad (SC) - Moula Ali (MLY) - Charlapalli (CHZ) - Ghatkesar (GT).
- + Both directions are represented on the existing double-track network; player and opposing AI starts retained.
- + Network distances, signal offsets, terminal approach and station calls updated for an approximately 20 km journey.
- + Added Indian-style station name and code boards, signal relay/equipment huts and kilometre posts.
- + Preserved train menu/consists, train physics, AI driver, camera modes, HUD, touch controls, signals, switches and 25 kV OHE generation.
- ! Alignment limitation: supplied v07 project contains an 8 km schematic geometry, not surveyed/GIS railway track coordinates. The geometry was longitudinally scaled to fit the published 20 km station chainage; it is not a survey-accurate reconstruction of curves, yard layouts, platform positions or track topology. Use verified SCR engineering/GIS data to achieve true track-by-track accuracy.
+TNBCY v5.58 / APK 103
+- Cab view picture is now a full-screen overlay that fits any phone screen.
+- Sharper cab image: drawn at native screen resolution, not compressed.
+- Uses Assets/Cab/tnbcy_realistic_cab_hd.png when present (HD cab image).
 
-[v07] TNBCY02 - merge of TNBCY01 v06 (realistic look) and TNBCY00 v06 (train menu)
- + Train menu at start: MEMU 12, DEMU 8, Passenger 16, Express 20, Superfast 24 coaches, plus WAP-7 + 12 coaches (Data\trains.json).
- + Opposing AI train is an 8-coach MEMU (Data\consist_ai.json).
- + Platforms are 620 m long, follow the track, concrete texture, yellow safety line, roof, station building.
- + Coaches swing on bogie points (13% in from each end); wheels sit under those points.
- + Cameras glide smoothly between Cab / Chase / Nose / Side / Top / Free; cab interior appears when the camera reaches the seat.
- + Electric trains (WAP loco, MEMU motor coaches) carry a pantograph; DEMU does not.
- + Last track piece before Ghatkesar is 900 m long so even the 597 m train fits at the platform.
- + Kept from TNBCY01: no score, no time limit, real-time physics, textured ground, 25 kV overhead line, 8 km route, loops, held signals.
- + Android version 1.6 (code 7).
+TNBCY v5.57 / APK 102
+- Replaced the procedural Cab view with a realistic photographic locomotive-cab overlay.
+- Transparent front and side window openings keep the live TNBCY route, tracks and scenery visible.
+- Shared cab asset and BuildCab path apply automatically to all existing locomotives and future locomotive additions.
+- Existing simulator HUD, train information, speed/brake/power controls and other camera modes are retained.
 
-[v06] TNBCY01 - realistic simulator update
- - No score, no time limit, no time compression (timeScale 1): real-time acceleration and braking.
- - New route: Secunderabad Jn to Ghatkesar, 8 km double line, two passing loops (SW1, SW2), only two stations.
- - Electrified: 25 kV overhead line (masts, cantilevers, contact + catenary wires). WAP-7 electric loco with pantograph + 12 coaches.
- - Real broad gauge track (1676 mm): gravel ballast, concrete sleepers, rail profile, concrete platforms and station buildings.
- - Ground: grass and mud patches made in code (no image files), trees, bushes and rocks.
- - Air brake is slower like a real train: service brake builds in about 6 s, releases in about 17 s.
+TNBCY v5.56 / APK 101
+- Rebuilt Cab view around a dedicated panoramic driver's cabin for all locomotive types.
+- Hide the leading locomotive shell only in Cab view, preventing nose/body geometry from blocking the forward view.
+- Added a broad unobstructed front windscreen, thick outer A-pillars, roof header, open side windows, wipers and lower seals.
+- Reshaped the dark instrument console and retained live gauges, reverser, power/brake levers and cab details.
+- Exterior, Chase, Free and other camera views continue to use the original train model.
 
-[v05] Bundle, version code 5. [v04] Fixed signing key (PC + GitHub), version code 4. [v03] UPDATE 03 - Secunderabad Jn to Ghatkesar, cameras, aspects, AI train
- - Route: 20 km double line (Down + Up), Data/network_demo.json. Stations: Secunderabad Jn, Malkajgiri, Moula Ali (pass),
-   Charlapalli, Ghatkesar. Platform loops with switches at Malkajgiri and Charlapalli (SW1, SW2 on the Down line).
- - Game time: timeScale 6 in network_demo.json (20 km in about 3 real minutes, clock shows game time). Edit "timeScale".
- - Signals: 3-aspect colour lights. RED = stop, YELLOW = next signal is red, GREEN = clear. Yellow depends on the route
-   the switches are set for. Held signals (DM1, DM2, D13) start red.
- - AI train leaves Ghatkesar on the Up line towards Secunderabad, stops at platforms and obeys signals.
- - Cameras: Cab (real dashboard, levers move), Chase, Nose, Side (trackside), Top, Free (drag = look, pinch = fly, 2 fingers = pan).
- - Track is built in culled chunks so a 20 km route stays smooth.
+TNBCY v5.55 / APK 100
+- Cab view: widen the forward windscreen cut to reduce bulky inner left/right cab walls while retaining the outer pillars and roof header.
+- Raise the driver's eye moderately so the dashboard sits lower on screen; keep dashboard instruments, driving controls, brake/power levers and outside views intact.
 
-Update 02 (v3) - update01 (track graph + switches) merged into the TNBCY version
-+ Track is now a network: nodes + edges, switches (SW1, SW2), a siding with a buffer stop. Data/network_demo.json
-+ Switch button: sets the next switch ahead (locked when the train is on it or within 40 m).
-+ Trains follow the path through switches; every car follows the curve.
-+ Smooth curves through "via" points. Held signals, station stops, buffer-stop and end-of-line penalties.
-+ Kept: multi-touch levers, 3D look (sky, shadows, trees), in-game updater, my physics (adhesion, Davis, air brake).
-Changed: the old single-line route and block signals are replaced by the network. Old files are overwritten with stubs.
-Note: your update.bat (from update01) is NOT needed - use the normal update.bat. It deletes Updater and TouchControls.
-[v26] v25 (real track, locos, sounds, Secunderabad) + the v12 front end, plus a rail and track rendering fix
- NEW  Home screen with the TNBCY logo: PLAY (route, then train), RESUME SESSION, SETTINGS, EXIT. The update-check line from v25 is shown at the bottom.
- NEW  Settings (home screen and in-game pause menu): camera sensitivity, ride shake, phone vibration, graphics, FPS readout.
- NEW  Eye button (top right) hides all controls for a clear view. Menu button next to it: pause, settings, save and go home.
- NEW  Resume session: saved every 8 s, when the menu opens and when the app goes to the background.
- NEW  Top bar (speed, speed-limit sign, next stop with distance, clock), restyled glass controls with filled throttle / brake bars.
- NEW  Ride feel: wheel rumble, rail-joint clack every 25 m, jolt over points, curve roll, braking dip, phone vibration (all adjustable).
- NEW  Cab: raked windscreen pillars, long wipers, grey sun blind, perforated board, key panel, emergency button, red digital speed display, wider instrument screen.
- NEW  Poppins font, new logo and app icon (adaptive icon layers).
- FIX  Rails looked white and shimmered while the train was running. Causes and fixes:
-      - rail head was drawn almost white (0.74) and metallic, so it mirrored the sky. Now dark worn steel, rusty web and foot, matte (almost no metallic).
-      - a 7 cm rail head is smaller than a pixel beyond about 100 m. Rails are now real 3D up to 200 m, then flat dark-iron strips that get wider with distance
-        (0.2 m, 0.6 m, 1.2 m), so a rail never shrinks below a pixel. The strips are matte iron colour, never white.
-      - sleepers vanished at 90 m and the ballast looked empty. A concrete-sleeper texture strip now shows between 90 m and 450 m (darker, closer to the real sleepers).
-      - track pieces are 150 m long (were 300 m), so the switch between detail levels happens in small steps.
-      - MSAA 4x on High / Ultra, 2x on Fast / Balanced (was off), FXAA, 16x anisotropic textures, no more 65 % resolution mode, camera near plane 0.5 m outside the cab
-        (4x more depth precision), far plane 2.6 km, a little more haze.
-      - overhead wires are less shiny and vanish at 520 m (were 750 m), masts unchanged.
- LOOK Ballast: rose granite and rust-orange stones added to the granite texture (like the reference photo), concrete sleepers a little darker, frog and joints in iron colours.
- NOT DONE  Not compiled or run here (no Godot/.NET in my sandbox). Check on the phone: home screen, Play -> route -> train, eye button, Resume, the far view of the track while
-           running at 100+ km/h, the points, the cab. If the build fails send the last 20 lines with "error CS".
- Android version 3.5 (code 26).
+TNBCY v5.54 / APK 99
+- Cab view correction: reduce the raised driver eye to prevent the cab roof underside from filling the forward windscreen.
+- Extend the upper windscreen clearance while retaining the outer side pillars and a narrow roof header.
+- Keep driving controls, route scenery, train models and external camera views unchanged.
 
-[v25] Same content as v24, rebuilt as version code 25 (name stays 3.4). No code change.
+TNBCY v5.53 / APK 98
+- Cab view: lower the dashboard further by raising the driver's eye slightly and pitching the view down a touch.
+- Keep the roof header and slim left/right window framing visible while retaining a wide, clear forward opening to the outside railway view.
+- Apply a matching small dashboard drop to the built-in cab; outside camera views and all driving controls remain unchanged.
 
-[v24] N26-style concrete track and seamless joints
- + Sleepers: new heavy monoblock concrete sleeper (N26 type): full-height rail-seat blocks, narrower and lower waist, lowered end caps and cast-in steel shoulders at each rail seat. Same 2.75 m length and 0.65 m spacing.
- + Fastening: rubber pad, nylon insulator against the rail foot and a spring clip at every rail seat.
- + Joints: the ballast texture used to restart at every track piece (a straight seam line in the stones at each joint). It now runs on across the joint.
- + Points area keeps the plain long sleepers (their rail seats do not line up with the new sleeper shape).
- ! The new sleeper and fastening are drawn in code. No files from the Trainz "Concrete track N26" pack (ALTDK, trainz.ru) are included: its licence does not allow reuse in other software, and the .im meshes cannot be read by Godot anyway.
- ! NOT compiled or run in my sandbox (no Godot/.NET). If the build fails send the last 20 lines with "error CS".
- Android version 3.4 (code 24).
+TNBCY v5.52 / APK 97
+- Cab view: fuller view. The eye is raised more, so the dash sits lower on the screen and more of the outside world and the track ahead shows.
+- The loco nose beyond the dash (black grille bars, bonnet top and the lamp box) is cut away in Cab view with clean edges, so it no longer stands across the tracks.
+- Same cab view for every loco model with a cab interior (Data/locos.json "cabInterior").
+- Outside views, dash, gauges, controls, HUD and panels unchanged.
 
-[v23] Secunderabad station rebuilt, realistic track and overhead line
- + Track: concrete sleepers now 0.65 m apart (was 0.60), spaced evenly so there is no odd gap where two track pieces meet.
- + Ballast: granite / cement grey with dried-mud patches and black grease right under the rails, mud at the toe of the slope.
- + Under and beside the ballast: muddy cement formation strip (2.95 m each side) instead of the green grass strip. World-space shader, no seams.
- + Joints: track pieces met with 0.6 to 1.6 degree kinks (checked on all 22 joints) which left small wedge gaps. Both pieces now share one direction.
- + Overhead line (25 kV AC): I-section steel masts on concrete blocks, cantilever with stay tube, registration arm, ribbed insulators,
-   messenger wire that sags between masts, contact wire at 5.75 m zig-zagging +-0.2 m, droppers. Wires join exactly at piece ends.
- + Secunderabad: 7 m platforms (top 0.85 m above rail, edge 1.70 m from track centre), tiled paving, cream coping, red line, studded yellow tactile band,
-   railing, end ramps, blue-roof shelters with columns, benches, tube lights, hanging PLATFORM 1 / 2 boards, foot-over-bridge with 28 degree stairs.
- ! P2 pack checked: platform edge 3.06 m from the track (real 1.70), platform only 0.18 m above rail (real 0.85), yellow strip floating off the platform,
-   stairs 55 degrees (real about 30), no materials (vertex colours only), Z-up axis. The new code uses the P2 look but corrected sizes.
- ! NOT compiled or run in my sandbox (no Godot/.NET). If the build fails send the last 20 lines with "error CS".
- ! No reference photos reached me in this chat, so the overhead line follows standard Indian 25 kV practice. Send the photos to match them exactly.
- Android version 3.2 (code 23).
+TNBCY v5.51 / APK 96
+- Cab view: smooth edges. v5.50 removed whole triangles, which left ragged, jagged pieces around the window opening. Triangles are now clipped at the cut faces, so the window opening has clean straight edges and nothing is left standing in it. The track and outside world stay clear.
+- Cab view now works for every loco model that has a cab interior, not only WAP-7. Data/locos.json has a new "cabInterior" setting per loco: 1 = has an interior, 0 = none (the built-in cab is used, as for WAP-4), -1 or missing = the game finds out from the model. A new loco added later gets the same cab view with no code change.
+- Outside views, dash, gauges, controls, HUD and panels unchanged.
 
-[v22] Electric locos only
- - All diesel locomotives (WDM, WDG, WDP, WDAP: 38 models) removed from Data/locos.json and Assets/Locos (smaller APK).
- - The loco picker button/arrows are removed from the menu.
- - Passenger 16, Express 20 and Superfast 24 now couple a random electric WAP loco (WAP-4 LGD, WAP-7 Lalaguda, WAP-7 VSKP Dusty, WAP-7 WAP-9 VSKP) every start.
-   Switch on/off per train with "randomElectricLoco" in its Data/consist_*.json. Android version 3.1 (code 22).
+TNBCY v5.50 / APK 95
+- Cab view: removed the green and white spikes across the windscreen (left corner, centre and right corner). They were long pieces of the cab frame whose centre lay outside the cut, so v5.48 and v5.49 left them standing in the window.
+- A triangle is now removed when any part of it passes through the window opening (tested at 15 points across each triangle), and the window cut is a little wider and taller (1.45 m each side, 0.85 m above the eye).
+- Outside views, dash, gauges, controls, HUD and panels unchanged.
 
-[v21] Photo-real pine trees from the nature pack
- + 40 % of the trees are now photo-textured pines (5 different ones, crossed quads, cut-out edges) mixed with the old round trees. Random size 8-22 m, random turn and shade.
- + Textures fixed: photo and mask merged to PNG, dark/orange colour casts balanced, colour spread under the transparent edge (no dark outline).
- ! Checked and fixed in the pack: the foxglove files store the cut-out mask in separate _alpha files, and the alpha inside the .tga is the wrong way round (would show a green wall).
-   Folder names do not match the models (3286 is not "light green"; the "22 m" and "23 m" trees are really 24 m and 25 m tall).
- + Credit line for the author in the menu and CREDITS.txt (the licence allows non-commercial use only).
- + Foxglove converted (Assets/Nature/foxglove_*.png) but not placed: it is a European garden flower and looks out of place near Hyderabad.
- + Never breaks the scene: if a tree texture is missing the old tree is used. Android version 3.0 (code 21).
+TNBCY v5.49 / APK 94
+- Build fix: v5.47 and v5.48 did not compile (Mesh has no SurfaceGetPrimitiveType), so builds 92 and 93 were never published. The cab cut now reads the surface type from ArrayMesh and leaves other mesh types as they are.
+- Includes the v5.48 Cab view fix: the slatted bars on the glass and the centre post (CAB1 sign and gauge) are cut out of the model cab.
+- Outside views, dash, gauges and controls unchanged.
 
-[v20] Realistic signals and lineside signs
- + Colour-light signals rebuilt: black target plate with white edge, three round lenses with hoods that glow when lit, tubular post, ladder, concrete foundation and a flat number plate
-   (the floating white signal-number tag is gone). Head is lower and closer to real height (about 5 m).
- + Kilometre posts: white concrete post with a black top and the number painted on the face (the see-through floating numbers are gone).
- + Station name boards: yellow board with black border on two posts, name in English, Telugu and Hindi (set ShowRegionalScripts=false in MainFurniture.cs if the phone font shows boxes).
- + New: speed boards where the line speed drops, T/P boards where it returns to 100 km/h, gradient posts (two arms and "1 IN 200") where the gradient changes.
- + Everything faces the driver, stays on the left, steps aside for overhead-line masts and moves to the right-hand side where a platform is on the left.
- ! Checked from the Signal_signs_etc pack and fixed before use: bool assigned to a float (would not compile), letters 10x too small, lens rims and T/P disc lying flat,
-   whistle board 75 cm too low against the pack's own rule (underside should be 2.1 m), level-crossing barrier at 2.1 m instead of about 1 m, no glow on lenses, blue station board.
-   Whistle boards and the crossing gate are NOT placed: this route has no level crossing.
- + Poles of v19 re-checked: all 1003 masts are at least 2.79 m from every other track, none is on a rail.
- Android version 2.9 (code 20).
+TNBCY v5.48 / APK 93
+- Cab view: fixed the cut that removes the slatted bars across the glass and the centre post (CAB1 sign and gauge). In v5.47 it missed them, so they still blocked the view.
+- A triangle is now removed when its centre is inside the cut (before, all three corners had to be inside, which the big post and frame triangles never were); meshes without an index list are cut too.
+- The centre post cut is wider (0.60 m each side) and the window cut covers the full window opening; both are tuned at the top of Scripts/MainCabModel.cs.
+- Outside views, dash, gauges and controls unchanged.
 
-[v19] The 42 locomotives and real track together with the update status line, and poles off the tracks
- + Merged: the update-check line under the title in the menu (build number, newest build, or why the check failed) is now in the version with the 42 locomotives.
- ! Overhead-line poles: 8 poles stood too close to a loop line near the points (two of them almost on the rails: 0.4 m from the loop line's centre).
-   A pole now slides along its track (up to 20 m) until it is at least 2.7 m from every loop line, and is left out if there is no free spot.
-   Loop-line poles that would stand beside the main line's own poles are left out; the wires are unchanged.
- Android version 2.8 (code 19).
+TNBCY v5.47 / APK 92
+- Cab view: the slatted bars across the windscreen glass and the centre post (CAB1 sign and gauge) are cut out of the model cab, so the track and scenery are seen clearly.
+- Cut by position from the driver's eye (not by material name); outside views keep the full loco.
+- The in-game version label now follows the updater's build number automatically.
 
-[v18] 42 locomotives added, wheels that turn
- + 42 real 3D locomotives (WAP-7, WAP-4, WDP-4D, WDM-3D, WDG-3A, WDM-2, WDAP-5) in Assets/Locos, listed in Data/locos.json.
- + Menu: pick a loco with < > and press "Drive the chosen locomotive + 16 coaches".
- + All wheels (locos and coaches) are now round iron wheelsets with spokes that turn with the speed.
- + Real track (MainRealTrack.cs): granite ballast and concrete sleepers with relief, cast frogs, grass tufts, no more flicker.
- + Bogie frames added where a model had none. Android version 2.7 (code 18).
+TNBCY v5.46 / APK 91
+- Cab view: the eye is raised well above the dash, so the window openings sit lower and the outside track and scenery show through them (before, the dash top was level with the eye and only sky was visible).
+- The model's glass, slatted window screens and other see-through window surfaces are cleared in Cab view; other views are unchanged.
+- Tuning numbers (CabModelEyeUp, CabModelPitch) are at the top of Scripts/MainCabModel.cs.
 
-[v17] Silent content updates now work (data and sounds without a new APK)
- + Content version = app version x 100 + a patch number kept in content_patch.txt. Raise that number, push, and phones that already have this app
-   download the new content pack (data files and sounds) at the next start, apply it and reload; no new APK, no window.
- + A new app version always wins over an older downloaded pack (the old pack is dropped), so content can never go back to an old state.
- + The build warns if the content pack could not be built.
- Android version 2.6 (code 17).
+TNBCY v5.45 / APK 90
+- Cab view now uses the real cab interior built into the WAP-7 loco models (panels, handles, gauges) instead of the box-built cab.
+- The model's windscreen glass is cleared so the outside scenery shows; the eye is a little higher and tilts slightly down to show more of the track ahead.
+- Locos without an interior keep the built-in cab, lowered a little so more track shows above the dash.
+- Other camera views, controls, routes, trains, ground and HUD unchanged.
 
-[v16] In-game updates through GitHub
- + Every GitHub build now publishes a release (the APK, and a small version.json) to the public repository Nbcy-5/tnbcy-updates.
- + The game checks that address when it starts. If a newer build exists a window appears: "New version available" with what is new, and Download / Later buttons.
-   Download opens the APK in the browser; tap it to install over the old game (same signing key).
- + The build refuses to publish if the version code in the export preset and ApkVersion in Updater.cs differ, so a wrong number can never reach the game.
- + The updater now treats the content built into the app as already installed, and drops an old downloaded content pack when the app itself is newer.
- + Needs the secret UPDATES_TOKEN on the main repository (one-time setup, see UPDATES.txt).
- Android version 2.5 (code 16).
+TNBCY v5.44 / APK 89
+- New natural ground for the whole route: red-brown soil, dusty tan, dry straw grass and patches of green grass, like the Hyderabad area.
+- Soft noise at three sizes, each rotated: no repeating tiles, no hard-edged patches, no zone edge near Secunderabad or Ghatkesar.
+- Same textures and speed. Track formation, ballast, stations, trains, route and controls unchanged.
 
-[v15] Speed-based train sounds (5 to 95 km/h) and a sound system you can extend
- + From your reference video (the phone speedometer in it was read second by second) the sound between 5 and 95 km/h was cut into eleven
-   seamless loops, roll_07 ... roll_93, one for each speed band. They crossfade as the speed changes, the volume rises with speed and the pitch follows speed a little.
- + Above 95 km/h the rolling sound hands over to the high-speed loop from v14 (smooth crossfade 95 to 105 km/h).
- + TrainSounds.cs reads Data/train_sounds.json: add more speed loops or one-shot sounds (horn, brakes, doors ...) just by adding entries. See SOUNDS_GUIDE.txt.
- + HighSpeedSound.cs from v14 is replaced by this system (its sound is now an entry in the JSON file).
- + Android export takes everything in Assets/Audio and Data/*.json, so new sounds need no change in export_presets.cfg.
- Android version 2.4 (code 15).
+TNBCY v5.43 / APK 88
+- Improved the Secunderabad cab forward view by moving the platform shelter roof farther out over the platform and narrowing it, reducing the roof area that intrudes into the windscreen view.
+- Shifted matching shelter lights, support columns and hanging platform boards with the roof.
+- Kept the cab model, windscreen, camera position/FOV, dashboard, gauges, controls, tracks and station layout unchanged.
 
-[v14] High-speed running sound
- + New sound (taken from your video, looped without a click): Assets/Audio/high_speed_loop.ogg.
- + HighSpeedSound.cs plays it only after the train goes faster than 95 km/h: fades in over 1.5 s, gets louder up to 140 km/h,
-   fades out over 2 s when the speed drops below 92 km/h (the gap stops it flickering on and off around 95).
- + Added the sound to the Android export list in export_presets.cfg (the export only includes listed files).
- Android version 2.3 (code 14).
+TNBCY v5.42 / APK 87
+- Corrected route visibility anchors after all MultiMesh instance transforms are populated, fixing stale origin-based culling for track sleepers, rail LODs and scenery.
+- Refreshes visibility bounds after route, station and scenery generation is complete.
+- Preserves existing train physics, routes, cab camera, controls, HUD and assets.
 
-[v13] Real-looking rail track (checked against your photos and IndianBroadGaugeTrack.cs)
- + Rails use a real 60 kg flat-bottom section (head, web with fillets, foot) instead of three flat boxes: polished running surface, polished gauge face, rusty outer side and web, dark foot.
-   Rails in the points (wing, check and switch rails) use the same section.
- + Concrete sleepers each have a slightly different shade; each rail seat has a black rubber pad and a spring clip on both sides of the rail foot (shown within 60 m).
- + Ballast is filled up almost to the top of the sleepers (it was 11 cm below), so the sleepers sit in the stones like the photos.
- + Loop lines in the yard have 13 m rails joined by fishplates with four bolts each (the main lines stay welded).
- + Frog and fittings use a rust-steel colour to match the rails.
- ! The standalone IndianBroadGaugeTrack.cs was not used as is: it places the rail centre at half the gauge (real gauge would be 1,604 mm), makes the rail 215 mm tall, leaves the rail pads floating,
-   and builds one node per part (about 10,000 nodes per 100 m), which is far too heavy for a 20 km route on a phone. Its good ideas (600 mm sleepers, pads, clips, fishplates) are built here with instancing.
- Android version 2.2 (code 13).
+TNBCY v5.41 / APK 86
+- Fixed route-distance culling for world-space track and scenery geometry: visibility ranges now use each mesh or MultiMesh bounds centre instead of the world origin.
+- Keeps detailed rails, distant rail LODs, ballast, overhead equipment, vegetation and station scenery visible as the train travels along the route.
+- Preserved existing cab, chase, nose, side and free camera controls, routes, train physics and HUD.
 
-[v12] Water pipe lines on the platforms and realistic points (turnouts)
- + Water pipe line: a dark pipe on yellow-and-black posts (every 6 m) runs along each platform in the gap between the two main lines at Secunderabad, Charlapalli and Ghatkesar,
-   with brass taps every 24 m and water running down to the ground. It stands 2.25 m from each line, 0.5 m clear of the carriage sides.
- + Points now look like real points: the loop line leaves the main line on a 500 m lead curve (about 1 in 12) instead of a 625 m long stretch, so the inner rails cross at a normal frog angle.
-   The closure rails are drawn all the way from the switch rails to the frog (before, the inner rail was missing there).
- + Frog: V nose and heavy body, wing rails with a flangeway beside the nose and flared ends, check rails opposite on both the main and the loop line.
- + Long sleepers across both tracks where the loop is closer than 3.2 m to the main line, as in the photos (the overlapping short sleepers are no longer drawn there).
- + The four loops (dl_one, dl_two, ul_one, ul_two) were rebuilt with these curves; the parallel stretch beside the platforms is unchanged (7.75 m from the main line), so platforms, stops and signals stay where they were.
- Android version 2.1 (code 12).
+TNBCY v5.40 / APK 85
+- Extended the realistic photo-based ground treatment from the 4 km Secunderabad area across the full Secunderabad–Moula Ali–Charlapalli–Ghatkesar corridor (21.5 km radius, softly blended at the edge).
+- Added restrained, naturally broken-up green vegetation tones mixed with dry Deccan soil and dusty ground; avoided a bright uniform green look.
+- Kept track formation, ballast, sleepers, stations, trains, route geometry and driving controls unchanged.
 
-[v11] Review of MainWorld.cs, ProcTex.cs and TouchControls.cs, then merged into v10
- + ProcTex.cs: new ballast texture (granite chips in grey, pink and pale stone, with a little red-soil fines). Only the gravel function changed; the public methods are the same.
- + MainWorld.cs: new ballast bed (top half-width 1.72 m, base 2.15 m, height 0.32 m). It no longer pokes into the platform edge (1.8 m) and the beds of the two lines no longer overlap. Sleepers sit 9 cm into it.
- + TouchControls.cs: new layout. Levers in the two lower corners, reverser as a FWD / NEUTRAL / REV row in the centre, six smaller buttons, labelled detents. Same members as before, so nothing else had to change.
- ! Rail position: the uploaded MainWorld.cs moved the rail centre-lines from 0.873 m to 0.838 m. 0.838 m is half of 1676 mm measured to the INNER face of the rail, but the code draws the rail centre-line (head 0.07 m wide). That made the gauge 1606 mm, 7 cm too narrow, and it no longer matched the points code in TrackGraph (clears the main line at 1.75 m = 2 x 0.873). Put back to 0.873 m (6 places: rails, frog, switch blades).
- ! Coach buttons ( < COACH  COACH > ) were moved to y = 22 and sat on top of the speed / limit readout in Chase and Free views. Moved to y = 122 (below the readout).
- ! PC testing: with touch emulation on, one mouse click arrived as a touch AND as a mouse event, so toggle buttons (pantograph, breaker, camera) flipped twice. The mouse path is now used only if touch is not emulated. Phones were not affected.
- Android version 2.0 (code 11).
+TNBCY v5.39 / APK 84
+- Secunderabad, 4 km around the station: ground now uses your photo, dark with a little mud, plus grass-soil patches (more towards the edge).
+- Track formation under and beside the ballast uses the stone photo, no green; the strip beside the ballast is wider so it shows.
+- Outside 4 km nothing changes; the edge blends in smoothly. The in-game label reads v84.
 
-[v10] TNBCY02 - cab, controls, smooth track (from TNBCY03 v08) merged into the 20 km Indian route (v09)
- + From TNBCY03 v08: faster loading and lower lag (Graphics menu Auto/Fast/Balanced/High/Ultra, fps readout), screen follows the phone in both landscape directions,
-   cameras fade between views, Chase/Free orbit around any coach (drag, pinch, < COACH >), real driver's cab with working gauges and moving levers,
-   brake handle detents REL RUN MIN 50 75 FULL EMG, 8-notch power lever, reverser, pantograph + VCB (ENGINE for DEMU) with interlocks,
-   continuous rails and ballast, smooth heading along curves, real turnouts with blades, frogs, point machine and stretcher bars.
-   (The curve shapes come from the v09 20 km network; TNBCY03's regenerated easement geometry belongs to its 8 km network and is not used here.)
- + Kept from v09: 20 km route SC - MLY - CHZ - GT, train menu and consists, station boards, kilometre posts, signal huts, 620 m platforms, correct up-line order.
- + Loop lines are flagged as turnouts (dl_one, dl_two, ul_one, ul_two) so the new switch and frog geometry is built.
- ! Platforms and tracks: at Moula Ali and Charlapalli the platform ran across the points, so the loop line cut through it (it came within 0.5 m of the slab).
-   The stops now sit in the straight part where the loop runs parallel (island platform between main and loop, 7.75 m apart).
- ! Up and down platforms were staggered (up platforms 270-600 m away from the down ones). All eight platforms are now 630 m and each up platform is exactly opposite its down platform.
-   Ghatkesar up line starts 173 m further so its platform is the full length too.
- ! Station name boards stood across the loop line; they now stand on the platform facing the track. Station buildings moved from 14 m to 17 m, signal huts to 15 m, kilometre posts to 2.9 m
-   (posts near the points slide along the track until they clear the loop line).
- ! Moved with the platforms: Moula Ali stop 1275 m on d7 (signal DM1 25 m beyond the platform end), Charlapalli stop 1256 m on d12 (signal D6 moved to 1280 m).
-   Moula Ali is now about 6.9 km and Charlapalli about 12.9 km from Secunderabad (the real distances are about 6 km and 12 km): the route stays schematic.
- Android version 1.9 (code 10).
+TNBCY v5.38 / APK 83
+- Resized speedometer and clock into compact top-left chips matching the CAM button height.
+- Arranged speedometer, time and CAM side by side in one horizontal row.
+- Kept the landscape-only driving layout and all other controls and simulator objects unchanged.
 
-[v09] CHECK FIXES on v08 (found by reading the v08 files)
- ! Up line (the oncoming AI train): Moula Ali and Charlapalli were in the wrong order. From Ghatkesar the first stop is Charlapalli, then Moula Ali. Names swapped on u5 / u10.
- ! Platforms at Moula Ali and Charlapalli (down line) were only 275 m, shorter than even the 303 m WAP-7 train. Platforms are 620 m again at every stop (they continue onto the track behind the stop mark).
- ! Menu trains braked much faster than the WAP-7 train (apply 0.25 / release 0.12, about 0.9 m/s2). Now every train uses the realistic air brake (apply 0.08-0.14, release 0.03-0.05, about 0.76 m/s2).
- ! Signal D2 sat exactly at the start of track piece d5 (offset 0); moved 20 m in.
- ! Menu subtitle still said 8 km; now 20 km. Train descriptions show the real lengths (491 m / 585 m).
- ! Content preset now lists all consist files and trains.json, so content updates can carry them.
- Still true (not changed): the up-line stops are about 0.8 km closer to Ghatkesar than the real 8 km and 14 km; the route is a schematic stretch, not survey data.
- Android version 1.8 (code 9).
+TNBCY v5.37 / APK 82
+- Moved CAM beside the top time display.
+- Restored the main driving control row to the bottom edge, as in the earlier layout.
+- Kept coach navigation buttons in the lower-left and lower-right free spaces beside the bottom control row.
+- No train models, routes, or other HUD panels changed.
 
-[v08] CHECK FIXES (applied after review)
- ! Kilometre posts used a typed table of edge start distances that drifted up to ~145 m from the real track; now computed from the actual edge lengths.
- ! Kilometre posts and signal relay huts were placed on the inner side, on top of the other line / its masts (lines are only 4.5 m apart); moved to the outer side, clear of the track.
- ! Four stations (MLY down, CHZ down, GT up, SC up) had side R, which put the platform and building across the neighbouring line; all stations use side L like v07.
- ! Ghatkesar (down) and Secunderabad (up) stop marks were exactly at the end of the line (no overrun room); moved back 60 m like v07.
+TNBCY v5.36 / APK 81
+- Aligned the < COACH and COACH > buttons with the main bottom control row, in the free spaces beside it.
+- Moved CAM to the bottom centre, horizontally between the coach buttons and below the main control row.
+- Kept the existing train visuals, driving controls, brake/power levers, and other HUD panels unchanged.
 
-[v08] TNBCY02 - Indian route and infrastructure upgrade
- + Route stations now follow Secunderabad (SC) - Moula Ali (MLY) - Charlapalli (CHZ) - Ghatkesar (GT).
- + Both directions are represented on the existing double-track network; player and opposing AI starts retained.
- + Network distances, signal offsets, terminal approach and station calls updated for an approximately 20 km journey.
- + Added Indian-style station name and code boards, signal relay/equipment huts and kilometre posts.
- + Preserved train menu/consists, train physics, AI driver, camera modes, HUD, touch controls, signals, switches and 25 kV OHE generation.
- ! Alignment limitation: supplied v07 project contains an 8 km schematic geometry, not surveyed/GIS railway track coordinates. The geometry was longitudinally scaled to fit the published 20 km station chainage; it is not a survey-accurate reconstruction of curves, yard layouts, platform positions or track topology. Use verified SCR engineering/GIS data to achieve true track-by-track accuracy.
+TNBCY v5.35 / APK 80
+- Moved the < COACH and COACH > navigation buttons to the lower-left and lower-right free spaces.
+- Moved CAM to the bottom centre, underneath and between the coach navigation buttons.
+- Kept the existing driving control row, brake/power levers, and other HUD panels unchanged.
 
-[v07] TNBCY02 - merge of TNBCY01 v06 (realistic look) and TNBCY00 v06 (train menu)
- + Train menu at start: MEMU 12, DEMU 8, Passenger 16, Express 20, Superfast 24 coaches, plus WAP-7 + 12 coaches (Data\trains.json).
- + Opposing AI train is an 8-coach MEMU (Data\consist_ai.json).
- + Platforms are 620 m long, follow the track, concrete texture, yellow safety line, roof, station building.
- + Coaches swing on bogie points (13% in from each end); wheels sit under those points.
- + Cameras glide smoothly between Cab / Chase / Nose / Side / Top / Free; cab interior appears when the camera reaches the seat.
- + Electric trains (WAP loco, MEMU motor coaches) carry a pantograph; DEMU does not.
- + Last track piece before Ghatkesar is 900 m long so even the 597 m train fits at the platform.
- + Kept from TNBCY01: no score, no time limit, real-time physics, textured ground, 25 kV overhead line, 8 km route, loops, held signals.
- + Android version 1.6 (code 7).
+TNBCY v5.34 / APK 79
+- Platform choice popup is smaller: the platform buttons sit side by side in a compact panel.
+- After you choose, the popup folds down to a small "PLATFORM: ..." chip with a CHANGE button, so it no longer covers the screen.
+- Top bar now shows only the speedometer and the clock; next stop and speed limit were removed because Train Information already shows them.
 
-[v06] TNBCY01 - realistic simulator update
- - No score, no time limit, no time compression (timeScale 1): real-time acceleration and braking.
- - New route: Secunderabad Jn to Ghatkesar, 8 km double line, two passing loops (SW1, SW2), only two stations.
- - Electrified: 25 kV overhead line (masts, cantilevers, contact + catenary wires). WAP-7 electric loco with pantograph + 12 coaches.
- - Real broad gauge track (1676 mm): gravel ballast, concrete sleepers, rail profile, concrete platforms and station buildings.
- - Ground: grass and mud patches made in code (no image files), trees, bushes and rocks.
- - Air brake is slower like a real train: service brake builds in about 6 s, releases in about 17 s.
+TNBCY v5.33 / APK 78
+- Train Information: live distance in metres (counting down) for next signal, speed limit and station.
+- Same for the signal and speed limit after the next one.
+- New minimise button (- / +) in the panel title bar: tap to fold the panel, tap again to open it.
+- Panel is a little wider so the train name and the distances fit.
 
-[v05] Bundle, version code 5. [v04] Fixed signing key (PC + GitHub), version code 4. [v03] UPDATE 03 - Secunderabad Jn to Ghatkesar, cameras, aspects, AI train
- - Route: 20 km double line (Down + Up), Data/network_demo.json. Stations: Secunderabad Jn, Malkajgiri, Moula Ali (pass),
-   Charlapalli, Ghatkesar. Platform loops with switches at Malkajgiri and Charlapalli (SW1, SW2 on the Down line).
- - Game time: timeScale 6 in network_demo.json (20 km in about 3 real minutes, clock shows game time). Edit "timeScale".
- - Signals: 3-aspect colour lights. RED = stop, YELLOW = next signal is red, GREEN = clear. Yellow depends on the route
-   the switches are set for. Held signals (DM1, DM2, D13) start red.
- - AI train leaves Ghatkesar on the Up line towards Secunderabad, stops at platforms and obeys signals.
- - Cameras: Cab (real dashboard, levers move), Chase, Nose, Side (trackside), Top, Free (drag = look, pinch = fly, 2 fingers = pan).
- - Track is built in culled chunks so a 20 km route stays smooth.
+TNBCY v5.32 / APK 77
+- New driver screen like the reference: route map, train information panel, one bottom control row.
+- Route map (top left, X to close) and signals / speed limits / trains panel (top right) use live game data.
+- Map stations come from Data/routes.json, so many more stations can be added later without code.
+- Brake lever labels P21 / 5KM / MIN / 50% / 75% / FULL / EMG. Camera button moved to the top centre.
+- Next-signal text, opposing-train text and the old info line moved or replaced by the new panels.
 
-Update 02 (v3) - update01 (track graph + switches) merged into the TNBCY version
-+ Track is now a network: nodes + edges, switches (SW1, SW2), a siding with a buffer stop. Data/network_demo.json
-+ Switch button: sets the next switch ahead (locked when the train is on it or within 40 m).
-+ Trains follow the path through switches; every car follows the curve.
-+ Smooth curves through "via" points. Held signals, station stops, buffer-stop and end-of-line penalties.
-+ Kept: multi-touch levers, 3D look (sky, shadows, trees), in-game updater, my physics (adhesion, Davis, air brake).
-Changed: the old single-line route and block signals are replaced by the network. Old files are overwritten with stubs.
-Note: your update.bat (from update01) is NOT needed - use the normal update.bat. It deletes Updater and TouchControls.
+TNBCY v5.31 / APK 76
+- Added three more Secunderabad exit-side platform crossovers, connecting Platforms 1/2, 2/3 and 3/4.
+- Secunderabad now has nine additional platform-to-platform crossovers across the entry, middle and exit areas.
+- Preserved platform stop locations by remapping affected track segments; other stations and unrelated station assets remain unchanged.
+
+
+TNBCY v5.28 / APK 73
+- Controller Centre now runs the AI train automatically: times, stops, tracks, signals.
+- Platform choice 2 km before a station; no free platform means a red signal.
+- New train: Cherlapalli Intercity Passenger 45617, Secunderabad Jn to Charlapalli.
+- Loop lines are platforms too; a trip ends when you stop at your destination.
+
+TNBCY v5.27 / APK 72
+- Secunderabad platform sheds: closed and strengthened long edge fascia to remove visible side gaps.
+- Added continuous ridge caps, top edge trims and transverse cover strips at canopy module joints.
+- Applied subtle painted-metal weathering with dusty fading and restrained rust variation to the shed roofing.
+- Changes are limited to Secunderabad platform canopy geometry and finish; tracks, platforms, trains, station buildings and controls are unchanged.
+
+TNBCY v5.26 / APK 71
+- Reworked platform sheds into shallow gabled, twin-pitch corrugated canopies inspired by the supplied Indian railway references.
+- Added deeper blue fascia, roof seams that follow the pitched surfaces, and sturdier support beams/columns.
+- Limited changes to platform canopy geometry; track layout, platforms, trains, station buildings, signals and controls are unchanged.
+
+TNBCY v5.25 / APK 70
+- Replaced the three-step platform end treatment with a continuous, gently sloping tapered concrete ramp mesh.
+- Added a subtly curved/tapered plan profile to platform noses so ends no longer look like abrupt rectangular steps.
+- Darkened platform concrete and paving to a more natural weathered grey, reducing the over-bright white appearance.
+- Preserved track geometry, platform positions, station structures, sheds, signals and trains.
+
+TNBCY v5.24 / APK 69
+- Rebuilt station platform canopies with wider, platform-contained blue corrugated-metal roofing and visible raised seams.
+- Updated platform paving to a more natural concrete-grey finish and strengthened the red trackside coping stripe.
+- Preserved track geometry, platform alignment, station buildings, signals and rolling stock.
+
+TNBCY v5.23 / APK 68
+- New Secunderabad main station building behind Platform 1, with clock tower and name boards.
+- Platform 1 railing stops in front of the building so the doors open onto the platform.
+- Overhead portal gantries now stand in the Secunderabad station area.
+- Details: the building is 84 m long (two wings, a centre block, a 29 m clock tower, street porch with steps, forecourt); it is made from boxes in code, no new image files.
+- Portal fix: the area limits in MainSecPortals.cs were still in the old route direction (yard on the -X side, route towards +Z), so the portals stood in the wrong place after v5.21. They are mirrored now.
+
+TNBCY v5.22 / APK 67
+- Secunderabad station electrification: steel portal gantries every 60 m with lattice cross girders cover all tracks (main lines, platform lines and junction lines), each with its own hanger and registration arm.
+- No pole stands on or between tracks any more: portal masts stand 3.0 m outside each track pair, and the old single masts that stood in the neighbouring yard track are gone.
+- Portals are left out at the foot-over-bridge and at signals.
+
+TNBCY v5.21 / APK 66
+- Main line directions: the Down line (D) now runs up the map (towards -Z) and the Up line (U) runs down it. The whole route, including the Secunderabad yard, is turned 180 degrees, so left-hand running, curves and platform sides stay the same.
+- Version numbers aligned: the in-game version label, the app updater and the Android export all say build 66 (the label was stuck on v61).
+
+TNBCY v5.20 / APK 65
+- NEW Controller Centre: train schedules, signals and switches (home and pause screens).
+- New train: Hyderabad Intercity Passenger 87625, Moula Ali to Secunderabad Jn.
+- Schedules: retime, delay or cancel a service; the game clock follows its departure.
+- Signals: AUTO / STOP / CLEAR. Switches: MAIN / LOOP, locked while a train is on them.
+
+TNBCY v5.19 / APK 64
+- Trains now start ON the platform: the start point is snapped to the Secunderabad platform stop mark, so the whole train stands beside the platform.
+- AI train start uses the same rule.
+
+TNBCY v5.18 / APK 63
+- Secunderabad yard tracks moved closer together: A + B and C + D are now 4.5 m apart, exactly like the two main lines, so there is no wide empty gap between the platforms.
+- Platform 2 is now 7 m wide, the same as Platform 1, and sits centred under the foot-over-bridge.
+- Yard junction curves regenerated for the new spacing; platform stops unchanged.
+
+TNBCY v5.17 / APK 62
+- Secunderabad platform layout rebuilt so exactly two tracks lie between every pair of platforms:
+  Platform 1 | d0 + u17 | Platform 2 | A + B | Platform 3 | C + D | Platform 4.
+- Station stops: A -> Platform 2, B and C -> Platform 3, D -> Platform 4.
+
+TNBCY v5.16 / APK 61
+- Platforms now fit between the tracks: 1.70 m from each rail, no gaps, finished edge on both faces.
+- New island platforms between all Secunderabad tracks and between loop and main at Moula Ali / Charlapalli.
+- Track junctions rebuilt as long smooth S-curves (tangent-continuous) at Secunderabad and both loops.

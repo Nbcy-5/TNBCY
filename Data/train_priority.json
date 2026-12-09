@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "defaultValue": 45,
+    "agingPerMinute": 2.0,
+    "agingCap": 30.0,
+    "delayPerMinute": 0.5,
+    "delayCap": 10.0
+  },
+  "categories": [
+    { "category": "Accident Relief Train (ART)", "value": 100, "keywords": ["accident relief", "relief train"] },
+    { "category": "VVIP / Presidential Special", "value": 95, "keywords": ["vvip", "presidential"] },
+    { "category": "Rajdhani Express", "value": 90, "keywords": ["rajdhani"] },
+    { "category": "Vande Bharat Express", "value": 88, "keywords": ["vande bharat", "vande"] },
+    { "category": "Shatabdi Express", "value": 86, "keywords": ["shatabdi"] },
+    { "category": "Duronto Express", "value": 84, "keywords": ["duronto"] },
+    { "category": "Superfast Express", "value": 80, "keywords": ["superfast", "super fast"] },
+    { "category": "Garib Rath Express", "value": 75, "keywords": ["garib rath", "garibrath"] },
+    { "category": "Tejas Express", "value": 74, "keywords": ["tejas"] },
+    { "category": "Humsafar Express", "value": 72, "keywords": ["humsafar"] },
+    { "category": "Premium Special Express", "value": 70, "keywords": ["premium"] },
+    { "category": "Fast Express", "value": 65, "keywords": ["fast express"] },
+    { "category": "Mail / Express", "value": 60, "keywords": ["mail", "express"] },
+    { "category": "Intercity Express", "value": 55, "keywords": ["intercity express"] },
+    { "category": "Jan Shatabdi Express", "value": 53, "keywords": ["jan shatabdi"] },
+    { "category": "Double Decker Express", "value": 52, "keywords": ["double decker"] },
+    { "category": "Passenger Express", "value": 45, "keywords": ["passenger express"] },
+    { "category": "MEMU", "value": 42, "keywords": ["memu"] },
+    { "category": "DEMU", "value": 40, "keywords": ["demu"] },
+    { "category": "Local Passenger", "value": 35, "keywords": ["local passenger", "passenger"] },
+    { "category": "Suburban Local", "value": 30, "keywords": ["suburban", "mmts", "local"] },
+    { "category": "Military Special", "value": 28, "keywords": ["military"] },
+    { "category": "Parcel Express", "value": 25, "keywords": ["parcel"] },
+    { "category": "Goods / Freight Train", "value": 20, "keywords": ["goods", "freight", "container", "coal"] },
+    { "category": "Empty Rake Movement", "value": 15, "keywords": ["empty rake", "empty stock", "empty"] },
+    { "category": "Departmental / Maintenance Train", "value": 10, "keywords": ["departmental", "maintenance", "inspection", "tower wagon"] },
+    { "category": "Shunting Movement", "value": 5, "keywords": ["shunt"] }
+  ]
+}

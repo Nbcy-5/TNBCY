@@ -12,6 +12,11 @@ namespace TNBCY
 
         void NatureInit()
         {
+            try { RTGroundV89Schedule(); } catch (System.Exception ex) { GD.PrintErr("Ground v89: " + ex.Message); }   // v5.44: new natural ground
+            try { Sg4Schedule(); } catch (System.Exception ex) { GD.PrintErr("Scenery v5.104: " + ex.Message); }       // v5.104: realistic trees, grass, stones (MainScenery4.cs)
+            try { Sg5Schedule(); } catch (System.Exception ex) { GD.PrintErr("Scenery v5.109: " + ex.Message); }       // v5.109: real leaves, limbs, palms, bushes, meadow grass (MainScenery5.cs)
+            try { Sg6Schedule(); } catch (System.Exception ex) { GD.PrintErr("Scenery v5.115: " + ex.Message); }       // v5.115: real trees and bushes, round normals, no shimmer (MainScenery6.cs)
+            try { BwlSchedule(); } catch (System.Exception ex) { GD.PrintErr("Boundary walls v5.106: " + ex.Message); }   // v5.106: Secunderabad boundary walls, tree backdrop, yard soil (MainBoundaryWall.cs)
             if (natMesh != null) return;
             var data = NatureData.Pines;
             natMesh = new ArrayMesh[data.Length]; natMat = new StandardMaterial3D[data.Length];

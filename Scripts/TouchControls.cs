@@ -5,6 +5,7 @@ namespace TNBCY
 {
     // Replacement touch HUD: large, separated controls with a compact centre panel.
     // Public members intentionally match the previous TouchControls API.
+    // v5.37: CAM beside the top time display; main driving controls restored to the bottom row.
     public partial class TouchControls : Control
     {
         public bool Enabled = true, Emergency, Diesel, ShowCoachButtons, PantoUp, Breaker;
@@ -13,9 +14,11 @@ namespace TNBCY
         public bool HudVisible = true;                      // false = only the small eye button is shown
         public System.Action OnMenu, OnHudToggle;
         public System.Action OnHorn, OnSwitch, OnPrevCoach, OnNextCoach, OnPantoToggle, OnBreakerToggle;
+        public System.Func<Vector2, bool> ExtraBlocks;      // other HUD panels (route map) that must not pass touches to the camera
 
         public static readonly string[] CamNames = { "Cab", "Chase", "Nose", "Side", "Top", "Free" };
         static readonly string[] BrakeNames = { "REL", "RUN", "MIN", "50%", "75%", "FULL", "EMG" };
+        static readonly string[] BrakeTicks = { "P21", "5KM", "MIN", "50%", "75%", "FULL", "EMG" };   // lever scale labels, as on the reference screen
         public float Throttle { get { return Notch / 8f; } }
         public float BrakeValue
         {
@@ -47,28 +50,26 @@ namespace TNBCY
             brakeZone = new Rect2(8f * u, topY - 42f * u, 142f * u, 282f * u);
             powerZone = new Rect2(w - 150f * u, topY - 42f * u, 142f * u, 282f * u);
 
+            // One bottom row: FWD NEUTRAL REV | PANTO VCB HORN | EMERGENCY
             float centre = w * .5f;
-            float bw = 104f * u, bh = 46f * u, gap = 8f * u;
-            float total = bw * 3f + gap * 2f;
+            float bw = 92f * u, ew = 132f * u, bh = 52f * u, gap = 6f * u, pad = 8f * u;
+            float total = bw * 6f + ew + gap * 6f;
             float x0 = centre - total * .5f;
-            float row1 = h - 166f * u;
-            float row2 = h - 110f * u;
-            for (int i = 0; i < 6; i++)
-            {
-                int row = i / 3, col = i % 3;
-                actionButtons[i] = new Rect2(x0 + col * (bw + gap), row == 0 ? row1 : row2, bw, bh);
-            }
+            float ry = h - 78f * u;
+            reverserZone = new Rect2(x0 - pad, ry - pad, total + pad * 2f, bh + pad * 2f);
+            float x = x0;
+            for (int i = 0; i < 3; i++) { reverserButtons[i] = new Rect2(x, ry, bw, bh); x += bw + gap; }
+            actionButtons[0] = new Rect2(x, ry, bw, bh); x += bw + gap;      // PANTO
+            actionButtons[1] = new Rect2(x, ry, bw, bh); x += bw + gap;      // VCB
+            actionButtons[2] = new Rect2(x, ry, bw, bh); x += bw + gap;      // HORN
+            actionButtons[3] = new Rect2();                                  // not used
+            actionButtons[5] = new Rect2(x, ry, ew, bh);                     // EMERGENCY
+            actionButtons[4] = new Rect2(214f * u, 10f * u, 72f * u, 44f * u); // CAMERA, compact third item after speed and time
 
-            float rw = 76f * u, rh = 40f * u;
-            float rx = centre - (rw * 3f + gap * 2f) * .5f;
-            float ry = h - 222f * u;
-            reverserZone = new Rect2(rx - 5f * u, ry - 5f * u, rw * 3f + gap * 2f + 10f * u, rh + 10f * u);
-            for (int i = 0; i < 3; i++)
-                reverserButtons[i] = new Rect2(rx + i * (rw + gap), ry, rw, rh);
-
-            // below the speed / info readout (it ends about y = 110), not on top of it
-            coachLeft = new Rect2(centre - 190f * u, 122f * u, 88f * u, 42f * u);
-            coachRight = new Rect2(centre + 102f * u, 122f * u, 88f * u, 42f * u);
+            // Coach navigation stays in the free left and right gaps beside the bottom control row.
+            // Speed, time and CAM form one compact horizontal row at the top-left.
+            coachLeft = new Rect2(brakeZone.End.X + 10f * u, ry, 88f * u, 42f * u);
+            coachRight = new Rect2(powerZone.Position.X - 98f * u, ry, 88f * u, 42f * u);
 
             // eye (hide / show all controls) and menu, top right
             eyeBtn = new Rect2(w - 66f * u, 12f * u, 54f * u, 54f * u);
@@ -85,8 +86,9 @@ namespace TNBCY
             if (eyeBtn.Grow(6f * u).HasPoint(p)) return true;
             if (!HudVisible) return false;
             if (menuBtn.Grow(6f * u).HasPoint(p)) return true;
+            if (ExtraBlocks != null && ExtraBlocks(p)) return true;
             if (brakeZone.HasPoint(p) || powerZone.HasPoint(p) || reverserZone.HasPoint(p)) return true;
-            foreach (Rect2 r in actionButtons) if (r.Grow(5f * u).HasPoint(p)) return true;
+            for (int i = 0; i < actionButtons.Length; i++) if (i != 3 && actionButtons[i].Grow(5f * u).HasPoint(p)) return true;
             return ShowCoachButtons && (coachLeft.HasPoint(p) || coachRight.HasPoint(p));
         }
 
@@ -138,6 +140,28 @@ namespace TNBCY
             if (!HudVisible) return;
             if (menuBtn.Grow(6f * u).HasPoint(p)) { Buzz(); if (OnMenu != null) OnMenu(); return; }
 
+            // the buttons are tested before the lever zones, so a button near a lever zone still works
+            for (int i = 0; i < 3; i++)
+                if (reverserButtons[i].Grow(2f * u).HasPoint(p))
+                {
+                    Reverser = i == 0 ? 1 : (i == 1 ? 0 : -1);
+                    Buzz();
+                    return;
+                }
+
+            for (int i = 0; i < 6; i++)
+                if (i != 3 && actionButtons[i].Grow(2f * u).HasPoint(p))
+                {
+                    Press(i);
+                    return;
+                }
+
+            if (ShowCoachButtons)
+            {
+                if (coachLeft.HasPoint(p)) { OnPrevCoach?.Invoke(); Buzz(); return; }
+                if (coachRight.HasPoint(p)) { OnNextCoach?.Invoke(); Buzz(); return; }
+            }
+
             if (brakeZone.HasPoint(p))
             {
                 pointerOwners[id] = 1;
@@ -149,27 +173,6 @@ namespace TNBCY
                 pointerOwners[id] = 2;
                 SetPower(p.Y);
                 return;
-            }
-
-            for (int i = 0; i < 3; i++)
-                if (reverserButtons[i].Grow(4f * u).HasPoint(p))
-                {
-                    Reverser = i == 0 ? 1 : (i == 1 ? 0 : -1);
-                    Buzz();
-                    return;
-                }
-
-            for (int i = 0; i < 6; i++)
-                if (actionButtons[i].Grow(5f * u).HasPoint(p))
-                {
-                    Press(i);
-                    return;
-                }
-
-            if (ShowCoachButtons)
-            {
-                if (coachLeft.HasPoint(p)) { OnPrevCoach?.Invoke(); Buzz(); }
-                else if (coachRight.HasPoint(p)) { OnNextCoach?.Invoke(); Buzz(); }
             }
         }
 
@@ -205,7 +208,7 @@ namespace TNBCY
             if (i == 0) OnPantoToggle?.Invoke();
             else if (i == 1) { if (!Diesel) OnBreakerToggle?.Invoke(); }
             else if (i == 2) OnHorn?.Invoke();
-            else if (i == 3) OnSwitch?.Invoke();
+            else if (i == 3) return;
             else if (i == 4) CamMode = (CamMode + 1) % CamNames.Length;
             else
             {
@@ -290,7 +293,7 @@ namespace TNBCY
                 float y = BrakeY(i);
                 Color c = i == 6 ? red : (i <= 1 ? green : white);
                 DrawLine(new Vector2(brakeX + 11f * u, y), new Vector2(brakeX + 27f * u, y), c, 2f * u);
-                Label(BrakeNames[i], new Vector2(brakeX + 32f * u, y + fs * .35f), fs, c);
+                Label(BrakeTicks[i], new Vector2(brakeX + 32f * u, y + fs * .35f), fs, c);
             }
             float by = BrakeY(BrakeStep);
             Panel(new Rect2(brakeX - 24f * u, by - 15f * u, 48f * u, 30f * u), Emergency ? red : new Color(.90f, .45f, .20f), 8, true);
@@ -316,8 +319,8 @@ namespace TNBCY
             Panel(new Rect2(powerX - 24f * u, py - 15f * u, 48f * u, 30f * u), new Color(.96f, .70f, .22f), 8, true);
             Label("N" + Notch, new Vector2(powerX - 24f * u, py + fs * .35f), fs, Colors.Black, HorizontalAlignment.Center, 48f * u);
 
-            // ---- Reverser: a three-position row.
-            Panel(reverserZone, glass, 10, true);
+            // ---- Bottom row: reverser, PANTO / VCB / HORN, EMERGENCY.
+            Panel(reverserZone, glass, 12, true);
             string[] reverseText = { "FWD", "NEUTRAL", "REV" };
             int selected = Reverser == 1 ? 0 : (Reverser == 0 ? 1 : 2);
             for (int i = 0; i < 3; i++)
@@ -328,10 +331,11 @@ namespace TNBCY
             Button(actionButtons[0], Diesel ? "ENGINE" : "PANTO", Diesel ? (running ? "running" : "stopped") : (running ? "raised" : "lowered"), btn, running);
             Button(actionButtons[1], "VCB", Diesel ? "not fitted" : (Breaker ? "closed" : "open"), btn, Breaker && !Diesel);
             Button(actionButtons[2], "HORN", "sound horn", btn, false);
-            Button(actionButtons[3], "POINTS", SwitchLabel, btn, false);
-            Button(actionButtons[4], "CAMERA", CamNames[CamMode], btn, false);
             Button(actionButtons[5], Emergency ? "RELEASE" : "EMERGENCY", Emergency ? "release brake" : "apply brake",
                 Emergency ? new Color(.48f, .16f, .13f) : new Color(.65f, .16f, .13f), Emergency);
+
+            // camera view button, top centre
+            Button(actionButtons[4], "CAM", CamNames[CamMode], btn, false);
 
             if (ShowCoachButtons)
             {
