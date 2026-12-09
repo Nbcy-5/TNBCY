@@ -19,12 +19,12 @@ namespace TNBCY
     {
         static Task<RTTex> rtDarkBallastJob;
         bool rtDarkGroundDone, rtDarkTexDone; int rtDarkTries;
-        static readonly Color RTDarkStoneTint = new Color(.90f, .90f, .89f);
+        static readonly Color RTDarkStoneTint = new Color(.76f, .77f, .76f);
 
         const string RTDarkFormationShader = @"
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
-// dark ballast ground v5.120
+// balanced Indian railway formation ground v5.121
 uniform sampler2D mud_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
 varying vec3 wp;
@@ -40,11 +40,12 @@ void fragment() {
     float g2 = clamp(dot(t2, vec3(0.3333)) / 0.25, 0.7, 1.3);
     float g3 = clamp(dot(t3, vec3(0.3333)) / 0.25, 0.6, 1.45);
     float grain = g1 * 0.5 + g2 * 0.3 + mix(g3, 1.0, fd * 0.8) * 0.2;
-    vec3 blueGrey = vec3(0.27, 0.285, 0.32);
-    vec3 dustBrown = vec3(0.35, 0.32, 0.29);
+    // Mid-tone compacted railway formation: neutral gravel grey with a restrained dusty brown cast.
+    vec3 blueGrey = vec3(0.37, 0.38, 0.39);
+    vec3 dustBrown = vec3(0.43, 0.40, 0.36);
     vec3 col = mix(blueGrey, dustBrown, smoothstep(0.30, 0.75, m.g)) * grain;
     float wet = smoothstep(0.35, 0.72, m.b);
-    col *= mix(1.0, 0.82, wet);
+    col *= mix(1.0, 0.90, wet);
     ALBEDO = pow(col, vec3(2.2));
     ROUGHNESS = 0.96;
 }";
@@ -106,11 +107,29 @@ void fragment() {
             return new RTTex { Albedo = alb, Normal = RTNormals(hgt, size, 3.0f), Size = size };
         }
 
+
+        // Blend the dark granite and light photo-granite generators to match real Indian Railways ballast:
+        // predominantly medium grey, with restrained charcoal and pale fractured stones.
+        static RTTex RTMakeBalancedBallast(int size)
+        {
+            var dark = RTMakeDarkBallast(size);
+            var light = RTMakePhotoBallast(size);
+            if (dark == null || light == null || dark.Albedo == null || light.Albedo == null)
+                return dark ?? light;
+            var alb = new byte[dark.Albedo.Length];
+            const float darkWeight = 0.64f;
+            const float lightWeight = 0.36f;
+            for (int i = 0; i < alb.Length; i++)
+                alb[i] = (byte)Mathf.Clamp(Mathf.RoundToInt(dark.Albedo[i] * darkWeight + light.Albedo[i] * lightWeight), 0, 255);
+            // Keep the dark-granite height-derived normal map so individual angular stones retain their relief.
+            return new RTTex { Albedo = alb, Normal = dark.Normal, Size = size };
+        }
+
         // Called from NatureInit (during StartGame).
         void RTDarkBallastSchedule()
         {
             rtDarkGroundDone = false; rtDarkTexDone = false; rtDarkTries = 0;
-            if (rtDarkBallastJob == null) rtDarkBallastJob = Task.Run(() => RTMakePhotoBallast(512));
+            if (rtDarkBallastJob == null) rtDarkBallastJob = Task.Run(() => RTMakeBalancedBallast(512));
             Callable.From(() => RTDarkBallastRun()).CallDeferred();
         }
 
@@ -122,7 +141,7 @@ void fragment() {
                 if (!rtDarkGroundDone && sc != null && sc.Graph != null && rtMudMat != null && rtChipMat != null)
                 {
                     rtDarkGroundDone = true;
-                    try { RTDarkGround(); } catch (System.Exception ex) { GD.PrintErr("Dark ground v5.120: " + ex.Message); }
+                    try { RTDarkGround(); } catch (System.Exception ex) { GD.PrintErr("Formation ground v5.121: " + ex.Message); }
                 }
                 if (!rtDarkTexDone && matGravel != null && rtDarkBallastJob != null && rtDarkBallastJob.Status == TaskStatus.RanToCompletion)
                 {
@@ -131,7 +150,7 @@ void fragment() {
                 }
                 if ((!rtDarkGroundDone || !rtDarkTexDone) && ++rtDarkTries < 120) GetTree().CreateTimer(.25).Timeout += RTDarkBallastRun;
             }
-            catch (System.Exception ex) { GD.PrintErr("Dark ballast v5.120: " + ex.Message); }
+            catch (System.Exception ex) { GD.PrintErr("Balanced ballast v5.121: " + ex.Message); }
         }
 
         void RTDarkBallastTexture(RTTex pb)
@@ -144,12 +163,12 @@ void fragment() {
 
         void RTDarkGround()
         {
-            // 1) formation under and beside the ballast (and the shoulders): same material object, new dark shader
+            // 1) formation under and beside ballast, shoulders, crossovers and station yards: shared mid-tone grey-brown gravel shader
             var oldMud = rtMudMat.GetShaderParameter("mud_tex"); var oldMacro = rtMudMat.GetShaderParameter("macro_tex");
             rtMudMat.Shader = new Shader { Code = RTDarkFormationShader };
             rtMudMat.SetShaderParameter("mud_tex", oldMud); rtMudMat.SetShaderParameter("macro_tex", oldMacro);
 
-            // 2) loose stones: neutral light granite tint to match the light-grey ballast bed.
+            // 2) loose stones: restrained medium-grey tint matching the balanced granite ballast bed.
             rtChipMat.AlbedoColor = RTDarkStoneTint;
             foreach (var ch in GetChildren())
             {
@@ -164,7 +183,7 @@ void fragment() {
             }
 
             // 3) dark apron along every track around the stations
-            try { RTDarkYardApron(); } catch (System.Exception ex) { GD.PrintErr("Dark yard apron v5.120: " + ex.Message); }
+            try { RTDarkYardApron(); } catch (System.Exception ex) { GD.PrintErr("Station formation apron v5.121: " + ex.Message); }
         }
 
         static bool RTYardNear(Dictionary<long, List<Vector2>> cells, Vector3 p, float cell, float reach)
