@@ -1,0 +1,466 @@
+{
+ "coaches": [
+  {
+   "id": "lhb_basic",
+   "name": "LHB Basic Coach",
+   "model": "coach_lhb_basic",
+   "kind": "coach",
+   "lengthM": 24.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 90,
+   "modelOffset": [
+    0.0,
+    0.0,
+    -9.5
+   ]
+  },
+  {
+   "id": "express_passenger",
+   "name": "Express Passenger Compartment",
+   "model": "coach_express_passenger",
+   "kind": "coach",
+   "lengthM": 19.5,
+   "modelScale": 1.5,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.0,
+    0.06,
+    0.0
+   ]
+  },
+  {
+   "id": "guard_slr",
+   "name": "Guard Coach SLR",
+   "model": "coach_guard_slr",
+   "kind": "guard van",
+   "lengthM": 22.1,
+   "modelScale": 0.009,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.039,
+    -0.648,
+    -0.633
+   ]
+  },
+  {
+   "id": "ir_caboose",
+   "name": "IR Caboose",
+   "model": "IR_Caboose",
+   "kind": "brake van",
+   "lengthM": 12.2,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.066,
+    -0.431,
+    0.046
+   ]
+  },
+  {
+   "id": "ir_duronto_exp",
+   "name": "IR DURONTO EXP",
+   "model": "IR_DURONTO_EXP",
+   "kind": "coach",
+   "lengthM": 22.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "ir_hd_rajdhani_exp",
+   "name": "IR HD RAJDHANI EXP",
+   "model": "IR_HD_RAJDHANI_EXP",
+   "kind": "coach",
+   "lengthM": 22.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "ir_humsafar_exp",
+   "name": "IR HUMSAFAR EXP",
+   "model": "IR_HUMSAFAR_EXP",
+   "kind": "coach",
+   "lengthM": 22.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "ir_icf_bogey",
+   "name": "IR ICF BOGEY",
+   "model": "IR_ICF_BOGEY",
+   "kind": "bogie",
+   "lengthM": 4.0,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.01,
+    0.462,
+    0.028
+   ]
+  },
+  {
+   "id": "ir_lhbac2_int",
+   "name": "IR LHBAC2 INT",
+   "model": "IR_LHBAC2_INT",
+   "kind": "coach",
+   "lengthM": 23.5,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.02,
+    0.0,
+    -0.033
+   ]
+  },
+  {
+   "id": "ir_lhbbog1",
+   "name": "IR LHBBOG1",
+   "model": "IR_LHBBOG1",
+   "kind": "bogie",
+   "lengthM": 3.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.005,
+    0.485,
+    0.004
+   ]
+  },
+  {
+   "id": "ir_lhbbog2",
+   "name": "IR LHBBOG2",
+   "model": "IR_LHBBOG2",
+   "kind": "bogie",
+   "lengthM": 3.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.007,
+    0.485,
+    0.004
+   ]
+  },
+  {
+   "id": "ir_lhb_blue_100922",
+   "name": "IR LHB BLUE 100922",
+   "model": "IR_LHB_BLUE_100922",
+   "kind": "coach",
+   "lengthM": 22.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "ir_lhb_blue_ac_100822",
+   "name": "IR LHB BLUE AC 100822",
+   "model": "IR_LHB_BLUE_AC_100822",
+   "kind": "coach",
+   "lengthM": 22.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "ir_lhb_shatabdi_interoir",
+   "name": "IR LHB SHATABDI INTEROIR",
+   "model": "IR_LHB_SHATABDI_INTEROIR",
+   "kind": "coach",
+   "lengthM": 23.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.006,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "ir_lhb_sl_100923",
+   "name": "IR LHB SL 100923",
+   "model": "IR_LHB_SL_100923",
+   "kind": "coach",
+   "lengthM": 22.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "ir_lhb_duranto_100922",
+   "name": "IR LHB duranto 100922",
+   "model": "IR_LHB_duranto_100922",
+   "kind": "coach",
+   "lengthM": 22.4,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "ir_utkrisht_parcel_van",
+   "name": "IR UTKRISHT PARCEL VAN",
+   "model": "IR_UTKRISHT_PARCEL_VAN",
+   "kind": "guard van",
+   "lengthM": 22.5,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.003,
+    0.0,
+    -0.008
+   ]
+  },
+  {
+   "id": "okha_blue_ac2_cum_ac1",
+   "name": "Okha BLUE AC2 CUM AC1",
+   "model": "OKHA_BLUE_AC2_CUM_AC1",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "okha_blue_pantry",
+   "name": "Okha BLUE PANTRY",
+   "model": "OKHA_BLUE_PANTRY",
+   "kind": "pantry car",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_blue_second",
+   "name": "Okha BLUE SECOND",
+   "model": "OKHA_BLUE_SECOND",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_blue_slp",
+   "name": "Okha BLUE SLP",
+   "model": "OKHA_BLUE_SLP",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_blue_slr",
+   "name": "Okha BLUE SLR",
+   "model": "OKHA_BLUE_SLR",
+   "kind": "guard van",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_blue_parcel_van",
+   "name": "Okha BLUE parcel van",
+   "model": "OKHA_BLUE_parcel_van",
+   "kind": "guard van",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_jansathabdhi_slpe",
+   "name": "Okha JANSATHABDHI SLPE",
+   "model": "OKHA_JANSATHABDHI_SLPE",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_utkrisht_ac2",
+   "name": "Okha UTKRISHT AC2",
+   "model": "OKHA_UTKRISHT_AC2",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "okha_utkrisht_ac3",
+   "name": "Okha UTKRISHT AC3",
+   "model": "OKHA_UTKRISHT_AC3",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "okha_utkrisht_first",
+   "name": "Okha UTKRISHT FIRST",
+   "model": "OKHA_UTKRISHT_FIRST",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "okha_utkrisht_pantry",
+   "name": "Okha UTKRISHT PANTRY",
+   "model": "OKHA_UTKRISHT_PANTRY",
+   "kind": "pantry car",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_utkrisht_second",
+   "name": "Okha UTKRISHT SECOND",
+   "model": "OKHA_UTKRISHT_SECOND",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_utkrisht_slp",
+   "name": "Okha UTKRISHT SLP",
+   "model": "OKHA_UTKRISHT_SLP",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_utkrisht_slr",
+   "name": "Okha UTKRISHT SLR",
+   "model": "OKHA_UTKRISHT_SLR",
+   "kind": "guard van",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_jansathabdi_gen",
+   "name": "Okha jansathabdi gen",
+   "model": "OKHA_jansathabdi_gen",
+   "kind": "coach",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  {
+   "id": "okha_jansathabdi_slr",
+   "name": "Okha jansathabdi slr",
+   "model": "OKHA_jansathabdi_slr",
+   "kind": "guard van",
+   "lengthM": 21.9,
+   "modelScale": 1.0,
+   "modelRotYDeg": 0,
+   "modelOffset": [
+    -0.0,
+    0.0,
+    -0.0
+   ]
+  }
+ ]
+}
