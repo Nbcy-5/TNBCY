@@ -21,56 +21,60 @@
    "bogieCentreM": 6.0
   },
   {
-   "name": "Guard Coach SLR",
+   "name": "Guard / Parcel Van",
    "count": 1,
    "massTonnes": 40,
-   "lengthM": 22.1,
+   "lengthM": 23.0,
    "brakeForceKn": 53,
    "davisA": 25,
    "davisB": 0.5,
    "davisC": 5.0,
    "maxSpeedKmh": 110,
    "colorRgb": 8018492,
-   "modelCoach": "guard_slr"
+   "modelCoach": "ir_utkrisht_parcel_van",
+   "bogieCentreM": 7.75
   },
   {
-   "name": "Express Passenger Compartment",
+   "name": "Okha Blue Second",
    "count": 5,
    "massTonnes": 40,
-   "lengthM": 19.5,
+   "lengthM": 23.0,
    "brakeForceKn": 53,
    "davisA": 25,
    "davisB": 0.5,
    "davisC": 5.0,
    "maxSpeedKmh": 110,
    "colorRgb": 8018492,
-   "modelCoach": "express_passenger"
+   "modelCoach": "okha_blue_second",
+   "bogieCentreM": 7.75
   },
   {
-   "name": "LHB Basic Coach",
+   "name": "Okha Blue Sleeper",
    "count": 5,
-   "massTonnes": 46,
-   "lengthM": 24.4,
+   "massTonnes": 42,
+   "lengthM": 23.0,
    "brakeForceKn": 53,
    "davisA": 25,
    "davisB": 0.5,
    "davisC": 5.0,
    "maxSpeedKmh": 110,
    "colorRgb": 8018492,
-   "modelCoach": "lhb_basic"
+   "modelCoach": "okha_blue_slp",
+   "bogieCentreM": 7.75
   },
   {
-   "name": "Guard Coach SLR",
+   "name": "Guard / Parcel Van",
    "count": 1,
    "massTonnes": 40,
-   "lengthM": 22.1,
+   "lengthM": 23.0,
    "brakeForceKn": 53,
    "davisA": 25,
    "davisB": 0.5,
    "davisC": 5.0,
    "maxSpeedKmh": 110,
    "colorRgb": 8018492,
-   "modelCoach": "guard_slr"
+   "modelCoach": "ir_utkrisht_parcel_van",
+   "bogieCentreM": 7.75
   }
  ],
  "randomElectricLoco": false
