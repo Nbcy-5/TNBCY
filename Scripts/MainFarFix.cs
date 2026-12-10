@@ -15,11 +15,19 @@ namespace TNBCY
     //   2. Far sleepers (from 90 m): the same sleepers in the same places, but each one is stretched along the track until it touches the next
     //      one, so the far track bed is one steady band instead of crawling dashes.
     // The real rails, the real sleepers, the ballast and everything within 140 m are untouched. All code is in try/catch.
+    //
+    // Flicker fix (far sleepers):
+    //   a. The stretch factor used a fixed .6 m sleeper spacing, but the real spacing is RTSleeperSpacing (.65 m). The stretched far sleepers
+    //      therefore stopped about 10 cm short of each other and left crawling dashes. The factor now uses RTSleeperSpacing.
+    //   b. The far sleeper tiers start at 90 m while the middle sleepers are still drawn until 150 m, so for 60 m both are drawn at exactly
+    //      the same height (z-fighting). The comment in MainRealTrack.cs says the far tiers "sit 1.5 cm lower", but only the fan-zone
+    //      sleepers were really lowered. The far tiers are now lowered by FarSleeperDrop here, once, with the stretch.
     public partial class Main
     {
         bool farFixDone;
         static readonly float[] FarRailEdges = { 140f, 260f, 430f, 700f, 1100f, 1700f, 2600f };   // metres, from the centre of each 150 m piece
         static readonly float[] FarRailHalf = { .18f, .31f, .54f, .86f, 1.35f, 2.1f };           // half width of the strip in each step (the old strips were .10 / .30 / .60)
+        const float FarSleeperDrop = .015f;      // metres: far sleeper tiers sit this much lower than the middle sleepers they overlap (90 - 150 m)
 
         public void FarFixTick()
         {
@@ -86,16 +94,18 @@ namespace TNBCY
             }
             if (made > 0) foreach (var r in rails) r.Visible = false;
 
-            // 2. far sleepers: stretch each one along the track until it touches the next far sleeper (spacing .6 m x every 2nd / 4th / 8th)
+            // 2. far sleepers: stretch each one along the track until it touches the next far sleeper (real spacing RTSleeperSpacing x every 2nd / 4th / 8th),
+            //    and lower it by FarSleeperDrop so it never z-fights with the middle sleepers where the two tiers overlap (90 - 150 m)
             foreach (var s in sleepers)
             {
                 var mm = s.Multimesh; float b = s.VisibilityRangeBegin;
-                float k = (b >= 1200f ? 8f : (b >= 400f ? 4f : 2f)) * .6f / .26f * .998f;
+                float k = (b >= 1200f ? 8f : (b >= 400f ? 4f : 2f)) * RTSleeperSpacing / .26f * .99f;
                 int cnt = mm.InstanceCount;
                 for (int i = 0; i < cnt; i++)
                 {
                     var t = mm.GetInstanceTransform(i);
                     t.Basis = new Basis(t.Basis.X, t.Basis.Y, t.Basis.Z * k);
+                    t.Origin -= Vector3.Up * FarSleeperDrop;
                     mm.SetInstanceTransform(i, t);
                 }
             }
