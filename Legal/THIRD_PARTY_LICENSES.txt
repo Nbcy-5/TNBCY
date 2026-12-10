@@ -1,0 +1,25 @@
+DRAFT - prepared 10 December 2026.
+
+THIRD-PARTY COMPONENTS
+TNBCY claims no ownership of any item below.
+
+1. Godot Engine 4.7.2 (.NET) - MIT licence. Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The full notice, and the notices of libraries inside Godot, are shown in the game under ABOUT & LICENCES. https://godotengine.org/license
+
+2. .NET runtime and base libraries - MIT licence. Copyright (c) .NET Foundation and Contributors. https://github.com/dotnet/runtime
+
+3. Poppins fonts (fonts/) - Copyright 2020 The Poppins Project Authors. SIL Open Font License 1.1. Full text is in Scripts/FrontEndAbout.cs and shown in the game.
+
+4. Pine trees and foxglove (Assets/Nature/, Scripts/NatureData.cs) - by Jan K. NON-COMMERCIAL licence. See CREDITS.txt. No ads, purchases, paid DLC or sales while these are included, unless the author gives written permission.
+
+NEEDS VERIFICATION (no licence or permission found on file)
+5. Assets/Locos/*.glb - sampled file metadata shows conversion from Trainz meshes ("IM to GLB"). Original creators and terms unknown.
+6. Assets/Coaches/*.glb - sampled metadata "trainz-im-to-glb". Original creators and terms unknown.
+7. Assets/Forest/*.glb - converted from a "Forest HD" pack. Creator and terms unknown.
+8. Assets/Audio/ (rolling, rain, thunder and high speed sounds) - source unknown.
+9. Assets/Cab/ images - source unknown.
+10. Icon, emblem and logo images - source unknown.
+11. Any other model, texture, sound, data or downloadable pack not listed here.
+
+For each item record: creator, source link, licence, whether commercial use and redistribution are allowed, and proof of permission.
+
+Concrete sleepers are drawn in code, inspired by a type by ALTDK; CREDITS.txt states no files from that pack are included.

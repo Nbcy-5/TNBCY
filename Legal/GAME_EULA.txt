@@ -1,0 +1,14 @@
+DRAFT - not reviewed by a lawyer. Prepared 10 December 2026.
+
+END USER LICENCE AGREEMENT - TNBCY OPEN WORLD TRAIN SIMULATOR
+Copyright © 2026 Neelam Bhanu chander Yadav. All Rights Reserved.
+
+1. Licence. You may install and play the game for personal, non-commercial use. The game is licensed, not sold.
+2. Restrictions. Except where the law allows, do not copy, redistribute, sell, rent or commercially exploit the game or its protected original material, or remove its notices.
+3. Third-party components. Godot Engine, fonts and other third-party items stay under their own licences. Nothing here limits rights those licences give you.
+4. Future features. Purchases, advertisements or downloadable content may be added later. Terms for them must be added before they are offered.
+5. No warranty. The game is provided "as is", as far as the law permits.
+6. Liability. As far as the law permits, the developer is not liable for indirect or consequential loss. Your consumer rights are not affected.
+7. Ending. This licence ends if you break it.
+
+TO COMPLETE BEFORE RELEASE: governing law, contact address, privacy policy, age rating, refunds, and how the player accepts these terms.

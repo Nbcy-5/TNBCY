@@ -1,0 +1,7 @@
+DRAFT - prepared 10 December 2026.
+
+AI assistants, including Claude (Anthropic), have been used to help write code and documentation for this project. These legal drafts were prepared with Claude.
+
+TO COMPLETE for each AI-assisted asset or major code area: tool used, date, what was generated, what the developer wrote or changed, and the tool's terms.
+
+Copyright in AI-generated material may be limited or unavailable in some countries. No ownership is claimed where rights are not established. Do not label an asset as AI-made or original without checking its source.

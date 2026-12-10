@@ -1,0 +1,14 @@
+DRAFT - not reviewed by a lawyer. Prepared 10 December 2026.
+
+TNBCY OPEN WORLD TRAIN SIMULATOR
+Copyright © 2026 Neelam Bhanu chander Yadav. All Rights Reserved.
+
+TNBCY is the public game and developer brand. Neelam Bhanu chander Yadav is the individual developer.
+
+Scope
+Original, legally copyrightable material in this game is owned by the copyright owner, subject to third-party rights and licences. This notice does NOT cover Godot Engine, other libraries, fonts, third-party models, textures and sounds (see THIRD_PARTY_LICENSES.txt), or AI-generated material where rights are not established (see AI_USAGE_RECORD.txt).
+
+Restrictions
+Without prior written permission, you may not copy, redistribute, reproduce or commercially exploit the protected material, except where the law or an applicable third-party licence allows it.
+
+This notice is not a registration and does not conclusively establish any intellectual property right. A public repository also gives GitHub users the rights set out in GitHub's Terms of Service (viewing and forking).
