@@ -16,6 +16,7 @@ namespace TNBCY
             LocoPaint paint;
             if (!locoPaints.TryGetValue(ls.id, out paint)) paint = new LocoPaint();
             FbWalk(root, paint);
+            root.AddChild(new LocoWheelFitter { Owner3D = this, Spec = ls });     // v5.124
         }
 
         static bool FbPlain(BaseMaterial3D m)

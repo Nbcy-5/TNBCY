@@ -93,6 +93,8 @@ namespace TNBCY
                 if (s.modelOffset != null && s.modelOffset.Count >= 3) inst.Position = new Vector3(s.modelOffset[0], s.modelOffset[1], s.modelOffset[2]);
             }
             catch (System.Exception ex) { GD.PrintErr("coach model transform: " + ex.Message); }
+            try { FitCoachWheels(holder, inst, s); }       // v5.124: turning wheels on the rails
+            catch (System.Exception ex) { GD.PrintErr("coach wheels: " + ex.Message); }
             return holder;
         }
     }

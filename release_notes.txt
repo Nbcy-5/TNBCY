@@ -1,2 +1,2 @@
-TNBCY v5.123 / APK 168
-Forest HD scenery: all round trees and pines are replaced by 26 real tree varieties (birch, oak, acacia, poplar, acacia and summer trees; a different mix in every patch of the route, palms stay). Bushes and hedges are now long, wide shrubs. New grass: random weeds on the track bed, and grass, wild flowers and reeds beside the tracks. Needs the 45 model files in Assets/Forest (the game keeps the old scenery if they are missing).
+TNBCY v5.124 / APK 169
+Wheels: every 3D coach and loco model now has turning wheels fitted to the broad gauge rails. Coach models with one wheelset per bogie now have two, the guard van has bogies for the first time, the LHB Basic coach sits on the rail, and locos no longer show still wheels or a second pantograph under the turning ones.
