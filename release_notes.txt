@@ -1,2 +1,2 @@
-TNBCY v5.122 / APK 167
-The TRAINS section now opens with three choices: LOCOS, COACHES and FREIGHT. LOCOS lists WAP, WAG and other engines; COACHES lists ICF, LHB and other special coaches; each family opens the 3D viewer with only its own models. FREIGHT is empty for now. BACK goes one step up.
+TNBCY v5.123 / APK 168
+Forest HD scenery: all round trees and pines are replaced by 26 real tree varieties (birch, oak, acacia, poplar, acacia and summer trees; a different mix in every patch of the route, palms stay). Bushes and hedges are now long, wide shrubs. New grass: random weeds on the track bed, and grass, wild flowers and reeds beside the tracks. Needs the 45 model files in Assets/Forest (the game keeps the old scenery if they are missing).
