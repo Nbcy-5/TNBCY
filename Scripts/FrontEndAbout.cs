@@ -3,6 +3,7 @@ using Godot;
 namespace TNBCY
 {
     // Copyright line on the main menu and the ABOUT & LICENCES screen. Menu only, no gameplay.
+    // Legal copyright owner: Neelam Bhanu chander Yadav (see Legal/). On screen the brand TNBCY is shown.
     public partial class FrontEnd
     {
         Control aboutScr; RichTextLabel aboutText;
@@ -14,8 +15,8 @@ namespace TNBCY
         {
             if (home == null || aboutScr != null) return;
             var title = Ui.MakeLabel("TNBCY OPEN WORLD TRAIN SIMULATOR", 16, Ui.GoldHi, true, HorizontalAlignment.Center);
-            Ui.Place(title, .5f, 0, .5f, 0, -300, 226, 300, 248); home.AddChild(title);
-            var copy = Ui.MakeLabel("Copyright © 2026 Neelam Bhanu chander Yadav.", 14, Ui.Dim, false, HorizontalAlignment.Center);
+            Ui.Place(title, .5f, 0, .5f, 0, -300, 236, 300, 258); home.AddChild(title);
+            var copy = Ui.MakeLabel("Copyright © 2026 TNBCY.", 14, Ui.Dim, false, HorizontalAlignment.Center);
             Ui.Place(copy, .5f, 1, .5f, 1, -240, -40, 240, -14); home.AddChild(copy);
             var open = Ui.MakeButton("ABOUT & LICENCES", 17, false, new Vector2(220, 48));
             Ui.Place(open, 1, 0, 1, 0, -250, 24, -30, 72); home.AddChild(open); open.Pressed += OpenAbout;
@@ -42,7 +43,7 @@ namespace TNBCY
         static string AboutBody()
         {
             var s = new System.Text.StringBuilder();
-            s.Append("TNBCY Open World Train Simulator\nCopyright © 2026 Neelam Bhanu chander Yadav. All Rights Reserved.\nThird-party material belongs to its owners.\n\n");
+            s.Append("TNBCY Open World Train Simulator\nCopyright © 2026 TNBCY. All Rights Reserved.\nThird-party material belongs to its owners.\n\n");
             s.Append("CREDITS\nPine trees: JVC pine trees by Jan K. (non-commercial licence).\n\n");
             s.Append("GODOT ENGINE\nThis game uses Godot Engine, available under the following licence:\n\n");
             s.Append(Engine.GetLicenseText()).Append("\n\n.NET runtime: MIT licence, Copyright (c) .NET Foundation and Contributors.\n\n");
