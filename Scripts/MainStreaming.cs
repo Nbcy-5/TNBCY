@@ -45,6 +45,7 @@ namespace TNBCY
                 try { LodAll(); } catch (System.Exception ex) { GD.PrintErr("LOD failed: " + ex.Message); }
                 try { ScRegisterLeaves(); } catch (System.Exception ex) { GD.PrintErr("Leaf season link failed: " + ex.Message); }
                 try { StrmUpdate(); } catch (System.Exception ex) { GD.PrintErr("Station streaming update failed: " + ex.Message); }
+                try { SecPerfUpdate(); } catch (System.Exception ex) { GD.PrintErr("Secunderabad performance zone failed: " + ex.Message); }
             }
         }
 
