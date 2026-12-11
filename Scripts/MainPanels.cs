@@ -76,6 +76,7 @@ namespace TNBCY
 
         void HudUpdatePanels(float spd, float lim, string nsName, float nsDist, float km)
         {
+            foreach (var tag in swTags.Values) if (tag.Visible) tag.Visible = false;      // the yellow switch names over the track are hidden
             if (hudRouteMap == null || hudTrainInfo == null || sc == null) return;
             var T = sc.Train;
             hudRouteMap.ProgressKm = km; hudRouteMap.SpeedKmh = spd; hudRouteMap.LimitKmh = lim;
