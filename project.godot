@@ -11,6 +11,7 @@ config/quit_on_go_back=false
 
 FarFix="*res://Scripts/FarFix.cs"
 BushAuto="*res://Scripts/BushAuto.cs"
+SmoothAuto="*res://Scripts/SmoothAuto.cs"
 
 [display]
 window/size/viewport_width=1280

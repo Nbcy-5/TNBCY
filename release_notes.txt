@@ -1,2 +1,2 @@
-TNBCY v5.126 / APK 171
-Buildings: two building blocks (three buildings each on a grass plot) now stand beside the line, one behind a boundary wall at Secunderabad and one at a random place on the route. Needs Assets/Boardings/3BldgSet2.glb. Earlier in v5.125: Airtel, Indian Idol and Zomato hoardings beside the tracks, and plants can no longer grow on the track (Moula Ali).
+TNBCY v5.127 / APK 172
+Smoother running: ballast stone blocks are made one at a time, forest models load gradually, far stones, trees and grass draw fewer pieces, and double anti-aliasing is removed. Textures and screen resolution are unchanged.
