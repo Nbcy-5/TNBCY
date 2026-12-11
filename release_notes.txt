@@ -1,2 +1,2 @@
-TNBCY v5.124 / APK 169
-Wheels: every 3D coach and loco model now has turning wheels fitted to the broad gauge rails. Coach models with one wheelset per bogie now have two, the guard van has bogies for the first time, the LHB Basic coach sits on the rail, and locos no longer show still wheels or a second pantograph under the turning ones.
+TNBCY v5.125 / APK 170
+Hoardings: Airtel, Indian Idol and Zomato advertising boards now stand beside the tracks. At Secunderabad they are fixed to the boundary walls, at Moula Ali, Charlapalli and Ghatkesar they stand in front of new wall sections beside the platforms, and about 34 more are spread along the route. Plants (shrubs, trees, grass) can no longer grow on or against the track, which removes the shrub on the track at Moula Ali.
