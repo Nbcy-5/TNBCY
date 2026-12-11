@@ -16,6 +16,7 @@ namespace TNBCY
         {
             hudRouteMap = new RouteMapPanel { Visible = false }; hudRouteMap.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(hudRouteMap);
             hudTrainInfo = new TrainInfoPanel { Visible = false }; hudTrainInfo.SetAnchorsPreset(Control.LayoutPreset.FullRect); root.AddChild(hudTrainInfo);
+            AddChild(new HudRedrawGate { Bar = hudBar, Info = hudTrainInfo });      // performance: redraw only on change
             touch.ExtraBlocks = p => (hudRouteMap != null && hudRouteMap.Visible && hudRouteMap.Hit(p))      // a tap on a panel is not a camera drag
                 || (hudTrainInfo != null && hudTrainInfo.Visible && hudTrainInfo.Hit(p));
         }
