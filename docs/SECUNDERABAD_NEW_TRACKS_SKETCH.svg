@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="565" viewBox="0 0 380 565" font-family="Arial, Helvetica, sans-serif">
+<title>Track layout from Secunderabad, new tracks ending at 3 km</title>
+<rect width="380" height="565" fill="#ffffff"/>
+<rect x="195" y="195" width="90" height="260" rx="4" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.5" stroke-dasharray="4 3"/>
+<rect x="130" y="235" width="20" height="190" rx="2" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.5"/>
+<rect x="70" y="16" width="220" height="32" rx="4" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.5"/>
+<text x="180" y="36" font-size="14" font-weight="bold" text-anchor="middle" fill="#2C2C2C">Secunderabad station</text>
+<line x1="100" y1="48" x2="100" y2="472" stroke="#878787" stroke-width="2.5"/>
+<line x1="140" y1="48" x2="140" y2="472" stroke="#878787" stroke-width="2.5"/>
+<path d="M140 150 C140 180 220 180 220 210" fill="none" stroke="#1D9E75" stroke-width="2.5"/>
+<line x1="220" y1="210" x2="220" y2="440" stroke="#1D9E75" stroke-width="2.5"/>
+<path d="M220 300 C220 325 260 325 260 350" fill="none" stroke="#1D9E75" stroke-width="2.5"/>
+<line x1="260" y1="350" x2="260" y2="440" stroke="#1D9E75" stroke-width="2.5"/>
+<line x1="210" y1="440" x2="230" y2="440" stroke="#1D9E75" stroke-width="4"/>
+<line x1="250" y1="440" x2="270" y2="440" stroke="#1D9E75" stroke-width="4"/>
+<g fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5">
+<circle cx="62" cy="95" r="10"/><circle cx="185" cy="152" r="10"/><circle cx="312" cy="215" r="10"/><circle cx="172" cy="330" r="10"/><circle cx="312" cy="350" r="10"/><circle cx="312" cy="440" r="10"/>
+</g>
+<g font-size="14" font-weight="bold" text-anchor="middle" fill="#3C3489">
+<text x="62" y="100">1</text><text x="185" y="157">2</text><text x="312" y="220">3</text><text x="172" y="335">4</text><text x="312" y="355">5</text><text x="312" y="445">6</text>
+</g>
+<g font-size="12" text-anchor="middle" fill="#5E5E5E">
+<text x="100" y="494">up</text><text x="140" y="494">down</text>
+<text x="180" y="519">Existing tracks continue toward Ghatkesar</text>
+</g>
+<line x1="60" y1="540" x2="90" y2="540" stroke="#878787" stroke-width="2.5"/>
+<text x="98" y="544" font-size="12" fill="#5E5E5E">Existing</text>
+<line x1="180" y1="540" x2="210" y2="540" stroke="#1D9E75" stroke-width="2.5"/>
+<text x="218" y="544" font-size="12" fill="#5E5E5E">New, to 3 km</text>
+</svg>
