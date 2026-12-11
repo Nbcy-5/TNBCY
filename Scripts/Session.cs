@@ -1,6 +1,7 @@
 using Godot;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace TNBCY
 {
@@ -34,8 +35,12 @@ namespace TNBCY
     {
         const string FilePath = "user://session.json";
         static readonly JsonSerializerOptions Opt = new JsonSerializerOptions { IncludeFields = true, PropertyNameCaseInsensitive = true };
+        static Task writer = Task.CompletedTask;      // performance: the file is written off the game thread, one write after another
 
-        public static bool Exists() { return Godot.FileAccess.FileExists(FilePath); }
+        // waits for a write still in progress, so reading and deleting always see the finished file
+        static void Flush() { try { writer.Wait(2000); } catch (System.Exception ex) { GD.PrintErr("Session write failed: " + ex.Message); } }
+
+        public static bool Exists() { Flush(); return Godot.FileAccess.FileExists(FilePath); }
 
         public static void Delete()
         {
@@ -47,9 +52,19 @@ namespace TNBCY
         {
             try
             {
+                string json = JsonSerializer.Serialize(d, Opt);      // made here, while the game state cannot change
+                writer = writer.ContinueWith(_ => Write(json), TaskScheduler.Default);
+            }
+            catch (System.Exception ex) { GD.PrintErr("Session save failed: " + ex.Message); }
+        }
+
+        static void Write(string json)
+        {
+            try
+            {
                 using var f = Godot.FileAccess.Open(FilePath, Godot.FileAccess.ModeFlags.Write);
                 if (f == null) return;
-                f.StoreString(JsonSerializer.Serialize(d, Opt));
+                f.StoreString(json);
             }
             catch (System.Exception ex) { GD.PrintErr("Session save failed: " + ex.Message); }
         }
