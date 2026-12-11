@@ -1,2 +1,2 @@
-TNBCY v5.127 / APK 172
-Smoother running: ballast stone blocks are made one at a time, forest models load gradually, far stones, trees and grass draw fewer pieces, and double anti-aliasing is removed. Textures and screen resolution are unchanged.
+TNBCY v5.129 / APK 173
+Lighter world: 3D ballast stones removed (the ballast texture shows), lighter sleepers with the same colour and shape, and small fixed objects joined together to draw faster.
