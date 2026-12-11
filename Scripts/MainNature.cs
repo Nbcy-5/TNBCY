@@ -20,6 +20,7 @@ namespace TNBCY
             try { RTDarkBallastSchedule(); } catch (System.Exception ex) { GD.PrintErr("Balanced ballast v5.121: " + ex.Message); }   // v5.121: medium-grey granite ballast and grey-brown formation ground at all stations and track corridors (MainDarkBallast.cs)
             try { FstSchedule(); } catch (System.Exception ex) { GD.PrintErr("Forest HD v5.123: " + ex.Message); }   // v5.123: Forest HD trees, shrubs and grass from Assets/Forest (MainForestHD.cs)
             try { HrdSchedule(); } catch (System.Exception ex) { GD.PrintErr("Hoardings v5.125: " + ex.Message); }   // v5.125: advertising hoardings from Assets/Boardings, plants kept off the track (MainHoardings.cs)
+            try { HrbSchedule(); } catch (System.Exception ex) { GD.PrintErr("Buildings v5.126: " + ex.Message); }   // v5.126: two building blocks from Assets/Boardings/3BldgSet2.glb (MainHoardingBuildings.cs)
             if (natMesh != null) return;
             var data = NatureData.Pines;
             natMesh = new ArrayMesh[data.Length]; natMat = new StandardMaterial3D[data.Length];
