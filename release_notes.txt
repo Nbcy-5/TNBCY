@@ -1,2 +1,2 @@
-TNBCY v5.131 / APK 175
-Less lag while driving: the forest, hoarding and sleeper checks now look only at new objects instead of the whole world. Also delivers the newer track streaming and new tracks already on main. Textures are unchanged.
+TNBCY v5.132 / APK 176
+Less lag: thousands of tiny plant groups are joined into larger ones a few minutes into a drive. Same plants, same places, same textures.
