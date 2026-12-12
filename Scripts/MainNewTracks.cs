@@ -1,0 +1,79 @@
+using Godot;
+using System.Collections.Generic;
+
+namespace TNBCY
+{
+    // DRAFT: scenery of the new tracks beside the Down main (the tracks themselves are made by Scripts/Core/NewTracks.cs, drawn by the normal track code):
+    //  - a cement "basement" wall between the loop track and the first stabling track (from the sketch: "this place is basement like wall in cement"),
+    //  - a buffer stop at the end of both stabling tracks (km 5),
+    //  - a stabled ICF rake on the first stabling track and a stabled LHB rake on the second one ("these tracks are for ... ICF / LHB coaches on tracks").
+    // The coaches only stand there (they are not part of the timetable). A coach whose 3D model file is missing is drawn as the built-in coach.
+    // Started from EmbTick (twice a second). Everything is inside try / catch, so a fault here can never stop the game.
+    public partial class Main
+    {
+        object ntGraph; bool ntBuilt; readonly List<TrainVis> ntRakes = new List<TrainVis>();
+
+        static readonly string[] NtIcf = { "okha_blue_slr", "okha_blue_second", "okha_blue_slp", "okha_blue_ac2_cum_ac1", "okha_blue_pantry", "okha_blue_slp", "okha_blue_second", "okha_blue_slr" };
+        static readonly string[] NtLhb = { "ir_lhb_blue_ac_100822", "ir_lhb_blue_100922", "ir_lhb_sl_100923", "ir_lhb_blue_100922", "ir_lhb_blue_ac_100822", "ir_lhb_sl_100923", "ir_lhb_blue_100922", "ir_lhb_blue_ac_100822" };
+
+        internal void NtTick()
+        {
+            if (sc == null || sc.Graph == null) return;
+            if (!ReferenceEquals(ntGraph, sc.Graph)) { ntGraph = sc.Graph; ntRakes.Clear(); ntBuilt = false; }
+            if (!ntBuilt) { ntBuilt = true; NtBuild(); return; }      // one try only
+            foreach (var v in ntRakes) UpdateTrain(v, false, 1f);      // keeps the coach wheels placed when the camera comes near
+        }
+
+        void NtBuild()
+        {
+            TEdge l4, l5;
+            if (!sc.Graph.Edges.TryGetValue("nt_l4_run", out l4) || !sc.Graph.Edges.TryGetValue("nt_l5_run", out l5)) return;     // the new tracks are not in this route
+            try
+            {
+                var rc = new RouteCentre(sc.Graph); float s0 = rc.NodeS("D1200");
+                if (s0 >= 0f) NtWall(rc, s0 + NewTracks.J4Gap + NewTracks.L4Out + 20f, NewTracks.EndS - 3f);
+            }
+            catch (System.Exception ex) { GD.PrintErr("New tracks wall: " + ex.Message); }
+            try { NtBuffer(l4); NtBuffer(l5); } catch (System.Exception ex) { GD.PrintErr("New tracks buffer stops: " + ex.Message); }
+            try { NtRake(l4, NtIcf, 22f, 0x1d3f8c); } catch (System.Exception ex) { GD.PrintErr("New tracks ICF rake: " + ex.Message); }
+            try { NtRake(l5, NtLhb, 22.4f, 0xa3262b); } catch (System.Exception ex) { GD.PrintErr("New tracks LHB rake: " + ex.Message); }
+            GD.Print("New tracks: wall, buffer stops and two stabled rakes built");
+        }
+
+        // a row of cement blocks 4 m long, 1.5 m high, 0.35 m thick, standing between the loop track and the first stabling track
+        void NtWall(RouteCentre rc, float sa, float sb)
+        {
+            int n = Mathf.FloorToInt((sb - sa) / 4f); if (n < 1) return;
+            var mm = MMBox(Mat(new Color(.60f, .59f, .56f)), n, 1500f);
+            for (int i = 0; i < n; i++)
+            {
+                rc.At(sa + (i + .5f) * 4f, out Vector3 p, out Vector3 d);
+                Vector3 pos = p + Right(d) * NewTracks.LatWall; pos.Y = .15f;
+                mm.SetInstanceTransform(i, Xf(Basis.LookingAt(d, Vector3.Up), pos, new Vector3(.35f, 1.5f, 4.05f)));
+            }
+        }
+
+        // red buffer beam on a concrete block with two buffers, just past the end of the track
+        void NtBuffer(TEdge e)
+        {
+            Vector3 p = e.PosAt(e.Length), d = e.DirAt(e.Length), r = Right(d);
+            var b = Basis.LookingAt(d, Vector3.Up);
+            var red = Mat(new Color(.62f, .10f, .08f)); var conc = Mat(new Color(.55f, .54f, .52f)); var dark = Mat(new Color(.12f, .12f, .13f));
+            Box(this, p + d * 1.0f + Vector3.Up * .95f, b, new Vector3(3.0f, .45f, .5f), red);
+            Box(this, p + d * 1.45f + Vector3.Up * .45f, b, new Vector3(2.4f, .9f, .7f), conc);
+            foreach (float sx in new[] { -.9f, .9f }) Box(this, p + d * .5f + r * sx + Vector3.Up * .95f, b, new Vector3(.32f, .32f, .5f), dark);
+        }
+
+        // a rake of coaches standing still near the buffer stop at the end of the edge
+        void NtRake(TEdge e, string[] ids, float len, int rgb)
+        {
+            var cs = new ConsistSpec { name = "Stabled rake" };
+            foreach (var id in ids)
+                cs.vehicles.Add(new VehicleSpec { name = id, count = 1, lengthM = len, massTonnes = 40f, brakeForceKn = 45f, modelCoach = id, colorRgb = rgb });
+            var t = new Train(cs, e, e.Length - 75f);
+            var vis = BuildTrain(t, null, null);
+            UpdateTrain(vis, false, 1f);
+            ntRakes.Add(vis);
+        }
+    }
+}
