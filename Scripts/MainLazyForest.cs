@@ -11,7 +11,7 @@ namespace TNBCY
     //   free  when it is 400 m beyond that
     // The view distance is the one the plants have always had (trees 1300 m, shrubs 600 m, tall grass 240 m, weeds 170 m, times the graphics scale),
     // so nothing that could be seen is missing. A patch that is built is the same as before: same models, materials, ranges, tints, and the embankment
-    // marking, so the look does not change. Patches near the camera when they are planted are built straight away (as before).
+    // marking, so the look does not change. Patches near the camera when they are planted are built over the next frames.
     // Not changed: which trees are planted, where, their size and tint (all decided by the Forest HD code).
     // The new-object checks of MainFeed.cs see every patch as it is built (ChildEnteredTree), so far-patch thinning (MainSmooth.cs) still applies to it.
     // The 2 km tiles (MainTiles.cs, TlsRescan) are told to leave these nodes alone (tlsKnown), because they are already made and freed here.
@@ -21,15 +21,17 @@ namespace TNBCY
     {
         const bool LfEnabled = true;
         const float LfPad = 350f, LfHyst = 400f, LfMaxIn = 2700f;      // patch half-diagonal allowance, free margin, farthest build distance
-        const ulong LfTickMs = 8, LfTickGap = 250;                     // build time per check, time between checks
-        const int LfMaxFree = 200;
+        const ulong LfTickMs = 4, LfTickGap = 250;                     // build time per frame, time between distance checks
+        const int LfMaxFree = 3;                                       // patches freed per distance check
 
         sealed class LfPiece
         {
             public List<FstG>[] Arr; public List<FstModel> Models; public float Range; public Vector3 Ctr;
             public List<Node> Nodes;                           // null = not built
+            public int Next;                                   // next plant type to make
         }
         readonly List<LfPiece> lfPieces = new List<LfPiece>();
+        List<KeyValuePair<float, LfPiece>> lfQueue = new List<KeyValuePair<float, LfPiece>>();     // patches waiting to be built, nearest first
         ulong lfLast;
 
         float LfInDist(LfPiece p) { return Mathf.Min(p.Range * Mathf.Max(visScale, 1f) + LfPad, LfMaxIn); }
@@ -46,43 +48,49 @@ namespace TNBCY
             if (cnt == 0) return;
             var p = new LfPiece { Arr = arr, Models = models, Range = range, Ctr = sum / cnt };
             lfPieces.Add(p);
-            if (cam != null && StrmDist(cam.GlobalPosition, p.Ctr) < LfInDist(p)) LfBuild(p);       // near the camera: as before, made straight away
+            if (cam != null && StrmDist(cam.GlobalPosition, p.Ctr) < LfInDist(p)) lfQueue.Add(new KeyValuePair<float, LfPiece>(0f, p));       // near the camera: built from the next frame on
         }
 
-        // Called every frame from FstOnFrame; works 4 times a second.
+        // Called every frame from FstOnFrame. Distances are checked 4 times a second; building goes on every frame, one plant type of one patch
+        // at a time, so that a whole patch is never made in one frame (v5.134: that caused short freezes while driving).
         void LfTick()
         {
             if (lfPieces.Count == 0 || cam == null) return;
-            ulong now = Time.GetTicksMsec(); if (now - lfLast < LfTickGap) return; lfLast = now;
-            Vector3 c = cam.GlobalPosition; int freed = 0;
-            var want = new List<KeyValuePair<float, LfPiece>>();
-            foreach (var p in lfPieces)
+            ulong now = Time.GetTicksMsec();
+            if (now - lfLast >= LfTickGap)
             {
-                float inD = LfInDist(p), d = StrmDist(c, p.Ctr);
-                if (p.Nodes == null) { if (d < inD) want.Add(new KeyValuePair<float, LfPiece>(d, p)); }
-                else if (d > inD + LfHyst && freed < LfMaxFree) { LfFree(p); freed++; }
+                lfLast = now;
+                Vector3 c = cam.GlobalPosition; int freed = 0;
+                lfQueue.Clear();
+                foreach (var p in lfPieces)
+                {
+                    float inD = LfInDist(p), d = StrmDist(c, p.Ctr);
+                    if (p.Nodes != null && d > inD + LfHyst) { if (freed < LfMaxFree) { LfFree(p); freed++; } }
+                    else if (d < inD && p.Next < p.Arr.Length && p.Next < p.Models.Count) lfQueue.Add(new KeyValuePair<float, LfPiece>(d, p));
+                }
+                lfQueue.Sort((a, b) => a.Key.CompareTo(b.Key));                 // nearest first
             }
-            if (want.Count == 0) return;
-            want.Sort((a, b) => a.Key.CompareTo(b.Key));                 // nearest first
             ulong t0 = Time.GetTicksMsec();
-            for (int i = 0; i < want.Count; i++)
+            while (lfQueue.Count > 0)
             {
-                LfBuild(want[i].Value);
+                if (!LfStep(lfQueue[0].Value)) lfQueue.RemoveAt(0);
                 if (Time.GetTicksMsec() - t0 >= LfTickMs) break;
             }
         }
 
-        void LfBuild(LfPiece p)
+        // Makes the next plant type of a patch. False when the patch is complete.
+        bool LfStep(LfPiece p)
         {
+            int count = Mathf.Min(p.Arr.Length, p.Models.Count);
+            while (p.Next < count && (p.Arr[p.Next] == null || p.Arr[p.Next].Count == 0)) p.Next++;
+            if (p.Next >= count) return false;
+            int m = p.Next++;
             int before = GetChildCount();
             try
             {
-                for (int m = 0; m < p.Arr.Length && m < p.Models.Count; m++)
-                {
-                    var l = p.Arr[m]; if (l == null || l.Count == 0) continue;
-                    var mm = MM(p.Models[m].Mesh, p.Models[m].Mat, l.Count, p.Range, true);
-                    for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].T); mm.SetInstanceColor(i, l[i].C); }
-                }
+                var l = p.Arr[m];
+                var mm = MM(p.Models[m].Mesh, p.Models[m].Mat, l.Count, p.Range, true);
+                for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].T); mm.SetInstanceColor(i, l[i].C); }
             }
             catch (System.Exception ex) { GD.PrintErr("Forest patch: " + ex.Message); }
             int mid = GetChildCount();
@@ -93,12 +101,13 @@ namespace TNBCY
             }
             FstMark(before, null);                  // already at ground height: the embankment pass must not lower them again
             int last = GetChildCount();
-            p.Nodes = new List<Node>(last - before);
+            if (p.Nodes == null) p.Nodes = new List<Node>();
             for (int i = before; i < last; i++)
             {
                 var ch = GetChild(i); p.Nodes.Add(ch);
                 if (ch is MultiMeshInstance3D) tlsKnown.Add(ch.GetInstanceId());      // the 2 km tiles must not take these as well
             }
+            return p.Next < count;
         }
 
         void LfFree(LfPiece p)
@@ -120,7 +129,7 @@ namespace TNBCY
                 }
                 catch (System.Exception ex) { GD.PrintErr("Forest free: " + ex.Message); }
             }
-            p.Nodes = null;
+            p.Nodes = null; p.Next = 0;
         }
     }
 }

@@ -1,2 +1,2 @@
-TNBCY v5.133 / APK 177
-Lighter ground: the large colour patches are baked into one texture while loading, so the ground does less work for every pixel.
+TNBCY v5.134 / APK 178
+Fewer short freezes while driving: forest patches are now built and removed a little at a time. Same trees, textures and view distances.
