@@ -12,6 +12,7 @@ namespace TNBCY
 
         void NatureInit()
         {
+            try { SceneryOnce(); } catch (System.Exception ex) { GD.PrintErr("Scenery once v5.132: " + ex.Message); }   // v5.132: must stay first (MainSceneryOnce.cs)
             try { RTGroundV89Schedule(); } catch (System.Exception ex) { GD.PrintErr("Ground v89: " + ex.Message); }   // v5.44: new natural ground
             try { Sg4Schedule(); } catch (System.Exception ex) { GD.PrintErr("Scenery v5.104: " + ex.Message); }       // v5.104: realistic trees, grass, stones (MainScenery4.cs)
             try { Sg5Schedule(); } catch (System.Exception ex) { GD.PrintErr("Scenery v5.109: " + ex.Message); }       // v5.109: real leaves, limbs, palms, bushes, meadow grass (MainScenery5.cs)
