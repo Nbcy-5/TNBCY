@@ -63,6 +63,7 @@ namespace TNBCY
             if (ltStart == 0) ltStart = Time.GetTicksMsec();
             hrbDone = true;                                  // the two building blocks are removed for good
             LtQuiet(); LtHrdSweep();
+            try { LzJoinTick(); } catch (System.Exception ex) { GD.PrintErr("Track join failed: " + ex.Message); }   // v5.135 (MainTrackJoin.cs)
             // streamed 3D chips: never built
             if (rtChipRoot != null && rtChipRoot.Visible) { rtChipRoot.Visible = false; }
             if (rtChipBlocks.Count > 0)
@@ -154,10 +155,11 @@ namespace TNBCY
                 var scaled = new Dictionary<GeometryInstance3D, float>();
                 for (int i = 0; i < farNodes.Count; i++) if (GodotObject.IsInstanceValid(farNodes[i])) scaled[farNodes[i]] = farBase[i];
 
+                var lazy = TjOwnedNodes();      // v5.135: a lazy track piece joined here could never be freed again
                 var groups = new Dictionary<string, LtGroup>();
                 foreach (var ch in GetChildren())
                 {
-                    if (!(ch is MeshInstance3D mi) || train.Contains(mi) || mi.Mesh == null || mi.GetChildCount() > 0 || mi.GetScript().VariantType != Variant.Type.Nil) continue;
+                    if (!(ch is MeshInstance3D mi) || lazy.Contains(mi) || train.Contains(mi) || mi.Mesh == null || mi.GetChildCount() > 0 || mi.GetScript().VariantType != Variant.Type.Nil) continue;
                     int cl; if (!cluster.TryGetValue(mi, out cl)) cl = -1;
                     if ((cl < 0 && !mi.Visible) || mi.VisibilityRangeBegin > 0f || mi.Mesh.GetSurfaceCount() != 1 || mi.Transparency > 0f) continue;
                     var mat = mi.MaterialOverride ?? mi.GetSurfaceOverrideMaterial(0) ?? mi.Mesh.SurfaceGetMaterial(0);
