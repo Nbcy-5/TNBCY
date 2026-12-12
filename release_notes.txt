@@ -1,2 +1,2 @@
-TNBCY v5.130 / APK 174
-Smoother driving: two background checks that rescanned the whole world every second are switched off once planting is finished, the hoarding clearance now finishes, and the two building blocks are removed. Textures and screen resolution are unchanged.
+TNBCY v5.131 / APK 175
+Less lag while driving: the forest, hoarding and sleeper checks now look only at new objects instead of the whole world. Also delivers the newer track streaming and new tracks already on main. Textures are unchanged.
