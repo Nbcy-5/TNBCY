@@ -14,6 +14,7 @@ namespace TNBCY
     //   DC = draw calls, Tri = triangles (thousands), Obj = objects drawn, CPU = script time of the frame.
     // It shows where the lag comes from: a high DC / Obj with a low Tri means the CPU is the limit (too many separate objects),
     // a high Tri means the GPU is the limit (too much geometry or MSAA fill).
+    // A third line (MainLazyStats.cs) shows what is built: nodes in the scene, lazy track pieces, forest patches and 2 km tiles.
     public partial class Main
     {
         const float SecPerfRadius = 2500f;                 // metres from the Secunderabad station point
@@ -41,7 +42,7 @@ namespace TNBCY
             double pr = Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame);
             double ob = Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame);
             double cpu = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0;
-            fpsL.Text = t + "\nDC " + (int)dc + "  Tri " + (int)(pr / 1000.0) + "k  Obj " + (int)ob + "  CPU " + cpu.ToString("0") + "ms";
+            fpsL.Text = t + "\nDC " + (int)dc + "  Tri " + (int)(pr / 1000.0) + "k  Obj " + (int)ob + "  CPU " + cpu.ToString("0") + "ms" + "\n" + LazyStatsText();
         }
 
         // Called from the 4-times-a-second tick in StrmOnFrame.
