@@ -13,6 +13,8 @@ namespace TNBCY
     // so nothing that could be seen is missing. A patch that is built is the same as before: same models, materials, ranges, tints, and the embankment
     // marking, so the look does not change. Patches near the camera when they are planted are built straight away (as before).
     // Not changed: which trees are planted, where, their size and tint (all decided by the Forest HD code).
+    // The new-object checks of MainFeed.cs see every patch as it is built (ChildEnteredTree), so far-patch thinning (MainSmooth.cs) still applies to it.
+    // The 2 km tiles (MainTiles.cs, TlsRescan) are told to leave these nodes alone (tlsKnown), because they are already made and freed here.
     //
     // Switch off: set LfEnabled to false. Every patch is then a node from the start, as before (and TlsRescan puts them into the 2 km tiles).
     public partial class Main
@@ -92,7 +94,11 @@ namespace TNBCY
             FstMark(before, null);                  // already at ground height: the embankment pass must not lower them again
             int last = GetChildCount();
             p.Nodes = new List<Node>(last - before);
-            for (int i = before; i < last; i++) p.Nodes.Add(GetChild(i));
+            for (int i = before; i < last; i++)
+            {
+                var ch = GetChild(i); p.Nodes.Add(ch);
+                if (ch is MultiMeshInstance3D) tlsKnown.Add(ch.GetInstanceId());      // the 2 km tiles must not take these as well
+            }
         }
 
         void LfFree(LfPiece p)
