@@ -14,8 +14,8 @@ namespace TNBCY
     // At most TlsMaxChanges pieces move per tick, so crossing into a new tile never makes one long frame.
     // When the game scene is closed, pieces that are out of the scene are freed with it (TlsFreeDetached).
     //
-    // NOT done: the pieces are still BUILT at the start, so load time and memory do not change yet. That needs the world builders
-    // (MainRealTrack, MainScenery*, MainForestHD ...) to build per tile, a bigger change that has to be tested on the phone first.
+    // The sleepers are the exception: they are not built at the start at all, they are built and freed near the train (MainTrackLazy.cs, LzUpdate,
+    // called first thing in TlsUpdate). The other pieces are still BUILT at the start, so for them load time and memory do not change yet.
     //
     // Switch off: set TlsEnabled to false (nothing is collected, nothing is touched). All code runs inside try/catch in the caller.
     public partial class Main
@@ -74,6 +74,7 @@ namespace TNBCY
         // Called from the 4-times-a-second tick in StrmOnFrame.
         void TlsUpdate()
         {
+            try { LzUpdate(); } catch (System.Exception ex) { GD.PrintErr("Sleeper tiles failed: " + ex.Message); }
             if (!tlsReady || cam == null || tlsTiles.Count == 0) return;
             Vector3 c = cam.GlobalPosition; int budget = TlsMaxChanges;
             foreach (var t in tlsTiles)
