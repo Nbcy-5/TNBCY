@@ -5,7 +5,7 @@ namespace TNBCY
 {
     // Lazy track: the heavy parts of the track are built only near the train and freed again when the train has left.
     //
-    // Lazy now (each one is a "piece" with its centre point; LzUpdate builds it inside 2.7 km of the camera and frees it beyond 3.1 km):
+    // Lazy now (each one is a "piece" with its centre point; LzUpdate builds it when the camera is near enough to see it and frees it 400 m later):
     //   - sleepers: about 66,000 sleepers in pieces of 40 (about 24 m), from stored numbers
     //   - ballast bed, rails, rail-head tops and the far rail strips: pieces of about 150 m (RTRibbonPiece)
     //   - muddy-cement formation strips: pieces of 300 m (RTFormationChunk)
@@ -14,6 +14,12 @@ namespace TNBCY
     //   - grass tufts and small stones beside the track: chunks of 300 m (RTScatterChunk), each with its own seeded random numbers, so a chunk comes
     //     back the same every time it is rebuilt.
     // A built piece is the same as before (same meshes, materials, distance windows and anchors), so the track looks the same.
+    //
+    // Build distance (v5.135): each kind of piece is built only inside the distance its own nodes can be seen from, not 2.7 km for everything:
+    //   Reach = the farthest view distance of the piece (formation 1200 m, wires 520 m, masts 1100 m, grass 190 m); the graphics scale is applied to it
+    //   (visScale, as Far() does) and Pad covers half the length of the piece, because the engine measures a distance from the centre of a node.
+    //   Sleepers, ballast / rails and the ballast fill are seen out to 2600 m and keep the 2.7 km distance.
+    // Nothing that could be seen before is missing: a piece is built before its nearest node comes inside its own view distance.
     //
     // The one-time passes of other files that used to change the finished track nodes are done here when a piece is built, because a piece that is
     // built later would be missed by a pass that already ran:
@@ -27,12 +33,13 @@ namespace TNBCY
     //
     // Time: building is limited to LzTickMs milliseconds per tick (4 ticks a second), nearest piece first, so there is no long frame.
     // The first tick after loading may take up to LzFirstMs to fill the area around the start (the briefing card is on screen then).
+    // The longest build of the last 4 seconds is shown as "Bld" in the read-out (MainLazyStats.cs).
     //
     // Switch off: set LzEnabled to false. Every piece is then built straight away, as before (and MainFarFix.cs runs as before).
     public partial class Main
     {
         const bool LzEnabled = true;
-        const float LzIn = 2700f, LzOut = 3100f;               // build / free distance (the farthest sleeper tier and ballast end at 2600 m)
+        const float LzIn = 2700f, LzHyst = 400f;               // longest build distance (the farthest sleeper tier and ballast end at 2600 m) / how far beyond it a piece is freed
         const int LzMaxFree = 200;                             // pieces freed per tick
         const ulong LzTickMs = 10, LzFirstMs = 1800;           // build time allowed per tick; the first tick may be longer
 
@@ -43,12 +50,16 @@ namespace TNBCY
             public Color[] C;
             public System.Action Make;                         // other pieces: builds the nodes
             public Vector3 Ctr;
+            public float Reach, Pad;                           // 0 = built inside LzIn; else the view distance of the piece's nodes and the allowance for its length
             public List<Node> Nodes;                           // null = not built
         }
         readonly List<LzPiece> lzPieces = new List<LzPiece>();
         bool lzReady, lzFirst = true;
+        ulong lzPeakMs, lzPeakAt;                              // longest build time of one tick in the last 4 seconds (for the read-out)
 
         void LzAddJob(LzPiece j) { if (LzEnabled) lzPieces.Add(j); else LzBuild(j); }
+
+        float LzInDist(LzPiece j) { return j.Reach > 0f ? Mathf.Min(LzIn, j.Reach * Mathf.Max(visScale, 1f) + j.Pad) : LzIn; }
 
         // The same as BuildRealTrack (MainRealTrack.cs); the ballast / rail pieces, formation, ballast fill, overhead line, sleepers and grass are lazy.
         void BuildRealTrackTiled()
@@ -113,10 +124,12 @@ namespace TNBCY
             var want = new List<KeyValuePair<float, LzPiece>>();
             foreach (var j in lzPieces)
             {
-                float d = StrmDist(c, j.Ctr);
-                if (j.Nodes == null) { if (d < LzIn) want.Add(new KeyValuePair<float, LzPiece>(d, j)); }
-                else if (d > LzOut && freed < LzMaxFree) { LzFree(j); freed++; }
+                float d = StrmDist(c, j.Ctr), inD = LzInDist(j);
+                if (j.Nodes == null) { if (d < inD) want.Add(new KeyValuePair<float, LzPiece>(d, j)); }
+                else if (d > inD + LzHyst && freed < LzMaxFree) { LzFree(j); freed++; }
             }
+            ulong now = Time.GetTicksMsec();
+            if (now - lzPeakAt > 4000UL) { lzPeakMs = 0; lzPeakAt = now; }
             if (want.Count == 0) return;
             want.Sort((a, b) => a.Key.CompareTo(b.Key));                 // nearest first: the track under the train comes before the far track
             ulong limit = lzFirst ? LzFirstMs : LzTickMs; lzFirst = false;
@@ -126,6 +139,8 @@ namespace TNBCY
                 LzBuild(want[i].Value);
                 if (Time.GetTicksMsec() - t0 >= limit) break;             // at least one piece per tick, then stop when the time is used up
             }
+            ulong spent = Time.GetTicksMsec() - t0;
+            if (spent > lzPeakMs) lzPeakMs = spent;
         }
 
         // Builds the nodes of one piece (the same nodes the old code made) and remembers them so they can be freed later.
@@ -296,7 +311,7 @@ namespace TNBCY
             for (int c0 = 0; c0 < n; c0 += 60)
             {
                 int a = c0, b = Mathf.Min(n, c0 + 60);
-                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds) };
+                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds), Reach = 1200f, Pad = 200f };
                 job.Make = () => RTFormationChunk(e, a, b, ds, y);
                 LzAddJob(job);
             }
@@ -389,7 +404,7 @@ namespace TNBCY
             for (int c0 = 0; c0 < n; c0 += 40)
             {
                 int a = c0, b = Mathf.Min(n, c0 + 40);
-                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * step) };
+                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * step), Reach = 520f, Pad = 150f };
                 job.Make = () => RTOheWireChunk(e, step, a, b);
                 LzAddJob(job);
             }
@@ -405,7 +420,7 @@ namespace TNBCY
             for (int g0 = 0; g0 < tr.Count; g0 += group)
             {
                 int ga = g0, gb = Mathf.Min(tr.Count, g0 + group);
-                var job = new LzPiece { Ctr = (tr[ga].Origin + tr[gb - 1].Origin) * .5f };
+                var job = new LzPiece { Ctr = (tr[ga].Origin + tr[gb - 1].Origin) * .5f, Reach = 1100f, Pad = 300f };
                 job.Make = () => RTOheMastGroup(tr, par, ga, gb);
                 LzAddJob(job);
             }
@@ -470,7 +485,7 @@ namespace TNBCY
                 for (int ck = 0; ck < chunks; ck++)
                 {
                     var edge = e; int chunk = ck;
-                    var job = new LzPiece { Ctr = e.PosAt(Mathf.Min(e.Length, (ck + .5f) * 300f)) };
+                    var job = new LzPiece { Ctr = e.PosAt(Mathf.Min(e.Length, (ck + .5f) * 300f)), Reach = 190f, Pad = 200f };
                     job.Make = () => RTScatterChunk(edge, chunk, tuft, grassMat, rockMesh, rockMat);
                     LzAddJob(job);
                 }

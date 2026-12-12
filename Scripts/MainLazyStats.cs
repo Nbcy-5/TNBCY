@@ -8,6 +8,7 @@ namespace TNBCY
     //   Trk a/b = lazy track pieces built now / all pieces of the route (sleepers, ballast, rails, formation, overhead line, grass)
     //   For a/b = Forest HD patches built now / all patches of the route
     //   Tiles a/b = 2 km tiles in the scene now / all tiles ("wait" until the scenery passes are done and the tiles start to work)
+    //   Bld = the longest time one lazy-track build tick took in the last 4 seconds, in ms (a high value while driving = a frame hitch from building)
     // Read only: nothing is changed by it.
     public partial class Main
     {
@@ -18,7 +19,7 @@ namespace TNBCY
             int tOn = 0; foreach (var t in tlsTiles) if (t.On) tOn++;
             string tiles = tlsReady ? (tlsActive ? tOn + "/" + tlsTiles.Count : "wait") : "off";
             double nodes = Performance.GetMonitor(Performance.Monitor.ObjectNodeCount);
-            return "Nodes " + (int)nodes + "  Trk " + lz + "/" + lzPieces.Count + "  For " + lf + "/" + lfPieces.Count + "  Tiles " + tiles;
+            return "Nodes " + (int)nodes + "  Trk " + lz + "/" + lzPieces.Count + "  For " + lf + "/" + lfPieces.Count + "  Tiles " + tiles + "  Bld " + lzPeakMs + "ms";
         }
     }
 }
