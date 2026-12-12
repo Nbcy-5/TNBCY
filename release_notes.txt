@@ -1,2 +1,2 @@
-TNBCY v5.129 / APK 173
-Lighter world: 3D ballast stones removed (the ballast texture shows), lighter sleepers with the same colour and shape, and small fixed objects joined together to draw faster.
+TNBCY v5.130 / APK 174
+Smoother driving: two background checks that rescanned the whole world every second are switched off once planting is finished, the hoarding clearance now finishes, and the two building blocks are removed. Textures and screen resolution are unchanged.

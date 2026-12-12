@@ -12,10 +12,57 @@ namespace TNBCY
         ArrayMesh ltNear, ltFar; int ltKids = -1; ulong ltStart; bool ltMergeStarted;
         readonly HashSet<ulong> ltSeen = new HashSet<ulong>();
 
+        int ltQuietKids = -1; ulong ltQuietSince;
+
+        // After planting is finished, two background checks (forest and hoardings) kept scanning all ~48,000 objects every 0.2 to 1.5 s forever.
+        // Once nothing has changed for 15 s they are switched off.
+        void LtQuiet()
+        {
+            ulong now = Time.GetTicksMsec();
+            int kids = GetChildCount();
+            if (kids != ltQuietKids || fstQueue.Count > 0 || !fstReady) { ltQuietKids = kids; ltQuietSince = now; return; }
+            if (now - ltStart < 60000UL || now - ltQuietSince < 15000UL) return;
+            if (!fstGrassBuilt && fstTries < 130) return;    // the forest swap has not reached its last step yet
+            if (fstDone) return;
+            fstDone = true;                                  // forest check: no more rounds
+            GD.Print("Lite: background scans switched off, grass=" + fstGrassBuilt + " tries=" + fstTries);
+        }
+
+        // The hoarding clearance (plants taken off the track and boards) does the same work as before, but from a short list in small steps.
+        // The old version fetched all ~48,000 objects again for every single plant group (70 ms each) and so never finished.
+        readonly Queue<MultiMeshInstance3D> ltHrdQ = new Queue<MultiMeshInstance3D>(); int ltHrdKids = -1; ulong ltHrdNext;
+
+        void LtHrdSweep()
+        {
+            if (!hrdPlaced) return;
+            hrdTries = 600;                                  // the old slow check is not needed any more
+            if (hrdSegs == null) HrdBuildSegs();
+            ulong now = Time.GetTicksMsec();
+            if (ltHrdQ.Count == 0 && now >= ltHrdNext && GetChildCount() != ltHrdKids)
+            {
+                ltHrdNext = now + 3000; ltHrdKids = GetChildCount();
+                HrdRefreshClasses();
+                foreach (var ch in GetChildren())
+                    if (ch is MultiMeshInstance3D mi && !hrdSeen.Contains(mi.GetInstanceId())) ltHrdQ.Enqueue(mi);
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (ltHrdQ.Count > 0 && sw.Elapsed.TotalMilliseconds < 4)
+            {
+                var mi = ltHrdQ.Dequeue();
+                if (!GodotObject.IsInstanceValid(mi) || mi.Multimesh == null || mi.Multimesh.Mesh == null) continue;
+                ulong id = mi.GetInstanceId(); if (hrdSeen.Contains(id)) continue;
+                int cls; if (!hrdCls.TryGetValue(mi.Multimesh.Mesh.GetInstanceId(), out cls)) continue;
+                try { HrdSweepOne(mi, cls); } catch (System.Exception ex) { GD.PrintErr("Hoardings clearance: " + ex.Message); }
+                hrdSeen.Add(id);
+            }
+        }
+
         public void LiteTick()
         {
             if (sc == null || cam == null) return;
             if (ltStart == 0) ltStart = Time.GetTicksMsec();
+            hrbDone = true;                                  // the two building blocks are removed for good
+            LtQuiet(); LtHrdSweep();
             // streamed 3D chips: never built
             if (rtChipRoot != null && rtChipRoot.Visible) { rtChipRoot.Visible = false; }
             if (rtChipBlocks.Count > 0)
