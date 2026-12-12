@@ -15,12 +15,20 @@ namespace TNBCY
     //     back the same every time it is rebuilt.
     // A built piece is the same as before (same meshes, materials, distance windows and anchors), so the track looks the same.
     //
+    // The one-time passes of other files that used to change the finished track nodes are done here when a piece is built, because a piece that is
+    // built later would be missed by a pass that already ran:
+    //   - MainFarFix.cs (smoother far rails: six widening steps; far sleepers stretched and lowered): done in RTRibbonPiece / LzMake; the pass itself is
+    //     switched off (farFixDone = true) while the lazy track is on.
+    //   - MainDarkBallast.cs (loose stones get the medium-grey tint): the stone material is tinted when it is made.
+    //   - MainEmbank.cs (stones and grass beside the track go down with the lowered ground at km 3.0 - 3.5): applied when a chunk is built, and the node is
+    //     marked so the embankment pass does not lower it twice.
+    //
     // Not lazy yet: ground plane, points and crossings, fan sleepers, joints, Secunderabad portal gantries, trees, scenery, stations, signals and furniture.
     //
     // Time: building is limited to LzTickMs milliseconds per tick (4 ticks a second), nearest piece first, so there is no long frame.
     // The first tick after loading may take up to LzFirstMs to fill the area around the start (the briefing card is on screen then).
     //
-    // Switch off: set LzEnabled to false. Every piece is then built straight away, as before.
+    // Switch off: set LzEnabled to false. Every piece is then built straight away, as before (and MainFarFix.cs runs as before).
     public partial class Main
     {
         const bool LzEnabled = true;
@@ -93,6 +101,7 @@ namespace TNBCY
             AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(max.X - min.X + 8000f, max.Z - min.Z + 8000f) }, MaterialOverride = gm, Position = new Vector3(c.X, -.03f, c.Z), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             RTScatterLazy();
             lzReady = LzEnabled;
+            if (LzEnabled) farFixDone = true;                        // the lazy pieces are made with the smoothed far rails / sleepers already (MainFarFix.cs would find nothing, or damage a piece)
             GD.Print("Lazy track: " + lzPieces.Count + " pieces kept as numbers, built near the train");
         }
 
@@ -135,6 +144,15 @@ namespace TNBCY
             for (int i = first; i < last; i++) j.Nodes.Add(GetChild(i));
         }
 
+        // far sleepers (MainFarFix.cs): stretched along the track until they touch the next far sleeper, and lowered so they never z-fight with the middle sleepers
+        Transform3D LzFarSleeper(Transform3D t, float rangeBegin)
+        {
+            float k = (rangeBegin >= 1200f ? 8f : (rangeBegin >= 400f ? 4f : 2f)) * RTSleeperSpacing / .26f * .99f;
+            t.Basis = new Basis(t.Basis.X, t.Basis.Y, t.Basis.Z * k);
+            t.Origin -= Vector3.Up * FarSleeperDrop;
+            return t;
+        }
+
         void LzMake(LzPiece j)
         {
             if (j.Make != null) { j.Make(); return; }
@@ -151,9 +169,9 @@ namespace TNBCY
             for (int pk = 0; pk < j.N; pk++)
             {
                 int sleeperIndex = j.IdxBase + pk;
-                if (sleeperIndex % 2 == 0) fNear.Add(j.T[pk]);
-                if (sleeperIndex % 4 == 0) fMid.Add(j.T[pk]);
-                if (sleeperIndex % 8 == 0) fFar.Add(j.T[pk]);
+                if (sleeperIndex % 2 == 0) fNear.Add(LzFarSleeper(j.T[pk], 90f));
+                if (sleeperIndex % 4 == 0) fMid.Add(LzFarSleeper(j.T[pk], 480f));
+                if (sleeperIndex % 8 == 0) fFar.Add(LzFarSleeper(j.T[pk], 1250f));
             }
             var mNear = RTMultiMeshLod(rtSleeperFar1, matConcrete, fNear.Count, 90f, 480f);
             for (int i = 0; i < fNear.Count; i++) mNear.SetInstanceTransform(i, fNear[i]);
@@ -223,9 +241,7 @@ namespace TNBCY
             var bed = new SurfaceTool(); bed.Begin(Mesh.PrimitiveType.Triangles);
             var rail = new SurfaceTool(); rail.Begin(Mesh.PrimitiveType.Triangles);
             var tread = new SurfaceTool(); tread.Begin(Mesh.PrimitiveType.Triangles);       // top of the rail head (own mesh, lighter and a little shiny)
-            var far1 = new SurfaceTool(); far1.Begin(Mesh.PrimitiveType.Triangles);
-            var far2 = new SurfaceTool(); far2.Begin(Mesh.PrimitiveType.Triangles);
-            var far3 = new SurfaceTool(); far3.Begin(Mesh.PrimitiveType.Triangles);
+            var far1 = new SurfaceTool(); far1.Begin(Mesh.PrimitiveType.Triangles);         // the distance strips are made from this one (six widening steps, MainFarFix.cs)
             for (int i = i0; i < i1; i++)
             {
                 float sa = ss[i], sb = ss[i + 1];
@@ -247,17 +263,21 @@ namespace TNBCY
                 {
                     if (e.Turnout && ((e.SkipStart > 0f && sb <= TongueLen && side == e.InnerStart) || (e.SkipEnd > 0f && sa >= e.Length - TongueLen && side == e.InnerEnd))) continue;   // v5.29: the inner rail can be either side (crossovers lead right)
                     RTRailExtrude(rail, tread, p0, p1, r0, r1, side * RailG, -side);
-                    float fx = side * RailG;      // v26: flat dark-iron strips for the distance; wider the further away, so a rail never shrinks below a pixel
-                    RTFarStrip(far1, p0, p1, r0, r1, fx, .10f); RTFarStrip(far2, p0, p1, r0, r1, fx, .30f); RTFarStrip(far3, p0, p1, r0, r1, fx, .60f);
+                    RTFarStrip(far1, p0, p1, r0, r1, side * RailG, .10f);
                 }
             }
             bed.GenerateTangents();
             var mb = new MeshInstance3D { Mesh = bed.Commit(), MaterialOverride = matGravel }; AddChild(mb); Far(mb, 2600f);
             var mr = new MeshInstance3D { Mesh = rail.Commit(), MaterialOverride = matRail }; AddChild(mr); Lod(mr, 0f, 140f);
             RTAddTread(tread.Commit());      // rail head top: shiny up to 45 m, matte from 45 to 140 m (MainTrackV30.cs)
-            var m1 = new MeshInstance3D { Mesh = far1.Commit(), MaterialOverride = rtFarRail }; AddChild(m1); Lod(m1, 140f, 520f);
-            var m2 = new MeshInstance3D { Mesh = far2.Commit(), MaterialOverride = rtFarRail }; AddChild(m2); Lod(m2, 520f, 1150f);
-            var m3 = new MeshInstance3D { Mesh = far3.Commit(), MaterialOverride = rtFarRail }; AddChild(m3); Lod(m3, 1150f, 2600f);
+            // distance rails: six strips that get wider with distance (what MainFarFix.cs makes from the old three strips)
+            var farMesh = far1.Commit();
+            for (int t = 0; t < FarRailHalf.Length; t++)
+            {
+                var wm = FarWiden(farMesh, FarRailHalf[t] / .10f); if (wm == null) break;
+                var node = new MeshInstance3D { Mesh = wm, MaterialOverride = rtFarRail };
+                AddChild(node); Lod(node, FarRailEdges[t], FarRailEdges[t + 1]);
+            }
         }
 
         // ------------------------------------------------------------------ muddy cement formation (pieces of 300 m)
@@ -443,6 +463,7 @@ namespace TNBCY
             var grassMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             var rockMesh = new SphereMesh { Radius = .5f, Height = 1f, RadialSegments = 6, Rings = 3 };
             var rockMat = Mat(Colors.White); rockMat.VertexColorUseAsAlbedo = true;
+            rockMat.AlbedoColor = RTDarkStoneTint;      // MainDarkBallast.cs gives the loose stones this tint in a one-time pass; the pieces are made after that pass, so tint the material now
             foreach (var e in sc.Graph.Edges.Values)
             {
                 int chunks = Mathf.Max(1, Mathf.CeilToInt(e.Length / 300f));
@@ -460,6 +481,7 @@ namespace TNBCY
         {
             ulong seed = 2024UL; foreach (char cc in e.Id) seed = seed * 31UL + cc; seed += (ulong)ck * 7919UL;
             var rng = new RandomNumberGenerator { Seed = seed };
+            bool emb = embReady;      // embankment (MainEmbank.cs): once its ground is lowered, new plants and stones are placed at the lowered height
             var gr = new RTChunk(); var ro = new RTChunk();
             float sStart = ck * 300f, sEnd = Mathf.Min(e.Length, (ck + 1) * 300f);
             for (float s = sStart; s < sEnd; s += 1.3f)
@@ -477,6 +499,7 @@ namespace TNBCY
                         {
                             float sz = rng.RandfRange(.7f, 1.6f);
                             var bs = new Basis(Vector3.Up, rng.RandfRange(0f, Mathf.Tau)) * Basis.FromScale(new Vector3(sz, sz * rng.RandfRange(.8f, 1.5f), sz));
+                            if (emb) pos.Y -= EmbDepthAt(pos);
                             gr.T.Add(new Transform3D(bs, pos));
                             float tt = rng.Randf(); gr.C.Add(new Color(.6f + .45f * tt, .85f + .25f * tt, .55f + .1f * tt));
                         }
@@ -489,12 +512,14 @@ namespace TNBCY
                         {
                             float sz = rng.RandfRange(.03f, .09f);                    // v48: small chips
                             var bs = new Basis(Vector3.Up, rng.RandfRange(0f, Mathf.Tau)) * Basis.FromScale(new Vector3(sz * rng.RandfRange(.9f, 1.7f), sz * rng.RandfRange(.45f, .9f), sz * rng.RandfRange(.9f, 1.7f)));
-                            pos.Y = sz * .2f; ro.T.Add(new Transform3D(bs, pos));
+                            pos.Y = sz * .2f; if (emb) pos.Y -= EmbDepthAt(pos);
+                            ro.T.Add(new Transform3D(bs, pos));
                             float g = rng.RandfRange(.66f, .90f); ro.C.Add(new Color(g, g * .995f, g * .985f));   // v48: light grey granite like the ballast photo
                         }
                     }
                 }
             }
+            int before = GetChildCount();
             if (gr.T.Count > 0)
             {
                 var mm = MM(tuft, grassMat, gr.T.Count, 190f, true);
@@ -505,6 +530,8 @@ namespace TNBCY
                 var mm = MM(rockMesh, rockMat, ro.T.Count, 120f, true);
                 for (int i = 0; i < ro.T.Count; i++) { mm.SetInstanceTransform(i, ro.T[i]); mm.SetInstanceColor(i, ro.C[i]); }
             }
+            if (emb)      // already at the lowered height: the embankment pass must not lower these again
+                for (int i = before; i < GetChildCount(); i++) { var ch = GetChild(i); if (ch is MultiMeshInstance3D) embSunk.Add(ch.GetInstanceId()); }
         }
     }
 }

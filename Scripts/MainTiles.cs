@@ -14,8 +14,17 @@ namespace TNBCY
     // At most TlsMaxChanges pieces move per tick, so crossing into a new tile never makes one long frame.
     // When the game scene is closed, pieces that are out of the scene are freed with it (TlsFreeDetached).
     //
-    // The sleepers are the exception: they are not built at the start at all, they are built and freed near the train (MainTrackLazy.cs, LzUpdate,
-    // called first thing in TlsUpdate). The other pieces are still BUILT at the start, so for them load time and memory do not change yet.
+    // Waiting for the scenery passes: the scenery is finished by a chain of one-time passes that look at the children of the scene (Forest HD swap,
+    // embankment, hedges, grass ...). A piece that is out of the scene would be missed by them (old trees would stay, nothing would sink into the
+    // embankment). So no piece is taken out until those passes are done (TlsPipelineDone, about 3 minutes into a drive, at the latest after 7 minutes).
+    // Then the Forest HD pieces made by the passes are added to the tiles too (TlsRescan), and the tiles go to work.
+    //
+    // A piece that is out of the scene is also taken out of visibilityAnchors, so RefreshVisibilityAnchors never asks a piece outside the scene for its
+    // position; it is put back when the piece comes back.
+    //
+    // The sleepers, ballast, rails, formation, overhead line and trackside grass are not tiles but lazy pieces: they are not built at the start at all,
+    // they are built and freed near the train (MainTrackLazy.cs, LzUpdate, called first thing in TlsUpdate).
+    // The other pieces are still BUILT at the start, so for them load time and memory do not change yet.
     //
     // Switch off: set TlsEnabled to false (nothing is collected, nothing is touched). All code runs inside try/catch in the caller.
     public partial class Main
@@ -25,26 +34,45 @@ namespace TNBCY
         const float TlsMaxSpan = 900f;                         // pieces wider than this (ground plane, whole-route meshes) are never touched
         const float TlsIn = 2600f, TlsOut = 2900f;             // load / unload distance from the camera to the tile edge (hysteresis)
         const int TlsMaxChanges = 400;
+        const ulong TlsMaxWaitMs = 420000UL;                   // take pieces out after 7 minutes at the latest, even if the scenery passes have not said they are done
 
         class TlsTile
         {
             public readonly List<GeometryInstance3D> Nodes = new List<GeometryInstance3D>();
+            public readonly Dictionary<GeometryInstance3D, Node3D> Anch = new Dictionary<GeometryInstance3D, Node3D>();   // anchors of the pieces that are out of the scene
             public float MinX = 1e9f, MaxX = -1e9f, MinZ = 1e9f, MaxZ = -1e9f;
             public bool On = true, Pending;
         }
         readonly List<TlsTile> tlsTiles = new List<TlsTile>();
-        bool tlsReady, tlsHooked;
+        readonly Dictionary<long, TlsTile> tlsMap = new Dictionary<long, TlsTile>();
+        readonly HashSet<ulong> tlsKnown = new HashSet<ulong>();
+        bool tlsReady, tlsHooked, tlsActive; int tlsTick; ulong tlsT0;
+
+        // Puts one piece into the tile it belongs to. False if it is too small or too large to be tiled.
+        bool TlsAdd(GeometryInstance3D n)
+        {
+            var bb = n.GetAabb();
+            if (bb.Size.LengthSquared() < 1e-6f) return false;
+            if (bb.Size.X > TlsMaxSpan || bb.Size.Z > TlsMaxSpan) return false;
+            Vector3 c = n.ToGlobal(bb.GetCenter());
+            float r = Mathf.Sqrt(bb.Size.X * bb.Size.X + bb.Size.Z * bb.Size.Z) * .5f;
+            long key = ((long)Mathf.FloorToInt(c.X / TlsTileSize) << 32) ^ (uint)Mathf.FloorToInt(c.Z / TlsTileSize);
+            TlsTile t; if (!tlsMap.TryGetValue(key, out t)) { t = new TlsTile(); tlsMap[key] = t; tlsTiles.Add(t); }
+            t.Nodes.Add(n); t.Pending = true;
+            t.MinX = Mathf.Min(t.MinX, c.X - r); t.MaxX = Mathf.Max(t.MaxX, c.X + r);
+            t.MinZ = Mathf.Min(t.MinZ, c.Z - r); t.MaxZ = Mathf.Max(t.MaxZ, c.Z + r);
+            return true;
+        }
 
         // Called at the end of StrmScenery (after the station clusters are known). World pieces are the children added after the camera.
         void TlsCollect()
         {
-            tlsTiles.Clear(); tlsReady = false;
+            tlsTiles.Clear(); tlsMap.Clear(); tlsKnown.Clear(); tlsReady = false; tlsActive = false; tlsTick = 0; tlsT0 = Time.GetTicksMsec();
             if (!TlsEnabled || cam == null) return;
             if (!tlsHooked) { tlsHooked = true; TreeExiting += TlsFreeDetached; }
             int first = cam.GetIndex() + 1, last = GetChildCount();
             var owned = new HashSet<GeometryInstance3D>();
             foreach (var cl in strmClusters) foreach (var nd in cl.Nodes) owned.Add(nd);
-            var map = new Dictionary<long, TlsTile>();
             int pieces = 0, own = 0, big = 0;
             for (int i = first; i < last; i++)
             {
@@ -54,28 +82,62 @@ namespace TNBCY
                     if (n == null || !(n is MeshInstance3D || n is MultiMeshInstance3D)) continue;      // labels, lights and helper nodes stay
                     if (!n.Visible || n.IsQueuedForDeletion()) continue;
                     if (owned.Contains(n)) { own++; continue; }                                           // station pieces: MainStreaming switches those
-                    var bb = n.GetAabb();
-                    if (bb.Size.LengthSquared() < 1e-6f) continue;
-                    if (bb.Size.X > TlsMaxSpan || bb.Size.Z > TlsMaxSpan) { big++; continue; }
-                    Vector3 c = n.ToGlobal(bb.GetCenter());
-                    float r = Mathf.Sqrt(bb.Size.X * bb.Size.X + bb.Size.Z * bb.Size.Z) * .5f;
-                    long key = ((long)Mathf.FloorToInt(c.X / TlsTileSize) << 32) ^ (uint)Mathf.FloorToInt(c.Z / TlsTileSize);
-                    TlsTile t; if (!map.TryGetValue(key, out t)) { t = new TlsTile(); map[key] = t; tlsTiles.Add(t); }
-                    t.Nodes.Add(n); pieces++;
-                    t.MinX = Mathf.Min(t.MinX, c.X - r); t.MaxX = Mathf.Max(t.MaxX, c.X + r);
-                    t.MinZ = Mathf.Min(t.MinZ, c.Z - r); t.MaxZ = Mathf.Max(t.MaxZ, c.Z + r);
+                    tlsKnown.Add(n.GetInstanceId());
+                    if (TlsAdd(n)) pieces++; else big++;
                 }
                 catch (System.Exception ex) { GD.PrintErr("Tile piece: " + ex.Message); }
             }
             tlsReady = true;
-            GD.Print("Tiles: " + tlsTiles.Count + " tiles of " + TlsTileSize + " m, " + pieces + " pieces, " + own + " left to station streaming, " + big + " too large (always in)");
+            GD.Print("Tiles: " + tlsTiles.Count + " tiles of " + TlsTileSize + " m, " + pieces + " pieces, " + own + " left to station streaming, " + big + " too large or empty (always in); pieces go out of the scene after the scenery passes are done");
+        }
+
+        // true when the one-time scenery passes (Forest HD swap, embankment, grass) have finished, or when waiting has gone on long enough
+        bool TlsPipelineDone()
+        {
+            if (Time.GetTicksMsec() - tlsT0 > TlsMaxWaitMs) return true;
+            bool forest = fstDone || fstTries >= 260;
+            bool emb = embGiveUp || embPasses >= 30;
+            return forest && emb && fstQueue.Count == 0;
+        }
+
+        // Adds the pieces the Forest HD passes made after the first collection (trees, shrubs, weeds and grass of the pack, found by their meshes).
+        void TlsRescan()
+        {
+            if (!fstReady || fstQueue.Count > 0 || cam == null) return;
+            var meshes = new HashSet<Mesh>();
+            foreach (var m in fstTree) if (m.Mesh != null) meshes.Add(m.Mesh);
+            foreach (var m in fstBush) if (m.Mesh != null) meshes.Add(m.Mesh);
+            foreach (var m in fstSmall) if (m.Mesh != null) meshes.Add(m.Mesh);
+            foreach (var m in fstTall) if (m.Mesh != null) meshes.Add(m.Mesh);
+            if (meshes.Count == 0) return;
+            int first = cam.GetIndex() + 1, last = GetChildCount(), added = 0;
+            for (int i = first; i < last; i++)
+            {
+                var mm = GetChild(i) as MultiMeshInstance3D;
+                if (mm == null || mm.Multimesh == null || mm.Multimesh.Mesh == null) continue;
+                if (!meshes.Contains(mm.Multimesh.Mesh)) continue;
+                if (!mm.Visible || mm.IsQueuedForDeletion()) continue;
+                if (!tlsKnown.Add(mm.GetInstanceId())) continue;
+                if (TlsAdd(mm)) added++;
+            }
+            if (added > 0) GD.Print("Tiles: " + added + " Forest HD pieces added, " + tlsTiles.Count + " tiles");
         }
 
         // Called from the 4-times-a-second tick in StrmOnFrame.
         void TlsUpdate()
         {
-            try { LzUpdate(); } catch (System.Exception ex) { GD.PrintErr("Sleeper tiles failed: " + ex.Message); }
+            try { LzUpdate(); } catch (System.Exception ex) { GD.PrintErr("Lazy track failed: " + ex.Message); }
             if (!tlsReady || cam == null || tlsTiles.Count == 0) return;
+            if (!tlsActive)
+            {
+                if (!TlsPipelineDone()) return;
+                tlsActive = true;
+                try { TlsRescan(); } catch (System.Exception ex) { GD.PrintErr("Tile rescan: " + ex.Message); }
+            }
+            else if ((++tlsTick & 7) == 0)
+            {
+                try { TlsRescan(); } catch (System.Exception ex) { GD.PrintErr("Tile rescan: " + ex.Message); }
+            }
             Vector3 c = cam.GlobalPosition; int budget = TlsMaxChanges;
             foreach (var t in tlsTiles)
             {
@@ -97,7 +159,20 @@ namespace TNBCY
                 bool inScene = n.GetParent() == this;
                 if (inScene == t.On) continue;
                 if (budget <= 0) { done = false; break; }
-                try { if (t.On) AddChild(n); else RemoveChild(n); }
+                try
+                {
+                    Node3D a;
+                    if (t.On)
+                    {
+                        AddChild(n);
+                        if (t.Anch.TryGetValue(n, out a)) { visibilityAnchors[n] = a; t.Anch.Remove(n); }
+                    }
+                    else
+                    {
+                        if (visibilityAnchors.TryGetValue(n, out a)) { t.Anch[n] = a; visibilityAnchors.Remove(n); }
+                        RemoveChild(n);
+                    }
+                }
                 catch (System.Exception ex) { GD.PrintErr("Tile move: " + ex.Message); }
                 budget--;
             }
@@ -110,7 +185,7 @@ namespace TNBCY
             foreach (var t in tlsTiles)
                 foreach (var n in t.Nodes)
                     try { if (GodotObject.IsInstanceValid(n) && n.GetParent() == null) n.Free(); } catch { }
-            tlsTiles.Clear(); tlsReady = false;
+            tlsTiles.Clear(); tlsMap.Clear(); tlsReady = false;
         }
     }
 }
