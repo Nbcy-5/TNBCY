@@ -6,13 +6,16 @@ namespace TNBCY
     // Lazy track: the heavy parts of the track are built only near the train and freed again when the train has left.
     //
     // Lazy now (each one is a "piece" with its centre point; LzUpdate builds it inside 2.7 km of the camera and frees it beyond 3.1 km):
-    //   - sleepers: about 66,000 sleepers in pieces of 40 (about 24 m), from stored numbers (v5.1xx first step)
-    //   - ballast bed, rails, rail-head tops and the far rail strips: pieces of about 150 m (RTRibbonPiece). The mesh is generated when the piece is built.
+    //   - sleepers: about 66,000 sleepers in pieces of 40 (about 24 m), from stored numbers
+    //   - ballast bed, rails, rail-head tops and the far rail strips: pieces of about 150 m (RTRibbonPiece)
+    //   - muddy-cement formation strips: pieces of 300 m (RTFormationChunk)
+    //   - ballast fill between parallel tracks: pieces of 240 m (RTGapChunk); the gap widths are worked out at the start, the mesh when needed
+    //   - overhead line: wires in pieces of 180 m (RTOheWireChunk) and masts in groups of 8 (RTOheMastGroup)
     //   - grass tufts and small stones beside the track: chunks of 300 m (RTScatterChunk), each with its own seeded random numbers, so a chunk comes
     //     back the same every time it is rebuilt.
     // A built piece is the same as before (same meshes, materials, distance windows and anchors), so the track looks the same.
     //
-    // Not lazy yet: ground plane, formation, gap fill, overhead line, points, fan sleepers, joints, trees, scenery, stations, signals and furniture.
+    // Not lazy yet: ground plane, points and crossings, fan sleepers, joints, Secunderabad portal gantries, trees, scenery, stations, signals and furniture.
     //
     // Time: building is limited to LzTickMs milliseconds per tick (4 ticks a second), nearest piece first, so there is no long frame.
     // The first tick after loading may take up to LzFirstMs to fill the area around the start (the briefing card is on screen then).
@@ -39,7 +42,7 @@ namespace TNBCY
 
         void LzAddJob(LzPiece j) { if (LzEnabled) lzPieces.Add(j); else LzBuild(j); }
 
-        // The same as BuildRealTrack (MainRealTrack.cs); the ballast / rail pieces, the sleeper pieces and the grass are lazy.
+        // The same as BuildRealTrack (MainRealTrack.cs); the ballast / rail pieces, formation, ballast fill, overhead line, sleepers and grass are lazy.
         void BuildRealTrackTiled()
         {
             RTMaterials();
@@ -53,7 +56,7 @@ namespace TNBCY
             var fanZones = RTFindFanZones();
             foreach (var e in sc.Graph.Edges.Values)
             {
-                RTRibbonsLazy(e); RTFormation(e); RTGapFill(e);
+                RTRibbonsLazy(e); RTFormationLazy(e); RTGapFillLazy(e);
                 int cnt = Mathf.Max(1, Mathf.RoundToInt(e.Length / RTSleeperSpacing)); float slStep = e.Length / cnt;
                 for (int c0 = 0; c0 < cnt; c0 += 220)
                 {
@@ -79,7 +82,7 @@ namespace TNBCY
                         LzAddJob(job);
                     }
                 }
-                RTBuildOHE(e);                                       // v23: realistic 25 kV overhead line
+                RTBuildOHELazy(e);                                   // v23: realistic 25 kV overhead line
             }
             foreach (var zone in fanZones) RTBuildFanSleepers(zone);
             foreach (var e in sc.Graph.Edges.Values) if (e.Turnout) BuildJoints(e);
@@ -255,6 +258,168 @@ namespace TNBCY
             var m1 = new MeshInstance3D { Mesh = far1.Commit(), MaterialOverride = rtFarRail }; AddChild(m1); Lod(m1, 140f, 520f);
             var m2 = new MeshInstance3D { Mesh = far2.Commit(), MaterialOverride = rtFarRail }; AddChild(m2); Lod(m2, 520f, 1150f);
             var m3 = new MeshInstance3D { Mesh = far3.Commit(), MaterialOverride = rtFarRail }; AddChild(m3); Lod(m3, 1150f, 2600f);
+        }
+
+        // ------------------------------------------------------------------ muddy cement formation (pieces of 300 m)
+        // The same as RTFormation (MainTrackV23.cs); each 300 m strip is made when it is needed.
+        void RTFormationLazy(TEdge e)
+        {
+            if (rtMudMat == null)
+            {
+                var t = RTMakeMudCement(256);
+                rtMudMat = new ShaderMaterial { Shader = new Shader { Code = RTMudShader } };
+                rtMudMat.SetShaderParameter("mud_tex", RTTexture(t.Albedo, t.Size, false));
+                rtMudMat.SetShaderParameter("macro_tex", ProcTex.Macro());
+            }
+            float y = .05f + (int)((uint)e.Id.GetHashCode() % 4u) * .006f;     // tiny height separation, no z-fighting between neighbouring beds
+            int n = Mathf.Max(1, Mathf.CeilToInt(e.Length / 5f)); float ds = e.Length / n;
+            for (int c0 = 0; c0 < n; c0 += 60)
+            {
+                int a = c0, b = Mathf.Min(n, c0 + 60);
+                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds) };
+                job.Make = () => RTFormationChunk(e, a, b, ds, y);
+                LzAddJob(job);
+            }
+        }
+
+        void RTFormationChunk(TEdge e, int c0, int c1, float ds, float y)
+        {
+            const float hw = 2.18f; // just beyond the 2.15 m ballast shoulder; avoids wide overlapping strips between tracks
+            var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+            for (int i = c0; i < c1; i++)
+            {
+                float sa = i * ds, sb = (i + 1) * ds;
+                Vector3 p0 = e.PosAt(sa), p1 = e.PosAt(sb), r0 = Right(e.DirAt(sa)), r1 = Right(e.DirAt(sb)), up = Vector3.Up;
+                Vector3 a0 = p0 - r0 * hw, b0 = p0 + r0 * hw, a1 = p1 - r1 * hw, b1 = p1 + r1 * hw; a0.Y = y; b0.Y = y; a1.Y = y; b1.Y = y;
+                RTV(st, a0, up, Vector2.Zero, Colors.White); RTV(st, b0, up, Vector2.Zero, Colors.White); RTV(st, b1, up, Vector2.Zero, Colors.White);
+                RTV(st, a0, up, Vector2.Zero, Colors.White); RTV(st, b1, up, Vector2.Zero, Colors.White); RTV(st, a1, up, Vector2.Zero, Colors.White);
+            }
+            var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = rtMudMat }; AddChild(mi); Far(mi, 1200f);
+        }
+
+        // ------------------------------------------------------------------ ballast fill between parallel tracks (pieces of 240 m)
+        // The same as RTGapFill (MainTrackV30.cs). The gap widths are worked out here (cheap); the mesh of a piece is made when it is needed.
+        void RTGapFillLazy(TEdge e)
+        {
+            if (e == null || e.Virtual || e.Crossover || sc == null) return;
+            try
+            {
+                RTGapGridEnsure();
+                float uvOff = RTUvBase(e);
+                int n = Mathf.Max(1, Mathf.CeilToInt(e.Length / 4f)); float ds = e.Length / n;
+                var outR = new float[n + 1]; var outL = new float[n + 1];
+                for (int i = 0; i <= n; i++)
+                {
+                    float sPos = i * ds; Vector3 cPos = e.PosAt(sPos), dPos = e.DirAt(sPos), rPos = Right(dPos);
+                    if (RTGapNearPlatform(cPos)) continue;
+                    float dR, dL; TEdge eR, eL;
+                    RTGapNearest(e, cPos, dPos, rPos, out dR, out eR, out dL, out eL);
+                    outR[i] = (eR != null && dR >= RTGapMin && dR <= RTGapMax && string.CompareOrdinal(e.Id, eR.Id) < 0) ? dR - RTGapIn : 0f;
+                    outL[i] = (eL != null && dL >= RTGapMin && dL <= RTGapMax && string.CompareOrdinal(e.Id, eL.Id) < 0) ? dL - RTGapIn : 0f;
+                }
+                for (int c0 = 0; c0 < n; c0 += 60)
+                {
+                    int a = c0, b = Mathf.Min(n, c0 + 60); bool any = false;
+                    for (int i = a; i < b && !any; i++)
+                        if ((outR[i] > RTGapIn + .1f && outR[i + 1] > RTGapIn + .1f) || (outL[i] > RTGapIn + .1f && outL[i + 1] > RTGapIn + .1f)) any = true;
+                    if (!any) continue;                                   // no gap in this piece: nothing to build, ever
+                    var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds) };
+                    job.Make = () => RTGapChunk(e, a, b, ds, uvOff, outR, outL);
+                    LzAddJob(job);
+                }
+            }
+            catch (System.Exception ex) { GD.PrintErr("Ballast fill between tracks not added: " + ex.Message); }
+        }
+
+        void RTGapChunk(TEdge e, int c0, int c1, float ds, float uvOff, float[] outR, float[] outL)
+        {
+            const float gy = .04f;      // below the formation strips (.05 and up), above the ground (-.03)
+            Vector3 up = Vector3.Up; Color white = Colors.White;
+            var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); bool any = false;
+            for (int i = c0; i < c1; i++)
+            {
+                float sa = i * ds, sb = (i + 1) * ds;
+                Vector3 p0 = e.PosAt(sa), p1 = e.PosAt(sb), r0 = Right(e.DirAt(sa)), r1 = Right(e.DirAt(sb));
+                p0.Y = gy; p1.Y = gy;
+                float ua = (sa + uvOff) * .5f, ub = (sb + uvOff) * .5f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float La = side > 0 ? outR[i] : outL[i], Lb = side > 0 ? outR[i + 1] : outL[i + 1];
+                    if (La <= RTGapIn + .1f || Lb <= RTGapIn + .1f) continue;
+                    float lo = side * RTGapIn, la = side * La, lb = side * Lb;
+                    if (side > 0)
+                        RTBand(st, p0 + r0 * lo, p0 + r0 * la, p1 + r1 * lo, p1 + r1 * lb, up, lo * .5f, (la + lb) * .25f, ua, ub, white, white);
+                    else
+                        RTBand(st, p0 + r0 * la, p0 + r0 * lo, p1 + r1 * lb, p1 + r1 * lo, up, (la + lb) * .25f, lo * .5f, ua, ub, white, white);
+                    any = true;
+                }
+            }
+            if (!any) return;
+            st.GenerateTangents();
+            var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = matGravel }; AddChild(mi); Far(mi, 2600f);
+        }
+
+        // ------------------------------------------------------------------ overhead line (wires in pieces of 180 m, masts in groups of 8)
+        // The same as RTBuildOHE (MainTrackV23.cs). The Secunderabad portal gantries are still built at the start.
+        void RTBuildOHELazy(TEdge e)
+        {
+            RTOheInit();
+            if (e.Id == "d0") RTSecPortals();                       // v5.22: portal gantries over all Secunderabad tracks
+            int n = Mathf.Max(1, Mathf.CeilToInt(e.Length / 4.5f)); float step = e.Length / n;
+            for (int c0 = 0; c0 < n; c0 += 40)
+            {
+                int a = c0, b = Mathf.Min(n, c0 + 40);
+                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * step) };
+                job.Make = () => RTOheWireChunk(e, step, a, b);
+                LzAddJob(job);
+            }
+            // masts: cantilever to the track, standing on the driver's left
+            var tr = new List<Transform3D>(); var par = new List<int>();
+            for (int m = 0; (m + .5f) * MastSpacing < e.Length; m++)
+            {
+                float sp = MastPlace(e, (m + .5f) * MastSpacing); if (sp < 0f) continue;
+                if (RTInPortalZone(e.PosAt(sp))) continue;           // v5.22: the station area is carried by portal gantries, no single mast between the tracks
+                tr.Add(Xf(Basis.LookingAt(e.DirAt(sp), Vector3.Up), e.PosAt(sp), Vector3.One)); par.Add(m & 1);
+            }
+            const int group = 8;
+            for (int g0 = 0; g0 < tr.Count; g0 += group)
+            {
+                int ga = g0, gb = Mathf.Min(tr.Count, g0 + group);
+                var job = new LzPiece { Ctr = (tr[ga].Origin + tr[gb - 1].Origin) * .5f };
+                job.Make = () => RTOheMastGroup(tr, par, ga, gb);
+                LzAddJob(job);
+            }
+        }
+
+        void RTOheWireChunk(TEdge e, float step, int c0, int c1)
+        {
+            Color cu = new Color(.55f, .33f, .2f), mess = new Color(.62f, .64f, .66f), drop = new Color(.55f, .57f, .6f);
+            var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+            for (int i = c0; i < c1; i++)
+            {
+                float sa = i * step, sb = (i + 1) * step;
+                Vector3 ma = e.PosAt(sa) + Vector3.Up * RTMessH(e, sa), mb = e.PosAt(sb) + Vector3.Up * RTMessH(e, sb);
+                Vector3 ca = e.PosAt(sa) + Right(e.DirAt(sa)) * RTStagger(e, sa) + Vector3.Up * OheContact;
+                Vector3 cb = e.PosAt(sb) + Right(e.DirAt(sb)) * RTStagger(e, sb) + Vector3.Up * OheContact;
+                RTBar(st, ma, mb, .03f, mess);
+                RTBar(st, ca, cb, .026f, cu);
+                if ((i & 1) == 1)
+                {
+                    float g = sb / MastSpacing - .5f; float f = g - Mathf.Floor(g); float dm = Mathf.Min(f, 1f - f) * MastSpacing;
+                    int lastM = (int)RTLastMast(e);
+                    if (dm > 3f && lastM >= 0 && sb > .5f * MastSpacing && sb < (lastM + .5f) * MastSpacing)
+                        RTBar(st, mb, cb, .012f, drop);   // dropper joins the messenger to the contact wire
+                }
+            }
+            var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = rtMatCu }; AddChild(mi); Far(mi, 520f);
+        }
+
+        void RTOheMastGroup(List<Transform3D> tr, List<int> par, int ga, int gb)
+        {
+            var ta = new List<Transform3D>(); var tb = new List<Transform3D>();
+            for (int i = ga; i < gb; i++) { if (par[i] == 0) ta.Add(tr[i]); else tb.Add(tr[i]); }
+            if (ta.Count > 0) { var mm = MM(rtMastA, rtMatMast, ta.Count, 1100f); for (int i = 0; i < ta.Count; i++) mm.SetInstanceTransform(i, ta[i]); }
+            if (tb.Count > 0) { var mm = MM(rtMastB, rtMatMast, tb.Count, 1100f); for (int i = 0; i < tb.Count; i++) mm.SetInstanceTransform(i, tb[i]); }
         }
 
         // ------------------------------------------------------------------ grass tufts and small stones beside the track (chunks of 300 m)
