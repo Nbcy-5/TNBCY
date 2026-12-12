@@ -20,6 +20,8 @@ namespace TNBCY
     //   - the replacement of trees, shrubs, hedges, tufts and the grass build are "jobs" that give the frame back every few hundred instances
     //   - the new MultiMeshes of every 450 m patch are created nearest to the camera first, so the ground around the train is done first
     // Models, scales, tints, view distances and numbers of instances are exactly the same as before.
+    //
+    // Lazy patches (MainLazyForest.cs): FstSpawnSliced keeps the numbers of every 450 m patch and the nodes of a patch are only made while the camera is near it.
     public partial class Main
     {
         struct FstDef { public string F; public float H0, H1, W0, W1; }
@@ -112,6 +114,7 @@ namespace TNBCY
         void FstOnFrame()
         {
             if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+            try { LfTick(); } catch (System.Exception ex) { GD.PrintErr("Lazy forest: " + ex.Message); }      // builds / frees the nodes of the lazy patches (MainLazyForest.cs)
             if (!fstReady && !fstDone && fstScheduled && fstLoadIdx < FstTotalDefs())
             {
                 try { FstLoadSome(1); } catch (System.Exception ex) { GD.PrintErr("Forest load: " + ex.Message); }
@@ -280,6 +283,7 @@ namespace TNBCY
 
         // Creates the MultiMeshes of every 450 m patch, the patch nearest to the camera first, and gives the frame back after every patch.
         // The new nodes are already at ground height: the embankment must not lower them again (they are marked one by one).
+        // With LfEnabled the patch is only registered (MainLazyForest.cs): its nodes are made while the camera is near it (straight away if it is near now).
         IEnumerable<int> FstSpawnSliced(Dictionary<long, List<FstG>[]> cells, List<FstModel> models, float range, List<Node> keep)
         {
             var order = new List<KeyValuePair<float, long>>();
@@ -299,14 +303,16 @@ namespace TNBCY
             foreach (var oc in order)
             {
                 var arr = cells[oc.Value];
-                for (int m = 0; m < arr.Length && m < models.Count; m++)
-                {
-                    var l = arr[m]; if (l == null || l.Count == 0) continue;
-                    int before = GetChildCount();
-                    var mm = MM(models[m].Mesh, models[m].Mat, l.Count, range, true);
-                    for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].T); mm.SetInstanceColor(i, l[i].C); }
-                    FstMark(before, keep);
-                }
+                if (LfEnabled) LfAdd(arr, models, range);
+                else
+                    for (int m = 0; m < arr.Length && m < models.Count; m++)
+                    {
+                        var l = arr[m]; if (l == null || l.Count == 0) continue;
+                        int before = GetChildCount();
+                        var mm = MM(models[m].Mesh, models[m].Mat, l.Count, range, true);
+                        for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].T); mm.SetInstanceColor(i, l[i].C); }
+                        FstMark(before, keep);
+                    }
                 yield return 0;
             }
         }
