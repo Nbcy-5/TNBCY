@@ -7,6 +7,8 @@ namespace TNBCY
     // They are plain signals (not held, not guard): they show green / yellow / red like the others and make a following train keep a block behind the one ahead.
     // A row is "id:edge:offset in metres". A row whose edge does not exist, or that lies within 150 m of another signal on the same edge, is skipped.
     // Enabled = false switches the whole thing off. Everything runs inside try/catch.
+    // DRAFT: this is also where the new tracks beside the Down main (Scripts/Core/NewTracks.cs) are added to the plain route data, because this is the
+    // first step of the route set-up and it runs before the Secunderabad / limit rebuild. NewTracks.Enabled = false switches them off.
     public static class ExtraSignals
     {
         public static bool Enabled = true;
@@ -24,6 +26,8 @@ namespace TNBCY
         public static int Add(NetworkSpec net)
         {
             int added = 0;
+            try { NewTracks.Add(net); }      // never throws; logs and leaves the route as it was on any fault
+            catch (System.Exception ex) { GD.PrintErr("New tracks skipped: " + ex.Message); }
             try
             {
                 if (!Enabled || net == null || net.signals == null || net.edges == null) return 0;
