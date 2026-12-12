@@ -16,8 +16,9 @@ namespace TNBCY
     //
     // Waiting for the scenery passes: the scenery is finished by a chain of one-time passes that look at the children of the scene (Forest HD swap,
     // embankment, hedges, grass ...). A piece that is out of the scene would be missed by them (old trees would stay, nothing would sink into the
-    // embankment). So no piece is taken out until those passes are done (TlsPipelineDone, about 3 minutes into a drive, at the latest after 7 minutes).
+    // embankment). So no piece is taken out until those passes are done (TlsPipelineDone, about 2 to 3 minutes into a drive, at the latest after 7 minutes).
     // Then the Forest HD pieces made by the passes are added to the tiles too (TlsRescan), and the tiles go to work.
+    // (MainFeed.cs lets a piece that comes back into the scene go through the new-object checks again: see ChildEnteredTree there.)
     //
     // A piece that is out of the scene is also taken out of visibilityAnchors, so RefreshVisibilityAnchors never asks a piece outside the scene for its
     // position; it is put back when the piece comes back.
@@ -91,13 +92,15 @@ namespace TNBCY
             GD.Print("Tiles: " + tlsTiles.Count + " tiles of " + TlsTileSize + " m, " + pieces + " pieces, " + own + " left to station streaming, " + big + " too large or empty (always in); pieces go out of the scene after the scenery passes are done");
         }
 
-        // true when the one-time scenery passes (Forest HD swap, embankment, grass) have finished, or when waiting has gone on long enough
+        // true when the one-time scenery passes (Forest HD swap with MainFeed.cs, embankment, grass) have finished, or when waiting has gone on long enough
         bool TlsPipelineDone()
         {
             if (Time.GetTicksMsec() - tlsT0 > TlsMaxWaitMs) return true;
-            bool forest = fstDone || fstTries >= 260;
+            if (!fstReady || fstQueue.Count > 0) return false;                 // models still loading, or a swap is still being built in slices
+            bool noForest = fstDone && !fdOwnsPass;                            // no Forest HD models in the game: nothing to swap
+            bool forest = noForest || (fdOwnsPass && (fstGrassBuilt || fdPassOver)) || fstTries >= 260;
             bool emb = embGiveUp || embPasses >= 30;
-            return forest && emb && fstQueue.Count == 0;
+            return forest && emb;
         }
 
         // Adds the pieces the Forest HD passes made after the first collection (trees, shrubs, weeds and grass of the pack, found by their meshes).
