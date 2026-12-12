@@ -1,2 +1,2 @@
-TNBCY v5.132 / APK 176
-Old trees and bushes no longer appear at the start of a drive, and the scenery is built once for a shorter early freeze. Also includes the lazy forest and track tile changes already on main.
+TNBCY v5.133 / APK 177
+Lighter ground: the large colour patches are baked into one texture while loading, so the ground does less work for every pixel.
