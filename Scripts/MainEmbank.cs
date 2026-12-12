@@ -4,19 +4,23 @@ using System.Threading.Tasks;
 
 namespace TNBCY
 {
-    // v5.119 / APK 164: railway embankment between route km 3.0 and km 3.5 (the km posts: post N stands N * 1000 + 765 m along the Down line d0 to d17).
+    // v5.119 / APK 164: railway embankment (the km posts: post N stands N * 1000 + 765 m along the Down main).
+    // DRAFT (new tracks): the embankment now runs from km 2.6 to km 5.0, the whole length of the new stabling tracks (Scripts/Core/NewTracks.cs, MainNewTracks.cs),
+    // and its width follows every track up to 36 m beside the Down main, so the loop track and both stabling tracks stand on it.
+    // The distance along the line now follows the real Down main node by node (RouteCentre), so km 5.0 is really 5 km from the start point.
     //  - The track and its level shoulder (5.2 m beyond the outermost track) stay where they are, like the ballast bed in the reference photo.
     //  - The ground beside the track is taken down by 1.1 m: a straight slope of 2.6 m, a flat field 38 m wide, then it rises back to the normal ground over 40 m.
-    //    At both ends of the 500 m the lowering fades in and out over 70 m, so there is no sudden step.
+    //    At both ends of the stretch the lowering fades in and out over 70 m, so there is no sudden step.
     //  - How: the big ground plane gets a hole (a small mask texture, see GroundShaderV89 in MainGroundV89.cs), and a lowered ground mesh that uses the SAME ground material
     //    (so season, rain, mud and colour match) fills the hole. The mesh marks its vertices with UV (-1,-1), so the shader never cuts a hole in it.
     //  - Trees, bushes, rocks and grass already placed in that area (MultiMeshes) are moved down with the ground, and the new bushes of MainBushes.cs are placed at the ground height.
     // Started from BushTick (the tiny autoload BushAuto calls it twice a second). Every step is inside try / catch: if anything fails, the ground stays as it was.
     public partial class Main
     {
-        const float EmbKmFrom = 3.0f, EmbKmTo = 3.5f, EmbDatum = 765f;
+        const float EmbKmFrom = 2.6f, EmbKmTo = 5.0f, EmbDatum = 765f;
         const float EmbRamp = 70f, EmbStep = 2f;
         const float EmbDepth = 1.1f, EmbTop = 5.2f, EmbSlope = 2.6f, EmbFlat = 38f, EmbBlend = 40f, EmbThr = .04f;
+        const float EmbWin = 36f, EmbMargin = 120f;      // sideways reach of the tracks that are measured; extra ground around the stretch for the mask texture
 
         object embGraph; bool embBuilt, embReady, embGiveUp;
         int embN, embW, embH, embWait, embPasses; ulong embLast;
@@ -33,7 +37,7 @@ namespace TNBCY
             return x * x * (3f - 2f * x);
         }
 
-        // 1 inside the 500 m, fading to 0 over EmbRamp metres at both ends
+        // 1 inside the stretch, fading to 0 over EmbRamp metres at both ends
         static float EmbFS(float s, float sa, float sb) { return EmbSs(sa - EmbRamp, sa, s) * (1f - EmbSs(sb, sb + EmbRamp, s)); }
 
         // how deep the ground lies u metres outside the level shoulder (0 = on the shoulder)
@@ -52,8 +56,12 @@ namespace TNBCY
         {
             if (!embReady || embN < 2) return 0f;
             if (p.X < embBox.X || p.Z < embBox.Y || p.X > embBox.X + embBox.Z || p.Z > embBox.Y + embBox.W) return 0f;
+            // the samples run along the line with z falling, so the nearest ones are found by a binary search on z and a short scan around it
+            int lo = 0, hi = embN - 1;
+            while (lo < hi) { int mid = (lo + hi) / 2; if (embPos[mid].Z > p.Z) lo = mid + 1; else hi = mid; }
             int best = -1; float bd = 1e30f;
-            for (int k = 0; k < embN; k++)
+            int k0 = Mathf.Max(0, lo - 80), k1 = Mathf.Min(embN - 1, lo + 80);
+            for (int k = k0; k <= k1; k++)
             {
                 float dx = embPos[k].X - p.X, dz = embPos[k].Z - p.Z, d2 = dx * dx + dz * dz;
                 if (d2 < bd) { bd = d2; best = k; }
@@ -69,6 +77,8 @@ namespace TNBCY
         // ------------------------------------------------------------------ tick (called from BushTick, twice a second)
         internal void EmbTick()
         {
+            try { NtTick(); }      // DRAFT: the new tracks' wall, buffer stops and stabled coaches (MainNewTracks.cs)
+            catch (System.Exception ex) { GD.PrintErr("New tracks scenery: " + ex.Message); }
             if (embGiveUp || sc == null || sc.Graph == null) return;
             if (embGraph != null && !ReferenceEquals(embGraph, sc.Graph)) { EmbReset(); }
             if (embGraph == null)
@@ -152,30 +162,20 @@ namespace TNBCY
         // ------------------------------------------------------------------ build
         void EmbBuild()
         {
-            string[] ids = { "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15", "d16", "d17" };
-            var edges = new TEdge[ids.Length]; var starts = new float[ids.Length]; float acc = 0f;
-            for (int i = 0; i < ids.Length; i++)
-            {
-                starts[i] = acc; TEdge ed;
-                if (sc.Graph.Edges.TryGetValue(ids[i], out ed) && ed != null) { edges[i] = ed; acc += ed.Length; }
-            }
+            var rc = new RouteCentre(sc.Graph);
             embSa = EmbKmFrom * 1000f + EmbDatum; embSb = EmbKmTo * 1000f + EmbDatum;
             embS0 = embSa - EmbRamp - 6f; float s1 = embSb + EmbRamp + 6f;
-            if (acc < s1 + 1f) { GD.Print("Embankment: the route is only " + acc + " m long, skipped"); embGiveUp = true; return; }
+            if (rc.Total < s1 + 1f) { GD.Print("Embankment: the route is only " + rc.Total + " m long, skipped"); embGiveUp = true; return; }
             int n = Mathf.CeilToInt((s1 - embS0) / EmbStep) + 1;
             embN = n; embPos = new Vector3[n]; embDir = new Vector3[n]; embRgt = new Vector3[n];
             for (int k = 0; k < n; k++)
             {
-                float s = embS0 + k * EmbStep; TEdge e = null; float off = 0f;
-                for (int i = 0; i < ids.Length; i++)
-                    if (edges[i] != null && s >= starts[i] && s <= starts[i] + edges[i].Length) { e = edges[i]; off = s - starts[i]; break; }
-                if (e == null) { embGiveUp = true; return; }
-                Vector3 p = e.PosAt(off); p.Y = 0f;
-                Vector3 d = e.DirAt(off); d.Y = 0f; d = d.Normalized();
+                float s = embS0 + k * EmbStep;
+                rc.At(s, out Vector3 p, out Vector3 d);
                 embPos[k] = p; embDir[k] = d; embRgt[k] = Right(d);
             }
 
-            // sideways extent of the tracks at every sample (the other main line is about 4.5 m away), then the level shoulder beyond it
+            // sideways extent of the tracks at every sample (the other main line is about 4.5 m away, the new tracks up to 26.5 m on the other side), then the level shoulder beyond it
             var allPts = new List<Vector3>();
             foreach (var ed in sc.Graph.Edges.Values) { if (ed == null || ed.Virtual) continue; allPts.AddRange(ed.Pts); }
             var lo0 = new float[n]; var hi0 = new float[n];
@@ -186,7 +186,7 @@ namespace TNBCY
                 {
                     float vx = allPts[j].X - p0.X, vz = allPts[j].Z - p0.Z;
                     float al = vx * d0.X + vz * d0.Z; if (al < -8f || al > 8f) continue;
-                    float lat = vx * r0.X + vz * r0.Z; if (lat < -16f || lat > 16f) continue;
+                    float lat = vx * r0.X + vz * r0.Z; if (lat < -EmbWin || lat > EmbWin) continue;
                     if (lat < lmin) lmin = lat;
                     if (lat > lmax) lmax = lat;
                 }
@@ -207,10 +207,9 @@ namespace TNBCY
                 minX = Mathf.Min(minX, embPos[k].X); maxX = Mathf.Max(maxX, embPos[k].X);
                 minZ = Mathf.Min(minZ, embPos[k].Z); maxZ = Mathf.Max(maxZ, embPos[k].Z);
             }
-            const float R = 114f;
-            embW = Mathf.CeilToInt(maxX - minX + 2f * R); embH = Mathf.CeilToInt(maxZ - minZ + 2f * R);
-            if (embW > 2400 || embH > 2400 || embW < 8 || embH < 8) { embGiveUp = true; return; }
-            embBox = new Vector4(minX - R, minZ - R, embW, embH);
+            embW = Mathf.CeilToInt(maxX - minX + 2f * EmbMargin); embH = Mathf.CeilToInt(maxZ - minZ + 2f * EmbMargin);
+            if (embW > 4096 || embH > 4096 || embW < 8 || embH < 8) { GD.Print("Embankment: mask " + embW + " x " + embH + " is too big, skipped"); embGiveUp = true; return; }
+            embBox = new Vector4(minX - EmbMargin, minZ - EmbMargin, embW, embH);
 
             EmbBuildMesh();
 
