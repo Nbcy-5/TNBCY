@@ -22,8 +22,8 @@ namespace TNBCY
                     foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
                 if (m != null)
                 {
+                    m.HitchTime("Sg", () => m.SgTick());          // first: it adds and removes objects
                     m.HitchTime("Feed", () => m.FeedTick());
-                    m.HitchTime("Sg", () => m.SgTick());
                     m.HitchTime("Smooth", () => m.SmoothTick());
                     m.HitchTime("Lite", () => m.LiteTick());
                 }

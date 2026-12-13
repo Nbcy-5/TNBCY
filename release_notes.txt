@@ -1,2 +1,2 @@
-TNBCY v5.137 / APK 181
-Km posts, speed and gradient posts and station name boards are now loaded only when near, like signals.
+TNBCY v5.138 / APK 182
+Fewer freezes: the 2 km tiles and the sleeper check no longer look through every object again while you drive. Same visuals and view distances.

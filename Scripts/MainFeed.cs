@@ -29,6 +29,8 @@ namespace TNBCY
             try { FdForest(); } catch (System.Exception ex) { GD.PrintErr("Feed forest: " + ex.Message); }
             try { FdPatches(); } catch (System.Exception ex) { GD.PrintErr("Feed patches: " + ex.Message); }
             try { FdHoardings(); } catch (System.Exception ex) { GD.PrintErr("Feed hoardings: " + ex.Message); }
+            try { FdTiles(); } catch (System.Exception ex) { GD.PrintErr("Feed tiles: " + ex.Message); }
+            try { FdTrackJoin(); } catch (System.Exception ex) { GD.PrintErr("Feed track join: " + ex.Message); }
         }
 
         void FdEntered(Node n)
@@ -36,6 +38,7 @@ namespace TNBCY
             var m = n as MultiMeshInstance3D; if (m == null) return;
             if (!fdPassOver) fdPass.Enqueue(m);
             fdPatch.Enqueue(m); fdHrd.Enqueue(m); fdParts.Enqueue(m);
+            if (!fdTilesOver) fdTile.Enqueue(m);
         }
 
         void FdRefill(Queue<MultiMeshInstance3D> q)
@@ -53,6 +56,49 @@ namespace TNBCY
                 if (GodotObject.IsInstanceValid(m) && !m.IsQueuedForDeletion() && m.GetParent() == this && m.Multimesh != null && m.Multimesh.Mesh != null) return true;
             }
             m = null; return false;
+        }
+
+        // ------------------------------------------------------------------ track joining (v5.138)
+        // LiteTick joins track pieces and then, seeing a new child count, looked through every object again for sleepers (a long frame).
+        // Joining here first, before the count is noted, avoids that: new sleepers reach FdParts through the queue anyway.
+        void FdTrackJoin()
+        {
+            LzJoinTick();
+            tjNext = System.Math.Max(tjNext, Time.GetTicksMsec() + 50UL);      // LiteTick's own call, a moment later, does nothing
+            if (ltNear != null) ltKids = GetChildCount();
+        }
+
+        // ------------------------------------------------------------------ 2 km tiles (v5.138: TlsRescan, new objects only)
+        readonly Queue<MultiMeshInstance3D> fdTile = new Queue<MultiMeshInstance3D>();
+        ulong fdTileT0; bool fdTilesOver;
+
+        void FdTiles()
+        {
+            if (fdTilesOver || !tlsReady) return;
+            if (!tlsActive)
+            {
+                if (!TlsPipelineDone()) return;
+                tlsActive = true;
+            }
+            ulong now = Time.GetTicksMsec();
+            if (fdTileT0 == 0) fdTileT0 = now;
+            tlsActiveMs = unchecked(now - TlsRescanWindowMs - 1UL);           // TlsUpdate's look through every object is not needed any more
+            if (now - fdTileT0 > TlsRescanWindowMs) { fdTilesOver = true; fdTile.Clear(); return; }
+            if (!fstReady || fstQueue.Count > 0 || fdTile.Count == 0) return;
+            var meshes = new HashSet<Mesh>();
+            foreach (var set in new[] { fstTree, fstBush, fstSmall, fstTall })
+                foreach (var m in set) if (m.Mesh != null) meshes.Add(m.Mesh);
+            if (meshes.Count == 0) return;
+            int camAt = cam.GetIndex(), added = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            MultiMeshInstance3D mm;
+            while (sw.Elapsed.TotalMilliseconds < 3 && FdNext(fdTile, out mm))
+            {
+                if (!meshes.Contains(mm.Multimesh.Mesh) || !mm.Visible || mm.GetIndex() <= camAt) continue;
+                if (!tlsKnown.Add(mm.GetInstanceId())) continue;
+                if (TlsAdd(mm)) added++;
+            }
+            if (added > 0) GD.Print("Tiles: " + added + " Forest HD pieces added");
         }
 
         // ------------------------------------------------------------------ sleepers (LtSwapParts, new objects only)
