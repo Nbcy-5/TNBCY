@@ -14,6 +14,13 @@ namespace TNBCY
     // Same streaming as before: a 24 m block only gets its stones while it is near the camera, and the cheap 20-face stone shapes are used for
     // nearly all of them, so the frame rate stays smooth.
     // Track look update: the ballast surface height is RTBallastCrown / RTBallastTop (MainTrackV30.cs), so the stones follow the higher ballast.
+    //
+    // Freeze fix (time-sliced stones): one 24 m block is about 4,000 stones. Making them and uploading them to the MultiMesh took 100 ms or more on a
+    // phone, in ONE frame, and a new block is needed about every second at 100 km/h. That was the periodic freeze. Now the block is made as a job
+    // (RTChipBuildGen) that gives the frame back every few milliseconds (RTChipPump runs it each frame). The stones, their number and their look are
+    // exactly the same. The only first block fill at the start of the drive is still done at once (rtChipFirst).
+    // The stones of a block are also put in random order while they are made, so the far-block thinning (MainSmooth.cs) no longer has to shuffle
+    // (and re-upload) every MultiMesh the first time a block gets far.
     public partial class Main
     {
         // ---- tuning knobs ----
@@ -26,6 +33,7 @@ namespace TNBCY
         const int RTPhotoBallastCells = 40;       // stones per 2 m tile of the ballast texture (higher = smaller stones)
         const float RTSleeperRockPatch = .60f;    // 0..1  noise level above which a stretch of sleepers may carry stones (higher = fewer places)
         const float RTSleeperRockChance = .45f;   // chance that a sleeper inside such a place carries stones
+        const ulong RTChipSliceUs = 5000UL;       // microseconds per frame the stone job may use (doubled while 3 or more blocks are waiting)
 
         // kept from v45 so nothing else breaks (no longer used)
         const float RTRockDensity = 1f;
@@ -33,12 +41,21 @@ namespace TNBCY
         const float RTRockStep = .5f;
         const int RTRockVariants = 6;
 
-        sealed class RTChipBlockData { public TEdge E; public int EdgeIdx, Index; public float S0, S1, X, Z, D2; public Node3D Node; }
+        sealed class RTChipBlockData
+        {
+            public TEdge E; public int EdgeIdx, Index; public float S0, S1, X, Z, D2; public Node3D Node;
+            public bool Busy, Failed;                   // Busy = waiting in the job queue or being made; Failed = the job threw, do not retry
+            public float Keep = -1f;                    // last "visible fraction" applied by SmStones (MainSmooth.cs)
+            public List<MultiMeshInstance3D> Mms;       // the MultiMeshes of this block (so SmStones need not call GetChildren every tick)
+        }
         readonly List<RTChipBlockData> rtChipBlocks = new List<RTChipBlockData>();
         readonly List<RTChipBlockData> rtChipWant = new List<RTChipBlockData>();
         readonly List<Vector3> rtChipSwitches = new List<Vector3>();
         ArrayMesh[] rtChipMeshes; StandardMaterial3D rtChipMat; Node3D rtChipRoot;
         bool rtChipFirst = true; int rtChipLive;
+        readonly Queue<RTChipBlockData> rtChipJobs = new Queue<RTChipBlockData>();
+        System.Collections.IEnumerator rtChipGen; RTChipBlockData rtChipGenBlock;
+        ulong rtChipDeadline = ulong.MaxValue;
 
         static Color RTRockVertexColor(float shade, float y)
         {
@@ -257,6 +274,7 @@ namespace TNBCY
             foreach (var n in sc.Graph.Switches) rtChipSwitches.Add(n.Pos);
 
             rtChipBlocks.Clear(); rtChipLive = 0; rtChipFirst = true;
+            rtChipJobs.Clear(); rtChipGen = null; rtChipGenBlock = null;
             int edgeIdx = 0;
             foreach (var e in sc.Graph.Edges.Values)
             {
@@ -275,9 +293,17 @@ namespace TNBCY
             var timer = new Godot.Timer { WaitTime = .12, Autostart = true };
             timer.Timeout += RTChipTick;
             AddChild(timer);
+
+            // the stone job gets a few milliseconds of every frame (see RTChipPump)
+            var chipTree = GetTree();
+            if (chipTree != null)
+            {
+                chipTree.ProcessFrame += RTChipPump;
+                TreeExiting += () => { chipTree.ProcessFrame -= RTChipPump; };
+            }
         }
 
-        // A few times a second: build the blocks that came into range (nearest first) and free the ones left behind.
+        // A few times a second: queue the blocks that came into range (nearest first) and free the ones left behind.
         void RTChipTick()
         {
             if (cam == null || sc == null || rtChipRoot == null) return;
@@ -288,12 +314,12 @@ namespace TNBCY
             foreach (var b in rtChipBlocks)
             {
                 float dx = b.X - cp.X, dz = b.Z - cp.Z; b.D2 = dx * dx + dz * dz;
-                if (b.Node == null) { if (b.D2 < br2) rtChipWant.Add(b); }
-                else if (b.D2 > dr2) { b.Node.QueueFree(); b.Node = null; rtChipLive--; }
+                if (b.Node == null) { if (!b.Busy && !b.Failed && b.D2 < br2) rtChipWant.Add(b); }
+                else if (b.D2 > dr2) { b.Node.QueueFree(); b.Node = null; b.Mms = null; b.Keep = -1f; rtChipLive--; }
             }
             if (rtChipWant.Count == 0) return;
             rtChipWant.Sort((x, y) => x.D2.CompareTo(y.D2));
-            int budget = rtChipFirst ? 10 : 2;       // the first call fills the nearest blocks at once, later calls add 2 blocks each
+            int budget = rtChipFirst ? 10 : 2;       // the first call fills the nearest blocks at once, later calls queue 2 blocks each
             for (int i = 0; i < rtChipWant.Count && budget > 0 && rtChipLive < RTChipMaxLive; i++)
             {
                 RTChipBuild(rtChipWant[i]); rtChipLive++; budget--;
@@ -301,8 +327,58 @@ namespace TNBCY
             rtChipFirst = false;
         }
 
-        // The stones of one 24 m block. The random numbers are seeded from the block, so it always comes out the same.
+        // Every frame: runs the stone job for a few milliseconds, then gives the frame back.
+        void RTChipPump()
+        {
+            if (!GodotObject.IsInstanceValid(this) || !IsInsideTree() || rtChipRoot == null) return;
+            if (rtChipGen == null && rtChipJobs.Count == 0) return;
+            ulong slice = rtChipJobs.Count >= 3 ? RTChipSliceUs * 2UL : RTChipSliceUs;
+            rtChipDeadline = Time.GetTicksUsec() + slice;
+            float dr2 = RTChipDropRange * RTChipDropRange;
+            while (Time.GetTicksUsec() < rtChipDeadline)
+            {
+                if (rtChipGen == null)
+                {
+                    if (rtChipJobs.Count == 0) break;
+                    var b = rtChipJobs.Dequeue();
+                    if (b.Node != null || !GodotObject.IsInstanceValid(rtChipRoot)) { b.Busy = false; continue; }
+                    if (b.D2 > dr2) { b.Busy = false; rtChipLive--; continue; }          // the train left it behind while it was waiting
+                    rtChipGenBlock = b; rtChipGen = RTChipBuildGen(b);
+                }
+                bool more;
+                try { more = rtChipGen.MoveNext(); }
+                catch (System.Exception ex)
+                {
+                    GD.PrintErr("Ballast stones failed: " + ex.Message);
+                    more = false;
+                    if (rtChipGenBlock != null) { rtChipGenBlock.Busy = false; rtChipGenBlock.Failed = true; rtChipLive--; }
+                }
+                if (!more) { rtChipGen = null; rtChipGenBlock = null; }
+                else break;                                                              // out of time: continue next frame
+            }
+        }
+
+        bool RTChipOver() { return Time.GetTicksUsec() >= rtChipDeadline; }
+
+        // Asks for the stones of one block. The very first fill (start of the drive) is made at once; later blocks are made by the job, a bit per frame.
         void RTChipBuild(RTChipBlockData b)
+        {
+            if (b.Node != null || b.Busy || b.Failed) return;
+            b.Busy = true;
+            if (rtChipFirst)
+            {
+                ulong saved = rtChipDeadline; rtChipDeadline = ulong.MaxValue;
+                try { var g = RTChipBuildGen(b); while (g.MoveNext()) { } }
+                catch (System.Exception ex) { GD.PrintErr("Ballast stones failed: " + ex.Message); b.Busy = false; b.Failed = true; rtChipLive--; }
+                rtChipDeadline = saved;
+                return;
+            }
+            rtChipJobs.Enqueue(b);
+        }
+
+        // The stones of one 24 m block. The random numbers are seeded from the block, so it always comes out the same.
+        // This is a job: it gives the frame back (yield) when RTChipPump's few milliseconds are used up.
+        System.Collections.IEnumerator RTChipBuildGen(RTChipBlockData b)
         {
             var e = b.E;
             var rng = new RandomNumberGenerator();
@@ -321,6 +397,7 @@ namespace TNBCY
             float step = .2f / RTChipDensity;
             for (float s = b.S0; s < b.S1; s += step)
             {
+                if (RTChipOver()) yield return null;
                 float ss = Mathf.Clamp(s + rng.RandfRange(-.5f * step, .5f * step), 0f, e.Length);
                 Vector3 c = e.PosAt(ss), dir = e.DirAt(ss), r = Right(dir);
                 bool nearSw = RTChipNearSwitch(c);
@@ -385,6 +462,7 @@ namespace TNBCY
                 int j0 = Mathf.Max(1, Mathf.CeilToInt(b.S0 / slStep)), j1 = Mathf.Min(cnt - 1, Mathf.CeilToInt(b.S1 / slStep) - 1);
                 for (int j = j0; j <= j1; j++)
                 {
+                    if (RTChipOver()) yield return null;
                     Vector3 cGap = e.PosAt(j * slStep);
                     if (RTChipNearSwitch(cGap)) continue;
                     int nCrib = Mathf.Max(1, Mathf.RoundToInt(14f * RTChipDensity * (.6f + .8f * rng.Randf())));
@@ -413,6 +491,7 @@ namespace TNBCY
             int k0 = Mathf.Max(0, Mathf.CeilToInt(b.S0 / slStep - .5f));
             for (int k = k0; k < cnt; k++)
             {
+                if ((k & 7) == 0 && RTChipOver()) yield return null;
                 float st = (k + .5f) * slStep; if (st >= b.S1) break;
                 float place = RTNoise(k * .09f, b.EdgeIdx * 3.1f + .5f, 61, 7001);
                 if (place < RTSleeperRockPatch) continue;
@@ -432,16 +511,33 @@ namespace TNBCY
                 }
             }
 
-            // ---- one MultiMesh per kind of stone for this block ----
+            // ---- one MultiMesh per kind of stone for this block (built off the scene, added when complete) ----
             var holder = new Node3D();
+            var mms = new List<MultiMeshInstance3D>();
             for (int v = 0; v < RTChipVariants; v++)
             {
                 var ck = chunks[v]; if (ck == null || ck.T.Count == 0) continue;
+                // random order, so drawing only the first part of a far block thins it evenly (this is what SmMix in MainSmooth.cs used to do later)
+                for (int shI = ck.T.Count - 1; shI > 0; shI--)
+                {
+                    int shJ = (int)(rng.Randi() % (uint)(shI + 1));
+                    var tmpT = ck.T[shI]; ck.T[shI] = ck.T[shJ]; ck.T[shJ] = tmpT;
+                    var tmpC = ck.C[shI]; ck.C[shI] = ck.C[shJ]; ck.C[shJ] = tmpC;
+                }
+                if (RTChipOver()) yield return null;
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = rtChipMeshes[v], InstanceCount = ck.T.Count };
-                for (int i = 0; i < ck.T.Count; i++) { mm.SetInstanceTransform(i, ck.T[i]); mm.SetInstanceColor(i, ck.C[i]); }
-                holder.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = rtChipMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                for (int ui = 0; ui < ck.T.Count; ui++)
+                {
+                    mm.SetInstanceTransform(ui, ck.T[ui]); mm.SetInstanceColor(ui, ck.C[ui]);
+                    if ((ui & 255) == 255 && RTChipOver()) yield return null;
+                }
+                var mmi = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = rtChipMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                holder.AddChild(mmi); mms.Add(mmi);
+                smMixed.Add(mmi.GetInstanceId());          // already in random order: SmMix must not shuffle it again
             }
-            rtChipRoot.AddChild(holder); b.Node = holder;
+
+            if (!GodotObject.IsInstanceValid(rtChipRoot)) { holder.QueueFree(); b.Busy = false; yield break; }
+            rtChipRoot.AddChild(holder); b.Node = holder; b.Mms = mms; b.Keep = -1f; b.Busy = false;
         }
     }
 }
