@@ -10,6 +10,8 @@ namespace TNBCY
     //  * Far tree and tall grass patches draw part of their plants.
     //  * FXAA is switched off while MSAA is on (two kinds of anti-aliasing were running together).
     //  * The forest re-check stops once everything is planted.
+    // Freeze fix: SmStones no longer calls GetChildren() on every block ten times a second (that made a lot of garbage for the collector), it only
+    // touches a block when its visible fraction changes, and it does not queue a block that is already being made (MainBallastRocks.cs).
     public partial class Main
     {
         const float SmChipBuild = 36f, SmChipFull = 24f, SmChipHalf = 36f;   // metres to the centre of a 24 m stone block
@@ -37,6 +39,7 @@ namespace TNBCY
         }
 
         // Puts the instances of a MultiMesh in a mixed order (once), so that drawing only the first part thins it evenly.
+        // Stone blocks are already made in mixed order (MainBallastRocks.cs) and are registered in smMixed, so this only runs for the forest patches.
         void SmMix(MultiMeshInstance3D node)
         {
             if (!smMixed.Add(node.GetInstanceId())) return;
@@ -64,10 +67,17 @@ namespace TNBCY
             foreach (var b in rtChipBlocks)
             {
                 float dx = b.X - cp.X, dz = b.Z - cp.Z, d2 = dx * dx + dz * dz;
-                if (b.Node == null) { if (d2 < best) { best = d2; next = b; } continue; }
+                if (b.Node == null) { if (!b.Busy && !b.Failed && d2 < best) { best = d2; next = b; } continue; }
                 float keep = d2 < SmChipFull * SmChipFull ? 1f : (d2 < SmChipHalf * SmChipHalf ? .6f : .4f);
-                foreach (var ch in b.Node.GetChildren())
-                    if (ch is MultiMeshInstance3D mmi && mmi.Multimesh != null) { SmMix(mmi); SmShow(mmi.Multimesh, keep); }
+                if (b.Keep == keep) continue;                                   // nothing changed for this block
+                if (b.Mms == null)
+                {
+                    b.Mms = new List<MultiMeshInstance3D>();
+                    foreach (var ch in b.Node.GetChildren()) if (ch is MultiMeshInstance3D m) b.Mms.Add(m);
+                }
+                b.Keep = keep;
+                foreach (var mmi in b.Mms)
+                    if (GodotObject.IsInstanceValid(mmi) && mmi.Multimesh != null) { SmMix(mmi); SmShow(mmi.Multimesh, keep); }
             }
             // one block per tick; the very first fill is left to the stone code itself
             if (next != null && !rtChipFirst && rtChipLive < RTChipMaxLive) { RTChipBuild(next); rtChipLive++; }
