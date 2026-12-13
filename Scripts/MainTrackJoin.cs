@@ -9,6 +9,9 @@ namespace TNBCY
     //
     // It does not touch the 2 km route tiles (MainTiles.cs): lazy pieces are never put into tiles. The lazy track still builds and frees its own
     // pieces; their own meshes are only hidden while a joined copy stands in for them, and the joined copy is rebuilt when a piece comes or goes.
+    //
+    // Fix: every joined mesh gets its own visibility anchor (Far / Lod in TjBuild). TjClear freed the mesh but not its anchor, so one anchor node was
+    // left in the scene at every rebuild (the "N3D" count in the read-out grew by about 1,500 in 3 km of driving). TjClear now frees the anchor too.
     public partial class Main
     {
         const float TjCell = 300f;
@@ -73,12 +76,20 @@ namespace TNBCY
             return true;
         }
 
-        // removes the joined copies and shows the pieces' own meshes again
+        // removes the joined copies (and their visibility anchors) and shows the pieces' own meshes again
         void TjClear(TjSquare q)
         {
             foreach (var mi in q.Hidden) if (GodotObject.IsInstanceValid(mi) && !mi.IsQueuedForDeletion()) mi.Visible = true;
             q.Hidden.Clear();
-            if (q.Joined.Count > 0) LzFree(new LzPiece { Nodes = q.Joined });
+            if (q.Joined.Count > 0)
+            {
+                foreach (var n in q.Joined)      // the anchor of a joined mesh is not in q.Joined: free it here, before LzFree forgets which anchor belonged to the mesh
+                {
+                    var g = n as GeometryInstance3D; Node3D a;
+                    if (g != null && visibilityAnchors.TryGetValue(g, out a) && GodotObject.IsInstanceValid(a)) a.QueueFree();
+                }
+                LzFree(new LzPiece { Nodes = q.Joined });
+            }
             q.Joined = new List<Node>();
         }
 
