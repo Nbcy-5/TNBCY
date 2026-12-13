@@ -11,6 +11,7 @@ namespace TNBCY
     //   For a/b = Forest HD patches built now / all patches of the route
     //   Tiles a/b = 2 km tiles in the scene now / all tiles ("wait" until the scenery passes are done and the tiles start to work)
     //   Bld = the longest time one lazy-track build tick took in the last 4 seconds, in ms (a high value while driving = a frame hitch from building)
+    // Hitch line (MainStreaming.cs): "Peak frame N ms | slowest: name ms ..." = the longest frame and the slowest parts of the ticks in the last 4 seconds.
     // Line 4 ("Eager", only when LazyCensusOn is true): the direct children of the game scene that are NOT made by the lazy track, the lazy forest or the
     // track join, by kind:
     //   Mm = MultiMeshInstance3D, Mesh = MeshInstance3D, N3D = plain Node3D (visibility anchors, groups, cars), Lbl = Label3D, Oth = anything else;
@@ -31,6 +32,7 @@ namespace TNBCY
             string tiles = tlsReady ? (tlsActive ? tOn + "/" + tlsTiles.Count : "wait") : "off";
             double nodes = Performance.GetMonitor(Performance.Monitor.ObjectNodeCount);
             string s = "Nodes " + (int)nodes + "  Trk " + lz + "/" + lzPieces.Count + "  For " + lf + "/" + lfPieces.Count + "  Tiles " + tiles + "  Bld " + lzPeakMs + "ms";
+            if (hitchText.Length > 0) s += "\n" + hitchText;
             return LazyCensusOn ? s + "\n" + LazyCensusText() : s;
         }
 
