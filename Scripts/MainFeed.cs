@@ -25,12 +25,13 @@ namespace TNBCY
                 foreach (var ch in GetChildren()) FdEntered(ch);
             }
             fdTicks++;
-            try { FdTrackJoin(); } catch (System.Exception ex) { GD.PrintErr("Feed track join: " + ex.Message); }      // first: it adds objects
-            try { FdParts(); } catch (System.Exception ex) { GD.PrintErr("Feed sleepers: " + ex.Message); }
-            try { FdForest(); } catch (System.Exception ex) { GD.PrintErr("Feed forest: " + ex.Message); }
-            try { FdPatches(); } catch (System.Exception ex) { GD.PrintErr("Feed patches: " + ex.Message); }
-            try { FdHoardings(); } catch (System.Exception ex) { GD.PrintErr("Feed hoardings: " + ex.Message); }
-            try { FdTiles(); } catch (System.Exception ex) { GD.PrintErr("Feed tiles: " + ex.Message); }
+            // each part has its own timer, so the read-out names the slow one inside "Feed"
+            try { HitchTime("Join", () => FdTrackJoin()); } catch (System.Exception ex) { GD.PrintErr("Feed track join: " + ex.Message); }      // first: it adds objects
+            try { HitchTime("Sleepers", () => FdParts()); } catch (System.Exception ex) { GD.PrintErr("Feed sleepers: " + ex.Message); }
+            try { HitchTime("Forest", () => FdForest()); } catch (System.Exception ex) { GD.PrintErr("Feed forest: " + ex.Message); }
+            try { HitchTime("Thinning", () => FdPatches()); } catch (System.Exception ex) { GD.PrintErr("Feed patches: " + ex.Message); }
+            try { HitchTime("Boards", () => FdHoardings()); } catch (System.Exception ex) { GD.PrintErr("Feed hoardings: " + ex.Message); }
+            try { HitchTime("NewTiles", () => FdTiles()); } catch (System.Exception ex) { GD.PrintErr("Feed tiles: " + ex.Message); }
             FdSync();
         }
 
