@@ -12,6 +12,8 @@ namespace TNBCY
     //
     // Fix: every joined mesh gets its own visibility anchor (Far / Lod in TjBuild). TjClear freed the mesh but not its anchor, so one anchor node was
     // left in the scene at every rebuild (the "N3D" count in the read-out grew by about 1,500 in 3 km of driving). TjClear now frees the anchor too.
+    //
+    // Each piece mesh is read back from the graphics engine only the first time it is joined; its numbers are kept (tjArrays) for later rebuilds.
     public partial class Main
     {
         const float TjCell = 300f;
@@ -26,6 +28,8 @@ namespace TNBCY
         }
         readonly Dictionary<long, TjSquare> tjSquares = new Dictionary<long, TjSquare>();
         ulong tjNext;
+        readonly Dictionary<ulong, Godot.Collections.Array> tjArrays = new Dictionary<ulong, Godot.Collections.Array>();
+        int tjPruneAt = 500;
 
         // which joined layer a node of a lazy piece belongs to: 0 = ballast, 1 = formation, 2.. = distance rail step, -1 = not joined
         int TjLayer(MeshInstance3D mi, ref int step)
@@ -93,6 +97,55 @@ namespace TNBCY
             q.Joined = new List<Node>();
         }
 
+        // the numbers of one piece mesh, read back once and then kept while the mesh lives
+        Godot.Collections.Array TjArrays(Mesh m)
+        {
+            ulong id = m.GetInstanceId();
+            Godot.Collections.Array a;
+            if (tjArrays.TryGetValue(id, out a)) return a;
+            if (tjArrays.Count >= tjPruneAt)
+            {
+                var dead = new List<ulong>();
+                foreach (var k in tjArrays.Keys) if (!GodotObject.IsInstanceIdValid(k)) dead.Add(k);
+                foreach (var k in dead) tjArrays.Remove(k);
+                tjPruneAt = tjArrays.Count + 200;
+            }
+            a = m.SurfaceGetArrays(0); tjArrays[id] = a;
+            return a;
+        }
+
+        // Puts the kept numbers of several meshes into one mesh. Null if they do not fit this simple way (indexed, rotated or mixed formats).
+        ArrayMesh TjMerge(List<MeshInstance3D> items)
+        {
+            var vs = new List<Vector3>(); var ns = new List<Vector3>(); var ts = new List<float>(); var cs = new List<Color>(); var uvs = new List<Vector2>();
+            int count = 0, withN = 0, withT = 0, withC = 0, withU = 0;
+            foreach (var mi in items)
+            {
+                var xf = mi.Transform;
+                if (mi.Mesh.GetSurfaceCount() == 0) continue;
+                if (xf.Basis != Basis.Identity) return null;
+                var a = TjArrays(mi.Mesh);
+                if (a[(int)Mesh.ArrayType.Index].VariantType != Variant.Type.Nil || a[(int)Mesh.ArrayType.TexUV2].VariantType != Variant.Type.Nil) return null;
+                foreach (var p in a[(int)Mesh.ArrayType.Vertex].AsVector3Array()) vs.Add(p + xf.Origin);
+                count++;
+                if (a[(int)Mesh.ArrayType.Normal].VariantType != Variant.Type.Nil) { ns.AddRange(a[(int)Mesh.ArrayType.Normal].AsVector3Array()); withN++; }
+                if (a[(int)Mesh.ArrayType.Tangent].VariantType != Variant.Type.Nil) { ts.AddRange(a[(int)Mesh.ArrayType.Tangent].AsFloat32Array()); withT++; }
+                if (a[(int)Mesh.ArrayType.Color].VariantType != Variant.Type.Nil) { cs.AddRange(a[(int)Mesh.ArrayType.Color].AsColorArray()); withC++; }
+                if (a[(int)Mesh.ArrayType.TexUV].VariantType != Variant.Type.Nil) { uvs.AddRange(a[(int)Mesh.ArrayType.TexUV].AsVector2Array()); withU++; }
+            }
+            if (count == 0 || vs.Count == 0) return null;
+            if ((withN != 0 && withN != count) || (withT != 0 && withT != count) || (withC != 0 && withC != count) || (withU != 0 && withU != count)) return null;
+            var o = new Godot.Collections.Array(); o.Resize((int)Mesh.ArrayType.Max);
+            o[(int)Mesh.ArrayType.Vertex] = vs.ToArray();
+            if (withN > 0) o[(int)Mesh.ArrayType.Normal] = ns.ToArray();
+            if (withT > 0) o[(int)Mesh.ArrayType.Tangent] = ts.ToArray();
+            if (withC > 0) o[(int)Mesh.ArrayType.Color] = cs.ToArray();
+            if (withU > 0) o[(int)Mesh.ArrayType.TexUV] = uvs.ToArray();
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, o);
+            return mesh;
+        }
+
         void TjBuild(TjSquare q, List<List<Node>> builds)
         {
             TjClear(q);
@@ -112,9 +165,14 @@ namespace TNBCY
             foreach (var kv in layers)
             {
                 var items = kv.Value; if (items.Count < 2) continue;                   // nothing to join: the piece stays as it is
-                var st = new SurfaceTool();
-                foreach (var mi in items) st.AppendFrom(mi.Mesh, 0, mi.Transform);
-                var node = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = items[0].MaterialOverride, CastShadow = items[0].CastShadow };
+                var joined = TjMerge(items);
+                if (joined == null)
+                {
+                    var st = new SurfaceTool();
+                    foreach (var mi in items) st.AppendFrom(mi.Mesh, 0, mi.Transform);
+                    joined = st.Commit();
+                }
+                var node = new MeshInstance3D { Mesh = joined, MaterialOverride = items[0].MaterialOverride, CastShadow = items[0].CastShadow };
                 AddChild(node); q.Joined.Add(node);
                 // view distances are measured from the middle of a node: r is how far a piece's middle is from the middle of the joined mesh
                 var mid = (node.Transform * node.GetAabb()).GetCenter(); float r = 0f;
