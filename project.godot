@@ -13,6 +13,7 @@ FarFix="*res://Scripts/FarFix.cs"
 BushAuto="*res://Scripts/BushAuto.cs"
 SmoothAuto="*res://Scripts/SmoothAuto.cs"
 LzBgAuto="*res://Scripts/LzBgAuto.cs"
+SleeperPoolAuto="*res://Scripts/SleeperPoolAuto.cs"
 
 [display]
 window/size/viewport_width=1280
