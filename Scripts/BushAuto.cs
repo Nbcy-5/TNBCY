@@ -20,7 +20,7 @@ namespace TNBCY
                 var m = tree.CurrentScene as Main;
                 if (m == null && tree.Root != null)
                     foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
-                if (m != null) m.BushTick();
+                if (m != null) { m.BushTick(); m.TsbTick(); }
             }
             catch (System.Exception ex) { GD.PrintErr("BushAuto: " + ex.Message); }
         }
