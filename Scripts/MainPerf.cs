@@ -89,12 +89,14 @@ namespace TNBCY
         }
 
         // Anti-aliasing per graphics level. This replaces the MSAA line in ApplyQuality (MainWorld.cs):
-        // Fast no longer uses MSAA (FXAA still smooths the rails), Balanced and High keep 2x, Ultra keeps 4x.
+        // Fast no longer uses MSAA (FXAA still smooths the rails), Balanced and High use 2x, Ultra uses 4x.
+        // (The line used to say "quality >= 2" for 4x, which gave High 4x as well. 4x MSAA at full phone resolution is very heavy for the GPU, and the
+        // comment above always said that only Ultra keeps 4x. To get 4x back on High, change "quality >= 3" back to "quality >= 2".)
         // It is checked a few times a second, so it also follows the automatic quality changes.
         void RTApplyAA()
         {
             var vp = GetViewport(); if (vp == null) return;
-            var want = quality >= 2 ? Viewport.Msaa.Msaa4X : (quality == 1 ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled);
+            var want = quality >= 3 ? Viewport.Msaa.Msaa4X : (quality >= 1 ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled);
             if (vp.Msaa3D != want) vp.Msaa3D = want;
         }
     }

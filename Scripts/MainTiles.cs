@@ -11,13 +11,16 @@ namespace TNBCY
     //   tile beyond 2.9 km                         -> its pieces are taken out of the scene (RemoveChild)
     // A piece that is out of the scene costs nothing per frame: no culling, no visibility-range check, no shadow pass, no scene-tree processing.
     // The pieces themselves (meshes, MultiMeshes, materials) are kept in memory, so a tile comes back exactly as it was and nothing is rebuilt.
-    // At most TlsMaxChanges pieces move per tick, so crossing into a new tile never makes one long frame.
+    // At most TlsMaxChanges pieces move per tick AND at most TlsSliceUs microseconds are used per tick, so crossing into a new tile never makes one long frame.
+    // A tile remembers where it stopped (Cursor), so the next tick carries on there instead of asking every piece again.
     // When the game scene is closed, pieces that are out of the scene are freed with it (TlsFreeDetached).
     //
     // Waiting for the scenery passes: the scenery is finished by a chain of one-time passes that look at the children of the scene (Forest HD swap,
     // embankment, hedges, grass ...). A piece that is out of the scene would be missed by them (old trees would stay, nothing would sink into the
     // embankment). So no piece is taken out until those passes are done (TlsPipelineDone, about 2 to 3 minutes into a drive, at the latest after 7 minutes).
     // Then the Forest HD pieces made by the passes are added to the tiles too (TlsRescan), and the tiles go to work.
+    // The rescan looks at every child of the scene (about 34,000), which is a long frame on a phone. It now runs only in the first TlsRescanWindowMs
+    // after the tiles start (the Forest HD passes are over by then). A piece it never sees simply stays in the scene, as it did before tiles existed.
     // (MainFeed.cs lets a piece that comes back into the scene go through the new-object checks again: see ChildEnteredTree there.)
     //
     // A piece that is out of the scene is also taken out of visibilityAnchors, so RefreshVisibilityAnchors never asks a piece outside the scene for its
@@ -35,6 +38,8 @@ namespace TNBCY
         const float TlsMaxSpan = 900f;                         // pieces wider than this (ground plane, whole-route meshes) are never touched
         const float TlsIn = 2600f, TlsOut = 2900f;             // load / unload distance from the camera to the tile edge (hysteresis)
         const int TlsMaxChanges = 400;
+        const ulong TlsSliceUs = 5000UL;                       // microseconds per tick the tile moves may use
+        const ulong TlsRescanWindowMs = 90000UL;               // the Forest HD rescan runs only this long after the tiles start
         const ulong TlsMaxWaitMs = 420000UL;                   // take pieces out after 7 minutes at the latest, even if the scenery passes have not said they are done
 
         class TlsTile
@@ -43,11 +48,12 @@ namespace TNBCY
             public readonly Dictionary<GeometryInstance3D, Node3D> Anch = new Dictionary<GeometryInstance3D, Node3D>();   // anchors of the pieces that are out of the scene
             public float MinX = 1e9f, MaxX = -1e9f, MinZ = 1e9f, MaxZ = -1e9f;
             public bool On = true, Pending;
+            public int Cursor;                                 // index of the next piece to look at when a move was cut short
         }
         readonly List<TlsTile> tlsTiles = new List<TlsTile>();
         readonly Dictionary<long, TlsTile> tlsMap = new Dictionary<long, TlsTile>();
         readonly HashSet<ulong> tlsKnown = new HashSet<ulong>();
-        bool tlsReady, tlsHooked, tlsActive; int tlsTick; ulong tlsT0;
+        bool tlsReady, tlsHooked, tlsActive; int tlsTick; ulong tlsT0, tlsActiveMs, tlsDeadline;
 
         // Puts one piece into the tile it belongs to. False if it is too small or too large to be tiled.
         bool TlsAdd(GeometryInstance3D n)
@@ -129,39 +135,41 @@ namespace TNBCY
         // Called from the 4-times-a-second tick in StrmOnFrame.
         void TlsUpdate()
         {
-            try { LzUpdate(); } catch (System.Exception ex) { GD.PrintErr("Lazy track failed: " + ex.Message); }
+            HitchTime("LazyTrack", () => LzUpdate());
             if (!tlsReady || cam == null || tlsTiles.Count == 0) return;
             if (!tlsActive)
             {
                 if (!TlsPipelineDone()) return;
-                tlsActive = true;
-                try { TlsRescan(); } catch (System.Exception ex) { GD.PrintErr("Tile rescan: " + ex.Message); }
+                tlsActive = true; tlsActiveMs = Time.GetTicksMsec();
+                HitchTime("TileRescan", () => TlsRescan());
             }
-            else if ((++tlsTick & 7) == 0)
+            else if ((++tlsTick & 7) == 0 && Time.GetTicksMsec() - tlsActiveMs < TlsRescanWindowMs)
             {
-                try { TlsRescan(); } catch (System.Exception ex) { GD.PrintErr("Tile rescan: " + ex.Message); }
+                HitchTime("TileRescan", () => TlsRescan());
             }
             Vector3 c = cam.GlobalPosition; int budget = TlsMaxChanges;
+            tlsDeadline = Time.GetTicksUsec() + TlsSliceUs;
             foreach (var t in tlsTiles)
             {
                 float dx = Mathf.Max(Mathf.Max(t.MinX - c.X, c.X - t.MaxX), 0f), dz = Mathf.Max(Mathf.Max(t.MinZ - c.Z, c.Z - t.MaxZ), 0f);
                 float d = Mathf.Sqrt(dx * dx + dz * dz);
                 bool want = t.On ? d < TlsOut : d < TlsIn;
-                if (want != t.On) { t.On = want; t.Pending = true; }
-                if (t.Pending && budget > 0) TlsApply(t, ref budget);
+                if (want != t.On) { t.On = want; t.Pending = true; t.Cursor = 0; }
+                if (t.Pending && budget > 0 && Time.GetTicksUsec() <= tlsDeadline) TlsApply(t, ref budget);
             }
         }
 
-        // Moves the pieces of one tile into / out of the scene. Stops when the tick budget is used up; the rest follows on the next tick.
+        // Moves the pieces of one tile into / out of the scene. Stops when the tick budget or the tick time is used up; the rest follows on the next tick.
         void TlsApply(TlsTile t, ref int budget)
         {
-            bool done = true;
-            foreach (var n in t.Nodes)
+            bool done = true; int i = t.Cursor;
+            for (; i < t.Nodes.Count; i++)
             {
+                var n = t.Nodes[i];
                 if (!GodotObject.IsInstanceValid(n)) continue;
                 bool inScene = n.GetParent() == this;
                 if (inScene == t.On) continue;
-                if (budget <= 0) { done = false; break; }
+                if (budget <= 0 || Time.GetTicksUsec() > tlsDeadline) { done = false; break; }
                 try
                 {
                     Node3D a;
@@ -179,7 +187,7 @@ namespace TNBCY
                 catch (System.Exception ex) { GD.PrintErr("Tile move: " + ex.Message); }
                 budget--;
             }
-            if (done) t.Pending = false;
+            if (done) { t.Pending = false; t.Cursor = 0; } else t.Cursor = i;
         }
 
         // Pieces that are out of the scene when the game scene closes are not freed by the engine, so free them here.
