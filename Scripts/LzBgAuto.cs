@@ -109,13 +109,32 @@ namespace TNBCY
             var mb = new MeshInstance3D { Mesh = LzBgMesh(d.Bed), MaterialOverride = matGravel }; AddChild(mb); Far(mb, 2600f);
             var mr = new MeshInstance3D { Mesh = LzBgMesh(d.Rail), MaterialOverride = matRail }; AddChild(mr); Lod(mr, 0f, 140f);
             RTAddTread(LzBgMesh(d.Tread));
-            var farMesh = LzBgMesh(d.Far);
             for (int t = 0; t < FarRailHalf.Length; t++)
             {
-                var wm = FarWiden(farMesh, FarRailHalf[t] / .10f); if (wm == null) break;
+                var wm = LzBgWiden(d.Far, FarRailHalf[t] / .10f); if (wm == null) break;
                 var node = new MeshInstance3D { Mesh = wm, MaterialOverride = rtFarRail };
                 AddChild(node); Lod(node, FarRailEdges[t], FarRailEdges[t + 1]);
             }
+        }
+
+        // The same widening as FarWiden (MainFarFix.cs), but from the numbers already in memory, so no mesh is read back from the graphics engine.
+        static ArrayMesh LzBgWiden(Godot.Collections.Array src, float f)
+        {
+            if (src == null) return null;
+            if (src[(int)Mesh.ArrayType.Index].VariantType != Variant.Type.Nil) return null;
+            var v = src[(int)Mesh.ArrayType.Vertex].AsVector3Array();       // a copy: the source stays as it is
+            if (v == null || v.Length < 6 || v.Length % 6 != 0) return null;
+            float g = (f - 1f) * .5f;
+            for (int q = 0; q + 5 < v.Length; q += 6)
+            {
+                Vector3 a0 = v[q], b0 = v[q + 1], b1 = v[q + 2], a1 = v[q + 5];
+                Vector3 s0 = (b0 - a0) * g, s1 = (b1 - a1) * g;
+                v[q] = a0 - s0; v[q + 3] = a0 - s0; v[q + 1] = b0 + s0;
+                v[q + 2] = b1 + s1; v[q + 4] = b1 + s1; v[q + 5] = a1 - s1;
+            }
+            var arrays = src.Duplicate();
+            arrays[(int)Mesh.ArrayType.Vertex] = v;
+            return LzBgMesh(arrays);
         }
 
         static ArrayMesh LzBgMesh(Godot.Collections.Array arrays)
