@@ -14,6 +14,7 @@ namespace TNBCY
     // At most TlsMaxChanges pieces move per tick AND at most TlsSliceUs microseconds are used per tick, so crossing into a new tile never makes one long frame.
     // A tile remembers where it stopped (Cursor), so the next tick carries on there instead of asking every piece again.
     // When the game scene is closed, pieces that are out of the scene are freed with it (TlsFreeDetached).
+    // A tile only puts back a piece that it took out itself (tlsOut). Pieces that MainLite.cs removed after joining them stay out, so they are not drawn twice.
     //
     // Waiting for the scenery passes: the scenery is finished by a chain of one-time passes that look at the children of the scene (Forest HD swap,
     // embankment, hedges, grass ...). A piece that is out of the scene would be missed by them (old trees would stay, nothing would sink into the
@@ -53,6 +54,7 @@ namespace TNBCY
         readonly List<TlsTile> tlsTiles = new List<TlsTile>();
         readonly Dictionary<long, TlsTile> tlsMap = new Dictionary<long, TlsTile>();
         readonly HashSet<ulong> tlsKnown = new HashSet<ulong>();
+        readonly HashSet<ulong> tlsOut = new HashSet<ulong>();   // pieces the tiles themselves took out of the scene
         bool tlsReady, tlsHooked, tlsActive; int tlsTick; ulong tlsT0, tlsActiveMs, tlsDeadline;
 
         // Puts one piece into the tile it belongs to. False if it is too small or too large to be tiled.
@@ -74,7 +76,7 @@ namespace TNBCY
         // Called at the end of StrmScenery (after the station clusters are known). World pieces are the children added after the camera.
         void TlsCollect()
         {
-            tlsTiles.Clear(); tlsMap.Clear(); tlsKnown.Clear(); tlsReady = false; tlsActive = false; tlsTick = 0; tlsT0 = Time.GetTicksMsec();
+            tlsTiles.Clear(); tlsMap.Clear(); tlsKnown.Clear(); tlsOut.Clear(); tlsReady = false; tlsActive = false; tlsTick = 0; tlsT0 = Time.GetTicksMsec();
             if (!TlsEnabled || cam == null) return;
             if (!tlsHooked) { tlsHooked = true; TreeExiting += TlsFreeDetached; }
             int first = cam.GetIndex() + 1, last = GetChildCount();
@@ -169,6 +171,7 @@ namespace TNBCY
                 if (!GodotObject.IsInstanceValid(n)) continue;
                 bool inScene = n.GetParent() == this;
                 if (inScene == t.On) continue;
+                if (t.On && (n.GetParent() != null || !tlsOut.Contains(n.GetInstanceId()))) continue;   // removed by someone else (joined by MainLite.cs): leave it out
                 if (budget <= 0 || Time.GetTicksUsec() > tlsDeadline) { done = false; break; }
                 try
                 {
@@ -176,12 +179,14 @@ namespace TNBCY
                     if (t.On)
                     {
                         AddChild(n);
+                        tlsOut.Remove(n.GetInstanceId());
                         if (t.Anch.TryGetValue(n, out a)) { visibilityAnchors[n] = a; t.Anch.Remove(n); }
                     }
                     else
                     {
                         if (visibilityAnchors.TryGetValue(n, out a)) { t.Anch[n] = a; visibilityAnchors.Remove(n); }
                         RemoveChild(n);
+                        tlsOut.Add(n.GetInstanceId());
                     }
                 }
                 catch (System.Exception ex) { GD.PrintErr("Tile move: " + ex.Message); }
@@ -196,7 +201,7 @@ namespace TNBCY
             foreach (var t in tlsTiles)
                 foreach (var n in t.Nodes)
                     try { if (GodotObject.IsInstanceValid(n) && n.GetParent() == null) n.Free(); } catch { }
-            tlsTiles.Clear(); tlsMap.Clear(); tlsReady = false;
+            tlsTiles.Clear(); tlsMap.Clear(); tlsOut.Clear(); tlsReady = false;
         }
     }
 }
