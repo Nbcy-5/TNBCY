@@ -1,0 +1,6 @@
+Trackside building models (used by Scripts/MainTracksideBuildings.cs):
+01_Trackside_Telangana_House.glb
+02_Railway_Staff_Quarters.glb
+03_Dense_Indian_Residential_Building.glb
+04_Trackside_Indian_Shops.glb
+05_Old_Indian_Mixed_Use_Building.glb
