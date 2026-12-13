@@ -1,2 +1,2 @@
-TNBCY v5.138 / APK 182
-Fewer freezes: the 2 km tiles and the sleeper check no longer look through every object again while you drive. Same visuals and view distances.
+TNBCY v5.139 / APK 183
+Fixes the freezes added in build 182: track joining no longer makes the forest, hoarding and sleeper checks look through every object again.

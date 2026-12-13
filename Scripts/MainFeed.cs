@@ -25,12 +25,22 @@ namespace TNBCY
                 foreach (var ch in GetChildren()) FdEntered(ch);
             }
             fdTicks++;
+            try { FdTrackJoin(); } catch (System.Exception ex) { GD.PrintErr("Feed track join: " + ex.Message); }      // first: it adds objects
             try { FdParts(); } catch (System.Exception ex) { GD.PrintErr("Feed sleepers: " + ex.Message); }
             try { FdForest(); } catch (System.Exception ex) { GD.PrintErr("Feed forest: " + ex.Message); }
             try { FdPatches(); } catch (System.Exception ex) { GD.PrintErr("Feed patches: " + ex.Message); }
             try { FdHoardings(); } catch (System.Exception ex) { GD.PrintErr("Feed hoardings: " + ex.Message); }
             try { FdTiles(); } catch (System.Exception ex) { GD.PrintErr("Feed tiles: " + ex.Message); }
-            try { FdTrackJoin(); } catch (System.Exception ex) { GD.PrintErr("Feed track join: " + ex.Message); }
+            FdSync();
+        }
+
+        // Last step of FeedTick: every new object is in the queues, so the old whole-world checks have nothing to do.
+        void FdSync()
+        {
+            int kids = GetChildCount();
+            if (ltNear != null) ltKids = kids;
+            if (fstReady) smKids = kids;
+            if (hrdPlaced) ltHrdKids = kids;
         }
 
         void FdEntered(Node n)
@@ -58,14 +68,16 @@ namespace TNBCY
             m = null; return false;
         }
 
-        // ------------------------------------------------------------------ track joining (v5.138)
-        // LiteTick joins track pieces and then, seeing a new child count, looked through every object again for sleepers (a long frame).
-        // Joining here first, before the count is noted, avoids that: new sleepers reach FdParts through the queue anyway.
+        // ------------------------------------------------------------------ track joining (v5.138, order fixed in v5.139)
+        // Joining adds objects, so it runs here, before any count is noted. LiteTick's own call is switched off:
+        // after a slow frame it joined again and made the sleeper check look through every object.
+        ulong fdJoinNext;
         void FdTrackJoin()
         {
+            tjNext = fdJoinNext;
             LzJoinTick();
-            tjNext = System.Math.Max(tjNext, Time.GetTicksMsec() + 50UL);      // LiteTick's own call, a moment later, does nothing
-            if (ltNear != null) ltKids = GetChildCount();
+            fdJoinNext = tjNext;
+            tjNext = ulong.MaxValue;
         }
 
         // ------------------------------------------------------------------ 2 km tiles (v5.138: TlsRescan, new objects only)
@@ -114,7 +126,6 @@ namespace TNBCY
                 else if (mesh == rtSleeperN26) mmi.Multimesh.Mesh = ltNear;
                 else if (mesh == rtSleeperLod || mesh == rtSleeperMid) mmi.Multimesh.Mesh = ltFar;
             }
-            ltKids = GetChildCount();
         }
 
         // ------------------------------------------------------------------ forest swap (FstPass, new objects only)
@@ -176,7 +187,6 @@ namespace TNBCY
         void FdPatches()
         {
             if (!fstReady) return;
-            smKids = GetChildCount();
             if (fdTicks % 5 != 0) return;
             if (fdTicks % 30 == 0) smPatches.RemoveAll(p => !GodotObject.IsInstanceValid(p.Node));
             if (fdPatch.Count == 0) return;
@@ -196,7 +206,6 @@ namespace TNBCY
         void FdHoardings()
         {
             if (!hrdPlaced) return;
-            ltHrdKids = GetChildCount();
             bool cleared = hrdSeen.Count < fdHrdSeenCount;      // new boards: check every plant again
             if (cleared || fdTicks % 30 == 0 || fdClsSig == 0)
             {
