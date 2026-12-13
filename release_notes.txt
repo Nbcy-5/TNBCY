@@ -1,2 +1,2 @@
-TNBCY v5.139 / APK 183
-Fixes the freezes added in build 182: track joining no longer makes the forest, hoarding and sleeper checks look through every object again.
+TNBCY v5.140 / APK 184
+Houses, staff quarters and shops around Secunderabad up to km 2.5, set back from the tracks.
