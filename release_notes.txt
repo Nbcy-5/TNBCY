@@ -1,2 +1,2 @@
-TNBCY v5.135 / APK 179
-Long track pieces and distance rails are joined, so the track takes fewer draw calls. Close-up track is unchanged.
+TNBCY v5.136 / APK 180
+Signals and location boxes are loaded only when near, like the 2 km tiles. Far posts and unlit lenses are not drawn; lit lamps stay visible up to about 2.6 km.
