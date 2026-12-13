@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // v5.136: signals (and their location boxes) work like the 2 km route tiles: taken out of the scene when the camera is far,
+    // v5.136: signals (and their location boxes; from v5.137 also km posts, speed / gradient posts and station boards) work like the 2 km route tiles: taken out of the scene when the camera is far,
     // put back before they are near. Beyond 900 m the post is not drawn and beyond 600 m the unlit lenses are not drawn;
     // the lit lamp stays visible until the signal itself is taken out. The signals keep working: aspects are held in their materials.
     public partial class Main
@@ -52,7 +52,8 @@ namespace TNBCY
                 foreach (var part in root.GetChildren())
                 {
                     var mi = part as MeshInstance3D; if (mi == null || mi.Mesh == null) continue;
-                    bool post = mi.Mesh == fxSigMesh, box = mi.Mesh == fxLocMesh || mi.Mesh == fxLocHazMesh;
+                    bool post = mi.Mesh == fxSigMesh, box = mi.Mesh == fxLocMesh || mi.Mesh == fxLocHazMesh
+                        || mi.Mesh == fxKmMesh || mi.Mesh == fxSignMesh || mi.Mesh == fxGradMesh || mi.Mesh == fxStationMesh;   // v5.137: posts and boards too
                     if (post || box) { u = new SgUnit { Root = root, Pos = root.GlobalPosition }; if (post) mi.VisibilityRangeEnd = SgPostEnd; break; }
                 }
                 if (u == null) continue;

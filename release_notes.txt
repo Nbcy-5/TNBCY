@@ -1,2 +1,2 @@
-TNBCY v5.136 / APK 180
-Signals and location boxes are loaded only when near, like the 2 km tiles. Far posts and unlit lenses are not drawn; lit lamps stay visible up to about 2.6 km.
+TNBCY v5.137 / APK 181
+Km posts, speed and gradient posts and station name boards are now loaded only when near, like signals.
