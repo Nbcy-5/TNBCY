@@ -9,12 +9,44 @@ namespace TNBCY
     // are split per station first. Nothing here changes how a station looks within 2 km. All code runs inside try/catch.
     // v5.105: the one-time set-up jobs (train LOD, leaf season link) now run in the same 4-times-a-second tick as the streaming check instead of every frame.
     // Route tiles: the same tick also switches far track / scenery pieces off (MainTiles.cs).
+    //
+    // Hitch read-out: every part of the 4-times-a-second tick (and of the 10-times-a-second tick in SmoothAuto.cs) is timed with HitchTime. Every 4 seconds
+    // the longest single frame and the three slowest parts are put on the last line of the "show fps" read-out ("Peak frame 203ms | slowest: Tiles 85 ...").
+    // If the peak frame is high but no part is, the freeze is not in these ticks (it is the per-frame code, the GPU or the phone itself).
+    // A frame over 120 ms is also written to the log as "HITCH ...". Read only: nothing is changed by it.
     public partial class Main
     {
         class StrmCluster { public List<Vector3> Pts = new List<Vector3>(); public List<GeometryInstance3D> Nodes = new List<GeometryInstance3D>(); public bool On = true; }
         readonly List<StrmCluster> strmClusters = new List<StrmCluster>();
         bool strmArmed; ulong strmLast; float strmT;
         const float StrmJoin = 1800f, StrmOwn = 650f, StrmIn = 2000f, StrmOut = 2300f;
+
+        readonly Dictionary<string, float> hitchMax = new Dictionary<string, float>();
+        ulong hitchWinMs; float hitchWorstFrame; string hitchText = "";
+
+        // Runs one part of a tick, inside try/catch, and remembers the longest time it took in the current 4-second window.
+        public void HitchTime(string name, System.Action a)
+        {
+            ulong t0 = Time.GetTicksUsec();
+            try { a(); } catch (System.Exception ex) { GD.PrintErr(name + " failed: " + ex.Message); }
+            float ms = (Time.GetTicksUsec() - t0) / 1000f;
+            float old; if (!hitchMax.TryGetValue(name, out old) || ms > old) hitchMax[name] = ms;
+        }
+
+        void HitchSummary()
+        {
+            var list = new List<KeyValuePair<string, float>>(hitchMax);
+            list.Sort((x, y) => y.Value.CompareTo(x.Value));
+            var sb = new System.Text.StringBuilder("Peak frame " + (int)hitchWorstFrame + "ms | slowest:");
+            for (int i = 0; i < list.Count && i < 3; i++)
+            {
+                if (list[i].Value < 1f) break;
+                sb.Append(" " + list[i].Key + " " + (int)list[i].Value);
+            }
+            hitchText = sb.ToString();
+            if (hitchWorstFrame > 120f) GD.Print("HITCH " + hitchText);
+            hitchMax.Clear(); hitchWorstFrame = 0f;
+        }
 
         static float StrmDist(Vector3 a, Vector3 b) { float dx = a.X - b.X, dz = a.Z - b.Z; return Mathf.Sqrt(dx * dx + dz * dz); }
 
@@ -38,17 +70,20 @@ namespace TNBCY
         void StrmOnFrame()
         {
             if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
-            ulong now = Time.GetTicksMsec(); float dt = Mathf.Min((now - strmLast) / 1000f, .25f); strmLast = now;
+            ulong now = Time.GetTicksMsec(); float rawMs = now - strmLast; float dt = Mathf.Min(rawMs / 1000f, .25f); strmLast = now;
             if (sc == null || cam == null || playerVis == null) return;
+            if (hitchWinMs == 0UL) hitchWinMs = now;
+            if (!paused && rawMs > hitchWorstFrame) hitchWorstFrame = rawMs;
+            if (now - hitchWinMs >= 4000UL) { HitchSummary(); hitchWinMs = now; }
             strmT += dt;
             if (strmT >= .25f)
             {
                 strmT = 0f;
-                try { LodAll(); } catch (System.Exception ex) { GD.PrintErr("LOD failed: " + ex.Message); }
-                try { ScRegisterLeaves(); } catch (System.Exception ex) { GD.PrintErr("Leaf season link failed: " + ex.Message); }
-                try { StrmUpdate(); } catch (System.Exception ex) { GD.PrintErr("Station streaming update failed: " + ex.Message); }
-                try { TlsUpdate(); } catch (System.Exception ex) { GD.PrintErr("Tile update failed: " + ex.Message); }
-                try { SecPerfUpdate(); } catch (System.Exception ex) { GD.PrintErr("Secunderabad performance zone failed: " + ex.Message); }
+                HitchTime("LOD", () => LodAll());
+                HitchTime("Leaves", () => ScRegisterLeaves());
+                HitchTime("Stations", () => StrmUpdate());
+                HitchTime("Tiles", () => TlsUpdate());
+                HitchTime("SecPerf", () => SecPerfUpdate());
             }
         }
 
