@@ -32,11 +32,20 @@ namespace TNBCY
     // freeing, distances and the look are unchanged. If a piece is needed before its data is ready (start of a drive), it is
     // worked out on the spot, as before.
     // Switch off: set LzBgEnabled to false.
+    //
+    // Fewer objects to draw:
+    //   - far rails: the two nearer distance steps stay per 150 m piece; the four farther ones are made for two neighbouring pieces
+    //     together. The group starts early (320 m), so there is an overlap and never a hole. Switch off: set FgFarRailGroup to false.
+    //   - muddy formation strips: 600 m pieces instead of 300 m. Switch off: set FgMudGroup to false.
     public partial class Main
     {
         static readonly bool LzBgEnabled = true;
         const float LzBgAhead = 400f;          // start preparing this far before the build distance
         const int LzBgMaxRunning = 2;
+        static readonly bool FgFarRailGroup = true;
+        static readonly bool FgMudGroup = true;
+        const int FgRailOwnTiers = 2;          // far rail steps that stay per piece (up to FarRailEdges[2])
+        const float FgGroupBegin = 320f;       // a pair's first step starts here, measured to the centre of the pair
 
         sealed class LzBgData { public Godot.Collections.Array Bed, Rail, Tread, Far; }
         sealed class LzBgSpec
@@ -50,7 +59,7 @@ namespace TNBCY
         public void LzBgTick()
         {
             if (!LzBgEnabled || !lzReady || cam == null || sc == null) return;
-            if (!lzBgAdopted) { lzBgAdopted = true; LzBgAdopt(); }
+            if (!lzBgAdopted) { lzBgAdopted = true; LzBgAdopt(); FgAdopt(); }
             Vector3 c = cam.GlobalPosition;
             int running = 0;
             foreach (var s in lzBgSpecs) if (s.Job != null && !s.Job.IsCompleted) running++;
@@ -101,6 +110,99 @@ namespace TNBCY
             GD.Print("Background track: " + lzBgSpecs.Count + " rail / ballast pieces");
         }
 
+        // Once, after LzBgAdopt: the grouped far rail pieces and the longer mud pieces.
+        void FgAdopt()
+        {
+            bool refill = false;
+            if (FgFarRailGroup)
+            {
+                // a piece built before this first tick still has all its own far steps: free it, the next track tick builds it again
+                foreach (var s in lzBgSpecs) if (s.Piece.Nodes != null) { LzFree(s.Piece); refill = true; }
+                int i = 0;
+                while (i < lzBgSpecs.Count)
+                {
+                    var a = lzBgSpecs[i]; var group = new List<LzBgSpec> { a }; i++;
+                    if (i < lzBgSpecs.Count && lzBgSpecs[i].E == a.E && lzBgSpecs[i].I0 == a.I1) { group.Add(lzBgSpecs[i]); i++; }
+                    var last = group[group.Count - 1];
+                    var job = new LzPiece { Ctr = a.E.PosAt((a.S[a.I0] + a.S[last.I1]) * .5f) };
+                    job.Make = () => FgMakeRails(group);
+                    LzAddJob(job);
+                }
+            }
+            if (FgMudGroup)
+            {
+                var old = new List<LzPiece>();
+                foreach (var j in lzPieces)
+                    if (j.Make != null && j.Make.Method.Name.Contains("RTFormationLazy")) old.Add(j);
+                if (old.Count > 0)
+                {
+                    foreach (var j in old) { if (j.Nodes != null) { LzFree(j); refill = true; } lzPieces.Remove(j); }
+                    foreach (var e in sc.Graph.Edges.Values) FgMudLazy(e);
+                }
+            }
+            if (refill) lzFirst = true;
+        }
+
+        // Far rail steps from FgRailOwnTiers on, for one or two neighbouring pieces.
+        void FgMakeRails(List<LzBgSpec> group)
+        {
+            var far1 = new SurfaceTool(); far1.Begin(Mesh.PrimitiveType.Triangles);
+            bool any = false;
+            foreach (var spec in group)
+            {
+                TEdge e = spec.E; var ss = spec.S;
+                for (int i = spec.I0; i < spec.I1; i++)
+                {
+                    float sa = ss[i], sb = ss[i + 1];
+                    Vector3 p0 = e.PosAt(sa), p1 = e.PosAt(sb), r0 = Right(e.DirAt(sa)), r1 = Right(e.DirAt(sb));
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        if (e.Turnout && ((e.SkipStart > 0f && sb <= TongueLen && side == e.InnerStart) || (e.SkipEnd > 0f && sa >= e.Length - TongueLen && side == e.InnerEnd))) continue;
+                        RTFarStrip(far1, p0, p1, r0, r1, side * RailG, .10f);
+                        any = true;
+                    }
+                }
+            }
+            if (!any) return;
+            var src = far1.CommitToArrays();
+            for (int t = FgRailOwnTiers; t < FarRailHalf.Length; t++)
+            {
+                var wm = LzBgWiden(src, FarRailHalf[t] / .10f); if (wm == null) break;
+                var node = new MeshInstance3D { Mesh = wm, MaterialOverride = rtFarRail };
+                float begin = t == FgRailOwnTiers && group.Count > 1 ? FgGroupBegin : FarRailEdges[t];
+                AddChild(node); Lod(node, begin, FarRailEdges[t + 1]);
+            }
+        }
+
+        // The same as RTFormationLazy / RTFormationChunk (MainTrackLazy.cs), with pieces twice as long and a view distance that allows for it.
+        void FgMudLazy(TEdge e)
+        {
+            float y = .05f + (int)((uint)e.Id.GetHashCode() % 4u) * .006f;
+            int n = Mathf.Max(1, Mathf.CeilToInt(e.Length / 5f)); float ds = e.Length / n;
+            for (int c0 = 0; c0 < n; c0 += 120)
+            {
+                int a = c0, b = Mathf.Min(n, c0 + 120);
+                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds), Reach = 1350f, Pad = 350f };
+                job.Make = () => FgMudChunk(e, a, b, ds, y);
+                LzAddJob(job);
+            }
+        }
+
+        void FgMudChunk(TEdge e, int c0, int c1, float ds, float y)
+        {
+            const float hw = 2.18f;
+            var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+            for (int i = c0; i < c1; i++)
+            {
+                float sa = i * ds, sb = (i + 1) * ds;
+                Vector3 p0 = e.PosAt(sa), p1 = e.PosAt(sb), r0 = Right(e.DirAt(sa)), r1 = Right(e.DirAt(sb)), up = Vector3.Up;
+                Vector3 a0 = p0 - r0 * hw, b0 = p0 + r0 * hw, a1 = p1 - r1 * hw, b1 = p1 + r1 * hw; a0.Y = y; b0.Y = y; a1.Y = y; b1.Y = y;
+                RTV(st, a0, up, Vector2.Zero, Colors.White); RTV(st, b0, up, Vector2.Zero, Colors.White); RTV(st, b1, up, Vector2.Zero, Colors.White);
+                RTV(st, a0, up, Vector2.Zero, Colors.White); RTV(st, b1, up, Vector2.Zero, Colors.White); RTV(st, a1, up, Vector2.Zero, Colors.White);
+            }
+            var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = rtMudMat }; AddChild(mi); Far(mi, 1350f);
+        }
+
         // Main thread, called by LzBuild.
         void LzBgMake(LzBgSpec spec)
         {
@@ -109,7 +211,8 @@ namespace TNBCY
             var mb = new MeshInstance3D { Mesh = LzBgMesh(d.Bed), MaterialOverride = matGravel }; AddChild(mb); Far(mb, 2600f);
             var mr = new MeshInstance3D { Mesh = LzBgMesh(d.Rail), MaterialOverride = matRail }; AddChild(mr); Lod(mr, 0f, 140f);
             RTAddTread(LzBgMesh(d.Tread));
-            for (int t = 0; t < FarRailHalf.Length; t++)
+            int tiers = FgFarRailGroup ? FgRailOwnTiers : FarRailHalf.Length;
+            for (int t = 0; t < tiers; t++)
             {
                 var wm = LzBgWiden(d.Far, FarRailHalf[t] / .10f); if (wm == null) break;
                 var node = new MeshInstance3D { Mesh = wm, MaterialOverride = rtFarRail };
