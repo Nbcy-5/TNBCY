@@ -10,12 +10,17 @@ namespace TNBCY
     // It does not touch the 2 km route tiles (MainTiles.cs): lazy pieces are never put into tiles. The lazy track still builds and frees its own
     // pieces; their own meshes are only hidden while a joined copy stands in for them, and the joined copy is rebuilt when a piece comes or goes.
     //
-    // Fix: every joined mesh gets its own visibility anchor (Far / Lod in TjBuild). TjClear freed the mesh but not its anchor, so one anchor node was
-    // left in the scene at every rebuild (the "N3D" count in the read-out grew by about 1,500 in 3 km of driving). TjClear now frees the anchor too.
+    // Fix: every joined mesh gets its own visibility anchor. TjClear frees the anchor together with the mesh.
     //
     // Each piece mesh is read back from the graphics engine only the first time it is joined; its numbers are kept (tjArrays) for later rebuilds.
+    //
+    // Split joining: one square is joined a few meshes at a time, about TjSliceMs per tick, so it does not make one long frame.
+    // The old joined copy stays on screen until the new one is complete; then they are swapped.
+    // Switch off: set TjSplit to false (a square is then joined all in one go).
     public partial class Main
     {
+        static readonly bool TjSplit = true;
+        const double TjSliceMs = 3.0;
         const float TjCell = 300f;
         const int TjFirstStep = 2;              // first distance rail step that is joined (FarRailEdges[2] = 430 m)
         const ulong TjScanMs = 500UL;
@@ -26,6 +31,26 @@ namespace TNBCY
             public List<Node> Joined = new List<Node>();
             public List<MeshInstance3D> Hidden = new List<MeshInstance3D>();
         }
+        // one layer of one square that is being joined
+        sealed class TjPart
+        {
+            public int Layer, Next, Count, WithN, WithT, WithC, WithU;
+            public bool Simple = true;
+            public List<MeshInstance3D> Items = new List<MeshInstance3D>();
+            public List<Vector3> V = new List<Vector3>(), N = new List<Vector3>();
+            public List<float> T = new List<float>();
+            public List<Color> C = new List<Color>();
+            public List<Vector2> U = new List<Vector2>();
+            public ArrayMesh Mesh;
+        }
+        sealed class TjJob
+        {
+            public TjSquare Square;
+            public List<List<Node>> Builds;
+            public List<TjPart> Parts = new List<TjPart>();
+            public int Part;
+        }
+        TjJob tjJob;
         readonly Dictionary<long, TjSquare> tjSquares = new Dictionary<long, TjSquare>();
         ulong tjNext;
         readonly Dictionary<ulong, Godot.Collections.Array> tjArrays = new Dictionary<ulong, Godot.Collections.Array>();
@@ -44,7 +69,9 @@ namespace TNBCY
         public void LzJoinTick()
         {
             if (!lzReady || sc == null || cam == null) return;
-            ulong now = Time.GetTicksMsec(); if (now < tjNext) return; tjNext = now + TjScanMs;
+            ulong now = Time.GetTicksMsec(); if (now < tjNext) return;
+            if (tjJob != null) { TjStep(); tjNext = now; return; }                    // carry on with the square in hand
+            tjNext = now + TjScanMs;
 
             var want = new Dictionary<long, List<List<Node>>>();
             foreach (var p in lzPieces)
@@ -68,8 +95,9 @@ namespace TNBCY
             {
                 TjSquare q; if (!tjSquares.TryGetValue(kv.Key, out q)) { q = new TjSquare(); tjSquares[kv.Key] = q; }
                 if (TjSame(q.Built, kv.Value)) continue;
-                try { TjBuild(q, kv.Value); } catch (System.Exception ex) { GD.PrintErr("Track join: " + ex.Message); TjClear(q); q.Built = kv.Value; }
-                if (sw.Elapsed.TotalMilliseconds > 4) { tjNext = now; break; }         // the rest on the next frame
+                TjStart(q, kv.Value);
+                TjStep();
+                if (tjJob != null || sw.Elapsed.TotalMilliseconds > 4) { tjNext = now; break; }   // the rest on a later tick
             }
         }
 
@@ -114,43 +142,49 @@ namespace TNBCY
             return a;
         }
 
-        // Puts the kept numbers of several meshes into one mesh. Null if they do not fit this simple way (indexed, rotated or mixed formats).
-        ArrayMesh TjMerge(List<MeshInstance3D> items)
+        static bool TjAlive(MeshInstance3D mi) { return GodotObject.IsInstanceValid(mi) && !mi.IsQueuedForDeletion(); }
+
+        // Adds the numbers of one mesh to a part. Simple turns false if it does not fit this way (indexed, rotated or second UV).
+        void TjAdd(TjPart part, MeshInstance3D mi)
         {
-            var vs = new List<Vector3>(); var ns = new List<Vector3>(); var ts = new List<float>(); var cs = new List<Color>(); var uvs = new List<Vector2>();
-            int count = 0, withN = 0, withT = 0, withC = 0, withU = 0;
-            foreach (var mi in items)
+            var xf = mi.Transform;
+            if (mi.Mesh.GetSurfaceCount() == 0) return;
+            if (xf.Basis != Basis.Identity) { part.Simple = false; return; }
+            var a = TjArrays(mi.Mesh);
+            if (a[(int)Mesh.ArrayType.Index].VariantType != Variant.Type.Nil || a[(int)Mesh.ArrayType.TexUV2].VariantType != Variant.Type.Nil) { part.Simple = false; return; }
+            foreach (var p in a[(int)Mesh.ArrayType.Vertex].AsVector3Array()) part.V.Add(p + xf.Origin);
+            part.Count++;
+            if (a[(int)Mesh.ArrayType.Normal].VariantType != Variant.Type.Nil) { part.N.AddRange(a[(int)Mesh.ArrayType.Normal].AsVector3Array()); part.WithN++; }
+            if (a[(int)Mesh.ArrayType.Tangent].VariantType != Variant.Type.Nil) { part.T.AddRange(a[(int)Mesh.ArrayType.Tangent].AsFloat32Array()); part.WithT++; }
+            if (a[(int)Mesh.ArrayType.Color].VariantType != Variant.Type.Nil) { part.C.AddRange(a[(int)Mesh.ArrayType.Color].AsColorArray()); part.WithC++; }
+            if (a[(int)Mesh.ArrayType.TexUV].VariantType != Variant.Type.Nil) { part.U.AddRange(a[(int)Mesh.ArrayType.TexUV].AsVector2Array()); part.WithU++; }
+        }
+
+        // Makes the joined mesh of a part; falls back to AppendFrom if the simple way does not fit.
+        static ArrayMesh TjFinish(TjPart part)
+        {
+            int n = part.Count;
+            bool mixed = (part.WithN != 0 && part.WithN != n) || (part.WithT != 0 && part.WithT != n) || (part.WithC != 0 && part.WithC != n) || (part.WithU != 0 && part.WithU != n);
+            if (!part.Simple || mixed || n == 0 || part.V.Count == 0)
             {
-                var xf = mi.Transform;
-                if (mi.Mesh.GetSurfaceCount() == 0) continue;
-                if (xf.Basis != Basis.Identity) return null;
-                var a = TjArrays(mi.Mesh);
-                if (a[(int)Mesh.ArrayType.Index].VariantType != Variant.Type.Nil || a[(int)Mesh.ArrayType.TexUV2].VariantType != Variant.Type.Nil) return null;
-                foreach (var p in a[(int)Mesh.ArrayType.Vertex].AsVector3Array()) vs.Add(p + xf.Origin);
-                count++;
-                if (a[(int)Mesh.ArrayType.Normal].VariantType != Variant.Type.Nil) { ns.AddRange(a[(int)Mesh.ArrayType.Normal].AsVector3Array()); withN++; }
-                if (a[(int)Mesh.ArrayType.Tangent].VariantType != Variant.Type.Nil) { ts.AddRange(a[(int)Mesh.ArrayType.Tangent].AsFloat32Array()); withT++; }
-                if (a[(int)Mesh.ArrayType.Color].VariantType != Variant.Type.Nil) { cs.AddRange(a[(int)Mesh.ArrayType.Color].AsColorArray()); withC++; }
-                if (a[(int)Mesh.ArrayType.TexUV].VariantType != Variant.Type.Nil) { uvs.AddRange(a[(int)Mesh.ArrayType.TexUV].AsVector2Array()); withU++; }
+                var st = new SurfaceTool();
+                foreach (var mi in part.Items) st.AppendFrom(mi.Mesh, 0, mi.Transform);
+                return st.Commit();
             }
-            if (count == 0 || vs.Count == 0) return null;
-            if ((withN != 0 && withN != count) || (withT != 0 && withT != count) || (withC != 0 && withC != count) || (withU != 0 && withU != count)) return null;
             var o = new Godot.Collections.Array(); o.Resize((int)Mesh.ArrayType.Max);
-            o[(int)Mesh.ArrayType.Vertex] = vs.ToArray();
-            if (withN > 0) o[(int)Mesh.ArrayType.Normal] = ns.ToArray();
-            if (withT > 0) o[(int)Mesh.ArrayType.Tangent] = ts.ToArray();
-            if (withC > 0) o[(int)Mesh.ArrayType.Color] = cs.ToArray();
-            if (withU > 0) o[(int)Mesh.ArrayType.TexUV] = uvs.ToArray();
+            o[(int)Mesh.ArrayType.Vertex] = part.V.ToArray();
+            if (part.WithN > 0) o[(int)Mesh.ArrayType.Normal] = part.N.ToArray();
+            if (part.WithT > 0) o[(int)Mesh.ArrayType.Tangent] = part.T.ToArray();
+            if (part.WithC > 0) o[(int)Mesh.ArrayType.Color] = part.C.ToArray();
+            if (part.WithU > 0) o[(int)Mesh.ArrayType.TexUV] = part.U.ToArray();
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, o);
             return mesh;
         }
 
-        void TjBuild(TjSquare q, List<List<Node>> builds)
+        void TjStart(TjSquare q, List<List<Node>> builds)
         {
-            TjClear(q);
-            q.Built = builds;
-            var layers = new Dictionary<int, List<MeshInstance3D>>();
+            var layers = new Dictionary<int, TjPart>();
             foreach (var nodes in builds)
             {
                 int step = 0;
@@ -158,21 +192,56 @@ namespace TNBCY
                 {
                     if (!(n is MeshInstance3D mi) || !GodotObject.IsInstanceValid(mi)) continue;
                     int layer = TjLayer(mi, ref step); if (layer < 0) continue;
-                    List<MeshInstance3D> l; if (!layers.TryGetValue(layer, out l)) { l = new List<MeshInstance3D>(); layers[layer] = l; }
-                    l.Add(mi);
+                    TjPart part; if (!layers.TryGetValue(layer, out part)) { part = new TjPart { Layer = layer }; layers[layer] = part; }
+                    part.Items.Add(mi);
                 }
             }
-            foreach (var kv in layers)
+            var job = new TjJob { Square = q, Builds = builds };
+            foreach (var part in layers.Values) if (part.Items.Count >= 2) job.Parts.Add(part);   // nothing to join: the piece stays as it is
+            tjJob = job;
+        }
+
+        // Works on the square in hand until the time slice is used up. A piece that was freed meanwhile cancels the job; the next scan starts again.
+        void TjStep()
+        {
+            var job = tjJob;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            double limit = TjSplit ? TjSliceMs : double.MaxValue;
+            try
             {
-                var items = kv.Value; if (items.Count < 2) continue;                   // nothing to join: the piece stays as it is
-                var joined = TjMerge(items);
-                if (joined == null)
+                while (job.Part < job.Parts.Count)
                 {
-                    var st = new SurfaceTool();
-                    foreach (var mi in items) st.AppendFrom(mi.Mesh, 0, mi.Transform);
-                    joined = st.Commit();
+                    var part = job.Parts[job.Part];
+                    while (part.Next < part.Items.Count)
+                    {
+                        var mi = part.Items[part.Next];
+                        if (!TjAlive(mi)) { tjJob = null; return; }
+                        if (part.Simple) TjAdd(part, mi);
+                        part.Next++;
+                        if (sw.Elapsed.TotalMilliseconds > limit) return;
+                    }
+                    foreach (var mi in part.Items) if (!TjAlive(mi)) { tjJob = null; return; }
+                    part.Mesh = TjFinish(part);
+                    job.Part++;
+                    if (job.Part < job.Parts.Count && sw.Elapsed.TotalMilliseconds > limit) return;
                 }
-                var node = new MeshInstance3D { Mesh = joined, MaterialOverride = items[0].MaterialOverride, CastShadow = items[0].CastShadow };
+                foreach (var part in job.Parts) foreach (var mi in part.Items) if (!TjAlive(mi)) { tjJob = null; return; }
+                TjSwap(job);
+            }
+            catch (System.Exception ex) { GD.PrintErr("Track join: " + ex.Message); TjClear(job.Square); job.Square.Built = job.Builds; }
+            tjJob = null;
+        }
+
+        // Takes the old joined copy away and puts the finished one in.
+        void TjSwap(TjJob job)
+        {
+            var q = job.Square;
+            TjClear(q);
+            q.Built = job.Builds;
+            foreach (var part in job.Parts)
+            {
+                var items = part.Items;
+                var node = new MeshInstance3D { Mesh = part.Mesh, MaterialOverride = items[0].MaterialOverride, CastShadow = items[0].CastShadow };
                 AddChild(node); q.Joined.Add(node);
                 // view distances are measured from the middle of a node: r is how far a piece's middle is from the middle of the joined mesh
                 var mid = (node.Transform * node.GetAabb()).GetCenter(); float r = 0f;
@@ -181,11 +250,11 @@ namespace TNBCY
                     var c = (mi.Transform * mi.GetAabb()).GetCenter();
                     r = Mathf.Max(r, new Vector2(c.X - mid.X, c.Z - mid.Z).Length());
                 }
-                if (kv.Key == 0) Far(node, 2600f + r);
-                else if (kv.Key == 1) Far(node, 1200f + r);
+                if (part.Layer == 0) Far(node, 2600f + r);
+                else if (part.Layer == 1) Far(node, 1200f + r);
                 else
                 {
-                    int s = kv.Key - 2;
+                    int s = part.Layer - 2;
                     // the first joined step starts early by r, so there is never a break between it and the unjoined step before it
                     float begin = FarRailEdges[s] - (s == TjFirstStep ? r : 5f);
                     float end = FarRailEdges[s + 1] + (s == FarRailHalf.Length - 1 ? r : 0f);
