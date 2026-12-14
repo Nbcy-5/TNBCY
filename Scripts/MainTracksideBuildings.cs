@@ -3,11 +3,12 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // v5.140: houses, quarters and shops as scenery around Secunderabad, from the start of the line to the km 2.5 post.
+    // v5.143: houses, quarters, shops and three/four storey blocks as scenery around Secunderabad, from the start of the line to the km 2.5 post.
     //  - Models: Assets/Buildings (5 .glb files, Z-up, front on -Y). A missing file is left out; with none, nothing happens.
     //  - Every building is at least 22 m behind the nearest track, at least 9 m from the boundary walls, faces the line,
     //    and keeps away from the station building, foot over bridge, level crossings, yard stacks, hoardings and other buildings.
-    //  - Each model is joined to one mesh (one surface per material) and drawn in batches (MultiMesh per 200 m), hidden beyond 700 m.
+    //  - Art (paint, textures, taller blocks, trees, poles, compound walls) is made in code, see TracksideArt.cs.
+    //  - Everything is drawn in batches (MultiMesh per 200 m) and hidden with distance.
     // Called from BushAuto twice a second.
     public partial class Main
     {
@@ -15,7 +16,10 @@ namespace TNBCY
         const float TsbEndS = 3265f;                       // km 2.5 post (post N stands N * 1000 + 765 m along the Down main)
         static readonly string[] TsbFiles = { "01_Trackside_Telangana_House", "02_Railway_Staff_Quarters", "03_Dense_Indian_Residential_Building",
             "04_Trackside_Indian_Shops", "05_Old_Indian_Mixed_Use_Building" };
-        sealed class TsbModel { public ArrayMesh Mesh; public float HalfW, HalfD; }
+        sealed class TsbModel { public ArrayMesh Mesh; public float HalfW, HalfD; public bool Shop; }
+        // wall paints, sun faded
+        static readonly Color[] TsbPaint = { new Color(.84f, .77f, .62f), new Color(.80f, .61f, .50f), new Color(.62f, .72f, .73f), new Color(.80f, .67f, .40f),
+            new Color(.68f, .74f, .57f), new Color(.86f, .83f, .75f), new Color(.72f, .48f, .38f), new Color(.78f, .71f, .72f) };
 
         TsbModel[] tsbModels; object tsbGraph; int tsbWait; bool tsbOff;
         readonly List<Node> tsbNodes = new List<Node>();
@@ -33,7 +37,6 @@ namespace TNBCY
                 foreach (var n in tsbNodes) if (n != null && GodotObject.IsInstanceValid(n)) n.QueueFree();
                 tsbNodes.Clear();
                 if (tsbModels == null) TsbLoad();
-                if (tsbModels.Length == 0) { tsbOff = true; GD.Print("Trackside buildings: no models in " + TsbDir); return; }
                 TsbBuild();
             }
             catch (System.Exception ex) { tsbOff = true; GD.PrintErr("Trackside buildings: " + ex.Message); }
@@ -50,41 +53,33 @@ namespace TNBCY
                     if (!ResourceLoader.Exists(path)) continue;
                     var ps = GD.Load<PackedScene>(path); if (ps == null) continue;
                     Node root = ps.Instantiate(); if (root == null) continue;
-                    try
-                    {
-                        var parts = new Dictionary<string, SurfaceTool>();
-                        var mats = new Dictionary<string, Material>();
-                        // Z-up to Y-up: (x, y, z) -> (x, z, -y), so the front of the building looks along +z
-                        TsbCollect(root, new Transform3D(new Basis(Vector3.Right, -Mathf.Pi * .5f), Vector3.Zero), parts, mats);
-                        var am = new ArrayMesh();
-                        foreach (var kv in parts) { kv.Value.SetMaterial(mats[kv.Key]); kv.Value.Commit(am); }
-                        if (am.GetSurfaceCount() == 0) continue;
-                        var bb = am.GetAabb();
-                        list.Add(new TsbModel { Mesh = am, HalfW = Mathf.Max(-bb.Position.X, bb.End.X), HalfD = Mathf.Max(-bb.Position.Z, bb.End.Z) });
-                    }
+                    try { TsbAdd(list, TsbArt.FromModel(root), f.Contains("Shops")); }
                     finally { root.Free(); }
                 }
                 catch (System.Exception ex) { GD.PrintErr("Building model " + f + ": " + ex.Message); }
             }
+            TsbAdd(list, TsbArt.Block(0, 3, 12f, 8f), false);     // flats with balconies
+            TsbAdd(list, TsbArt.Block(1, 3, 11f, 8f), true);      // shops with homes above
+            TsbAdd(list, TsbArt.Block(2, 4, 11f, 8f), false);     // old apartments, four storeys
+            TsbAdd(list, TsbArt.Block(2, 3, 9f, 7f), false);
             tsbModels = list.ToArray();
         }
 
-        static void TsbCollect(Node n, Transform3D parent, Dictionary<string, SurfaceTool> parts, Dictionary<string, Material> mats)
+        static void TsbAdd(List<TsbModel> list, ArrayMesh am, bool shop)
         {
-            var n3 = n as Node3D;
-            Transform3D xf = n3 != null ? parent * n3.Transform : parent;
-            var mi = n as MeshInstance3D;
-            var mesh = mi != null ? mi.Mesh as ArrayMesh : null;
-            if (mesh != null)
-                for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-                {
-                    var mat = mi.GetActiveMaterial(s);
-                    string key = (mat != null ? mat.GetInstanceId() : 0UL) + "|" + (long)mesh.SurfaceGetFormat(s);
-                    SurfaceTool st;
-                    if (!parts.TryGetValue(key, out st)) { st = new SurfaceTool(); parts[key] = st; mats[key] = mat; }
-                    st.AppendFrom(mesh, s, xf);
-                }
-            foreach (Node ch in n.GetChildren()) TsbCollect(ch, xf, parts, mats);
+            if (am.GetSurfaceCount() == 0) return;
+            var bb = am.GetAabb();
+            list.Add(new TsbModel { Mesh = am, Shop = shop, HalfW = Mathf.Max(-bb.Position.X, bb.End.X), HalfD = Mathf.Max(-bb.Position.Z, bb.End.Z) });
+        }
+
+        // one batch = one mesh in one 200 m cell
+        sealed class TsbBatch { public Mesh Mesh; public float Far; public List<Transform3D> T = new List<Transform3D>(); public List<Color> C = new List<Color>(); }
+        readonly Dictionary<string, TsbBatch> tsbBatches = new Dictionary<string, TsbBatch>();
+        void TsbPut(Mesh mesh, float far, Transform3D t, Color paint = default)
+        {
+            string key = mesh.GetInstanceId() + "|" + ScKey(t.Origin.X, t.Origin.Z, 200f);
+            TsbBatch b; if (!tsbBatches.TryGetValue(key, out b)) tsbBatches[key] = b = new TsbBatch { Mesh = mesh, Far = far };
+            b.T.Add(t); b.C.Add(paint);
         }
 
         // true when no track is within minD of p (minD up to 36 m; grid = BwlTrackGrid, 12 m cells)
@@ -110,7 +105,7 @@ namespace TNBCY
             // the Down main from the start of the line to the km 2.5 post, one point every 5 m
             var line = new List<BwlPt>(); var onD0 = new List<float>();
             TEdge e = stn.Edge; float s = 0f;
-            for (float total = 0f; total <= TsbEndS && e != null; total += 5f)
+            for (float total = 0f; total <= TsbEndS; total += 5f)
             {
                 while (e != null && s > e.Length)
                 {
@@ -119,7 +114,23 @@ namespace TNBCY
                         foreach (var o in e.To.Outs) if (o != null && !o.Virtual && !o.Crossover && !o.Turnout && o.Dir == 'D') { next = o; break; }
                     e = next ?? BwlNext(e);
                 }
-                if (e == null) break;
+                if (e == null)      // the platform line ends in a buffer stop: go straight on until a Down line is beside us again
+                {
+                    if (line.Count == 0) break;
+                    var last = line[line.Count - 1];
+                    Vector3 ahead = last.P + last.D * 5f;
+                    foreach (var o in sc.Graph.Edges.Values)
+                    {
+                        if (o.Virtual || o.Crossover || o.Dir != 'D') continue;
+                        for (float u = 0f; u < o.Length - 100f && e == null; u += 10f)
+                        {
+                            Vector3 q = o.PosAt(u); q.Y = 0f;
+                            if (q.DistanceTo(ahead) < 25f) { e = o; s = u; }
+                        }
+                        if (e != null) break;
+                    }
+                    if (e == null) { line.Add(new BwlPt { P = ahead, D = last.D }); onD0.Add(-1f); continue; }
+                }
                 Vector3 p = e.PosAt(s), d = e.DirAt(s); p.Y = 0f; d.Y = 0f;
                 line.Add(new BwlPt { P = p, D = d.LengthSquared() < 1e-6f ? Vector3.Forward : d.Normalized() });
                 onD0.Add(e == stn.Edge ? s : -1f);
@@ -131,15 +142,17 @@ namespace TNBCY
             var grid = BwlTrackGrid();
             var xings = BushCrossings(); var stacks = BushStacks();
             var placed = new List<Vector4>();               // x, z, radius
-            var cells = new Dictionary<string, List<Transform3D>>();
+            tsbBatches.Clear();
+            Mesh wallMesh = TsbArt.Compound(), pole = TsbArt.Pole(), wire = TsbArt.Wire(), coconut = TsbArt.Coconut(), neem = TsbArt.Neem();
             var rng = new RandomNumberGenerator { Seed = 5140 };
-            int[] behindWall = { 0, 1, 2, 0, 2, 1 }, open = { 3, 4, 0, 3, 4 };
+            // 0-4 the model files, 5 flats, 6 shop house, 7 old apartments, 8 small block
+            int[] behindWall = { 0, 1, 2, 5, 7, 2, 5, 8 }, open = { 3, 4, 6, 0, 5, 6, 8 };
             int count = 0;
 
             for (int side = -1; side <= 1; side += 2)
             {
                 float next = 2f; int left = rng.RandiRange(3, 6);
-                for (int i = 0; i < line.Count && count < 150; i++)
+                for (int i = 0; i < line.Count && count < 220; i++)
                 {
                     if (i < next) continue;
                     Vector3 d = line[i].D, away = Right(d) * side;
@@ -160,12 +173,28 @@ namespace TNBCY
                         c.Y = -EmbDepthAt(c);
                         Vector3 z = -away, x = Vector3.Up.Cross(z).Normalized();
                         var bs = new Basis(x * scale, Vector3.Up * scale, z * scale);
-                        string key = mi + "|" + ScKey(c.X, c.Z, 200f);
-                        List<Transform3D> l; if (!cells.TryGetValue(key, out l)) { l = new List<Transform3D>(); cells[key] = l; }
-                        l.Add(new Transform3D(bs, c));
+                        Color paint = TsbPaint[rng.RandiRange(0, TsbPaint.Length - 1)].SrgbToLinear(); paint.A = 1f;
+                        TsbPut(m.Mesh, 700f, new Transform3D(bs, c), paint);
                         placed.Add(new Vector4(c.X, c.Z, Mathf.Max(hw, hd), 0f));
                         hrdZones.Add(new HrdZone { C = c, Along = d, Away = away, HA = hw + 1f, A0 = -hd - 1f, A1 = hd + 1f });
                         count++;
+                        // compound wall and gate in front of homes
+                        if (!m.Shop && rng.Randf() < .8f)
+                        {
+                            Vector3 q = c - away * (hd + 1f); float half = hw + .4f;
+                            if (TsbSpot(grid, q, 19f, 4f) && TsbSpot(grid, q + d * half, 19f, 4f) && TsbSpot(grid, q - d * half, 19f, 4f))
+                                TsbPut(wallMesh, 350f, new Transform3D(new Basis(x * (half / 5f), Vector3.Up, z), q));
+                        }
+                        // trees behind and beside
+                        for (int t = 0; t < 2; t++)
+                        {
+                            if (rng.Randf() > .65f) continue;
+                            Vector3 q = c + away * (hd + rng.RandfRange(2.5f, 8f)) + d * rng.RandfRange(-hw - 2f, hw + 2f);
+                            if (!TsbSpot(grid, q, 19f, 4f) || !TsbOpen(placed, q, 1.5f) || PfFobZone(q) || BushNear(xings, q, 14f)) continue;
+                            float ts = rng.RandfRange(.85f, 1.2f);
+                            TsbPut(rng.Randf() < .45f ? coconut : neem, 600f, new Transform3D(new Basis(Vector3.Up, rng.Randf() * Mathf.Tau).Scaled(Vector3.One * ts), q));
+                            placed.Add(new Vector4(q.X, q.Z, .5f, 0f));
+                        }
                         next = i + (hw * 2f + rng.RandfRange(2f, 8f)) / 5f;
                         if (--left <= 0) { next += rng.RandfRange(8f, 16f); left = rng.RandiRange(3, 6); }     // open gap between clusters
                         break;
@@ -173,20 +202,60 @@ namespace TNBCY
                 }
             }
 
-            foreach (var kv in cells)
+            // electric poles with wires between the line and the buildings
+            for (int side = -1; side <= 1; side += 2)
             {
-                int mi = int.Parse(kv.Key.Substring(0, kv.Key.IndexOf('|')));
-                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = tsbModels[mi].Mesh };
-                mm.InstanceCount = kv.Value.Count;
-                // the node stands in the middle of its buildings, so that the 700 m limit is measured from there
-                Vector3 mid = Vector3.Zero; foreach (var t in kv.Value) mid += t.Origin; mid /= kv.Value.Count;
-                for (int i = 0; i < kv.Value.Count; i++) { var t = kv.Value[i]; t.Origin -= mid; mm.SetInstanceTransform(i, t); }
-                var node = new MultiMeshInstance3D { Multimesh = mm, Position = mid, VisibilityRangeEnd = 700f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                Vector3? last = null;
+                for (int i = 0; i < line.Count; i += 7)
+                {
+                    Vector3 away = Right(line[i].D) * side; Vector3? at = null;
+                    for (float lat = 19.5f; lat <= 27f && at == null; lat += 2.5f)
+                    {
+                        Vector3 q = line[i].P + away * lat;
+                        if (TsbSpot(grid, q, 19f, 3f) && TsbOpen(placed, q, 0f) && !PfFobZone(q) && !BushNear(xings, q, 14f)) at = q;
+                    }
+                    if (at != null)
+                    {
+                        Vector3 q = at.Value, x = line[i].D;
+                        TsbPut(pole, 320f, new Transform3D(new Basis(x, Vector3.Up, x.Cross(Vector3.Up)), q));
+                        if (last != null)
+                        {
+                            Vector3 span = q - last.Value; float len = span.Length();
+                            if (len < 50f && len > 1f && TsbClear(grid, last.Value + span * .5f, 17f))
+                            {
+                                Vector3 u = span / len;
+                                TsbPut(wire, 320f, new Transform3D(new Basis(span, Vector3.Up, u.Cross(Vector3.Up)), last.Value));
+                            }
+                        }
+                    }
+                    last = at;
+                }
+            }
+
+            foreach (var b in tsbBatches.Values)
+            {
+                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = b.Mesh };
+                mm.InstanceCount = b.T.Count;
+                // the node stands in the middle of its items, so that the distance limit is measured from there
+                Vector3 mid = Vector3.Zero; foreach (var t in b.T) mid += t.Origin; mid /= b.T.Count;
+                for (int i = 0; i < b.T.Count; i++) { var t = b.T[i]; t.Origin -= mid; mm.SetInstanceTransform(i, t); mm.SetInstanceCustomData(i, b.C[i]); }
+                var node = new MultiMeshInstance3D { Multimesh = mm, Position = mid, VisibilityRangeEnd = b.Far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 AddChild(node); tsbNodes.Add(node);
             }
             hrdSeen.Clear();                    // trees and bushes are checked again against the new buildings
             RefreshVisibilityAnchors();
             GD.Print("Trackside buildings: " + count + " placed");
+        }
+
+        // a free spot for small things: clear of the tracks and boundary walls / not inside a building
+        bool TsbSpot(Dictionary<long, List<Vector3>> grid, Vector3 p, float track, float wall)
+        {
+            p.Y = 0f; return TsbClear(grid, p, track) && !BushNear(bwlWallPts, p, wall);
+        }
+        static bool TsbOpen(List<Vector4> placed, Vector3 p, float more)
+        {
+            foreach (var q in placed) { float ex = q.X - p.X, ez = q.Y - p.Z, min = q.Z + more; if (ex * ex + ez * ez < min * min) return false; }
+            return true;
         }
 
         // nine points of the footprint are clear of tracks, walls, crossings, stacks, the foot over bridge and other buildings
