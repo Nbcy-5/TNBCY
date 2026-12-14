@@ -28,11 +28,18 @@ namespace TNBCY
 
     // Sleeper reuse: when a sleeper piece of the lazy track (MainTrackLazy.cs) is far enough to be freed, its nodes are taken out of
     // the scene and kept. The next sleeper piece to be built gets those nodes back with its own positions, so nothing is created or
-    // deleted. Build distances and the look are unchanged. Switch off: set SpEnabled to false.
+    // deleted. Switch off: set SpEnabled to false.
+    //
+    // Far sleeper grouping: the close and middle sleepers stay in pieces of about 24 m. The three far levels of up to three neighbouring
+    // pieces (about 72 m) are made as one set, so there are far fewer objects to draw. Switch off: set SpFarGroup to false.
     public partial class Main
     {
         static readonly bool SpEnabled = true;
+        static readonly bool SpFarGroup = true;
         const int SpMaxSets = 60;
+        const int SpGroupPieces = 3;           // pieces whose far levels are drawn together
+        const float SpGroupLength = 75f;       // a group is never longer than this (metres)
+        const float SpFarBegin = 100f;         // the first far level starts here, measured to the centre of the group (the middle level reaches 150 m)
 
         sealed class SpSet
         {
@@ -50,8 +57,20 @@ namespace TNBCY
             {
                 spAdopted = true;
                 TreeExiting += SpFree;
+                var sleepers = new List<LzPiece>();
                 foreach (var j in lzPieces)
-                    if (j.T != null && j.Make == null) { var piece = j; piece.Make = () => SpMake(piece); spPieces.Add(piece); }
+                    if (j.T != null && j.Make == null) sleepers.Add(j);
+                bool refill = false;
+                foreach (var j in sleepers)
+                {
+                    var piece = j;
+                    // a piece built before this first tick still has its own far levels: free it, the next track tick builds it again
+                    if (SpFarGroup && piece.Nodes != null) { LzFree(piece); refill = true; }
+                    piece.Make = () => SpMake(piece);
+                    spPieces.Add(piece);
+                }
+                if (SpFarGroup) SpAddFarGroups(sleepers);
+                if (refill) lzFirst = true;              // allow the long first tick again, to fill the area around the start
             }
             Vector3 c = cam.GlobalPosition;
             foreach (var j in spPieces)
@@ -62,6 +81,64 @@ namespace TNBCY
             }
         }
 
+        // One extra lazy piece per group of neighbouring sleeper pieces, for the far levels.
+        void SpAddFarGroups(List<LzPiece> sleepers)
+        {
+            int i = 0;
+            while (i < sleepers.Count)
+            {
+                var group = new List<LzPiece> { sleepers[i] };
+                Vector3 first = sleepers[i].T[0].Origin;
+                i++;
+                while (i < sleepers.Count && group.Count < SpGroupPieces)
+                {
+                    var prev = group[group.Count - 1]; var next = sleepers[i];
+                    if (prev.T[prev.N - 1].Origin.DistanceTo(next.T[0].Origin) > 2f) break;          // not the next stretch of the same track
+                    if (first.DistanceTo(next.T[next.N - 1].Origin) > SpGroupLength) break;
+                    group.Add(next); i++;
+                }
+                var last = group[group.Count - 1];
+                var job = new LzPiece { Ctr = (first + last.T[last.N - 1].Origin) * .5f };
+                job.Make = () => SpMakeFar(group);
+                LzAddJob(job);
+            }
+        }
+
+        // The same three far levels as LzMake, for all the pieces of a group.
+        void SpMakeFar(List<LzPiece> group)
+        {
+            var fNear = new List<Transform3D>(); var fMid = new List<Transform3D>(); var fFar = new List<Transform3D>();
+            foreach (var j in group) SpFarLists(j, fNear, fMid, fFar);
+            var mNear = RTMultiMeshLod(rtSleeperFar1, matConcrete, fNear.Count, SpFarBegin, 480f);
+            SpFill(mNear, fNear, fNear.Count, null);
+            var mMid = RTMultiMeshLod(rtSleeperFar1, matConcrete, fMid.Count, 480f, 1250f);
+            SpFill(mMid, fMid, fMid.Count, null);
+            var mFar = RTMultiMeshLod(rtSleeperFar2, matConcrete, fFar.Count, 1250f, 2600f);
+            SpFill(mFar, fFar, fFar.Count, null);
+        }
+
+        void SpFarLists(LzPiece j, List<Transform3D> fNear, List<Transform3D> fMid, List<Transform3D> fFar)
+        {
+            for (int k = 0; k < j.N; k++)
+            {
+                int idx = j.IdxBase + k;
+                if (idx % 2 == 0) fNear.Add(LzFarSleeper(j.T[k], 90f));
+                if (idx % 4 == 0) fMid.Add(LzFarSleeper(j.T[k], 480f));
+                if (idx % 8 == 0) fFar.Add(LzFarSleeper(j.T[k], 1250f));
+            }
+        }
+
+        // The close and middle levels of one piece (the first half of LzMake).
+        void SpMakeNear(LzPiece j)
+        {
+            var pSlp = RTMultiMeshLodColor(rtSleeperN26, matConcrete, j.N, 0f, RTSleeperNearRange);
+            var pMid = RTMultiMeshLodColor(rtSleeperMid, matConcrete, j.N, RTSleeperNearRange, 150f);
+            var pFit = RTMultiMeshLod(fitMesh, matFit, j.N * 2, 0f, 55f);
+            SpFill(pSlp, j.T, j.N, j.C);
+            SpFill(pMid, j.T, j.N, j.C);
+            SpFill(pFit, j.F, j.N * 2, null);
+        }
+
         void SpStore(LzPiece j)
         {
             int meshes = 0;
@@ -70,7 +147,7 @@ namespace TNBCY
                 if (!GodotObject.IsInstanceValid(n) || n.GetParent() != this) return;
                 if (n is MultiMeshInstance3D) meshes++;
             }
-            if (meshes != 6) return;          // not the expected sleeper set: LzUpdate frees it as before
+            if (meshes != (SpFarGroup ? 3 : 6)) return;          // not the expected sleeper set: LzUpdate frees it as before
             var set = new SpSet { Nodes = j.Nodes };
             foreach (var n in set.Nodes)
             {
@@ -87,6 +164,7 @@ namespace TNBCY
         {
             if (spPool.Count == 0)
             {
+                if (SpFarGroup) { SpMakeNear(j); return; }
                 var keep = j.Make; j.Make = null;
                 try { LzMake(j); } finally { j.Make = keep; }        // the normal build
                 return;
@@ -103,18 +181,13 @@ namespace TNBCY
             }
             foreach (var kv in set.Anchors) visibilityAnchors[kv.Key] = kv.Value;
 
-            // same order as LzMake: full, middle, fittings, far near, far mid, far far
-            var fNear = new List<Transform3D>(); var fMid = new List<Transform3D>(); var fFar = new List<Transform3D>();
-            for (int k = 0; k < j.N; k++)
-            {
-                int idx = j.IdxBase + k;
-                if (idx % 2 == 0) fNear.Add(LzFarSleeper(j.T[k], 90f));
-                if (idx % 4 == 0) fMid.Add(LzFarSleeper(j.T[k], 480f));
-                if (idx % 8 == 0) fFar.Add(LzFarSleeper(j.T[k], 1250f));
-            }
+            // same order as LzMake: full, middle, fittings, then (without grouping) far near, far mid, far far
             SpFill(mms[0], j.T, j.N, j.C);
             SpFill(mms[1], j.T, j.N, j.C);
             SpFill(mms[2], j.F, j.N * 2, null);
+            if (mms.Count < 6) return;
+            var fNear = new List<Transform3D>(); var fMid = new List<Transform3D>(); var fFar = new List<Transform3D>();
+            SpFarLists(j, fNear, fMid, fFar);
             SpFill(mms[3], fNear, fNear.Count, null);
             SpFill(mms[4], fMid, fMid.Count, null);
             SpFill(mms[5], fFar, fFar.Count, null);
