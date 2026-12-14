@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
+    // DRAFT: Moula Ali (Scripts/Core/MoulaliStation.cs) has side platforms on the OUTSIDE of its two platform lines (d7 and u10), 670 m long and 10 m wide.
     // v5.24: Secunderabad and Charlapalli get the new blue platform sheds (MainShed.cs); Platform 1 at Secunderabad has the station building and wall behind it (MainSecBuilding.cs).
     // v5.23: the Secunderabad main station building (MainSecBuilding.cs) stands behind Platform 1; the platform railing leaves a gap in front of it.
     // v62: a platform is built only on the side of the track its station stop is on.
@@ -67,8 +68,10 @@ namespace TNBCY
         }
 
         // v5.75: Platforms 6, 7 and 10 are shorter, so they stay clear of the points where the new tracks branch off (the others keep the full length).
+        // DRAFT: the Moula Ali platform lines (d7 and u10) get the length of the 670 m platform model (only when the Moula Ali rebuild is in this route).
         static float PfPlatLen(string id, float full)
         {
+            if (MoulaliStation.Applied && (id == "d7" || id == "u10")) return MoulaliStation.PlatLen;
             int n = PfNo(id);
             return n == 6 ? 420f : (n == 7 ? 400f : (n == 10 ? 540f : full));
         }
@@ -241,6 +244,7 @@ namespace TNBCY
                             far = true;
                         }
                         else if (pass == 1) continue;
+                        if (!far && MoulaliStation.Applied && (st.Edge.Id == "d7" || st.Edge.Id == "u10")) w = MoulaliStation.PlatW;      // DRAFT: Moula Ali side platforms are 10 m wide
                         if (pass == 0) w0 = w;
                         bool named = sec || st.Name.StartsWith("Char");      // v5.76: Charlapalli platforms carry number boards too
                         string label = named ? PfLabel(st.Edge) : null;

@@ -9,6 +9,7 @@ namespace TNBCY
     // Enabled = false switches the whole thing off. Everything runs inside try/catch.
     // DRAFT: this is also where the new tracks beside the Down main (Scripts/Core/NewTracks.cs) are added to the plain route data, because this is the
     // first step of the route set-up and it runs before the Secunderabad / limit rebuild. NewTracks.Enabled = false switches them off.
+    // DRAFT: the Moula Ali sketch rebuild (Scripts/Core/MoulaliStation.cs) runs just before them, so the new tracks follow its curves. MoulaliStation.Enabled = false switches it off.
     public static class ExtraSignals
     {
         public static bool Enabled = true;
@@ -26,6 +27,8 @@ namespace TNBCY
         public static int Add(NetworkSpec net)
         {
             int added = 0;
+            try { MoulaliStation.Apply(net); }      // never throws; logs and leaves the route as it was on any fault
+            catch (System.Exception ex) { GD.PrintErr("Moula Ali rebuild skipped: " + ex.Message); }
             try { NewTracks.Add(net); }      // never throws; logs and leaves the route as it was on any fault
             catch (System.Exception ex) { GD.PrintErr("New tracks skipped: " + ex.Message); }
             try

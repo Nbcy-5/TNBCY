@@ -1,2 +1,2 @@
-TNBCY v5.141 / APK 185
-Loop lines: fixed the places where the rails jogged and doubled back.
+TNBCY v5.142 / APK 186
+Moula Ali rebuilt from the sketch: curves before the station, 670 m platforms, loop lines, yard with sheds, water tank and coaches.
