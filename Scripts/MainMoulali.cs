@@ -6,7 +6,8 @@ namespace TNBCY
     // DRAFT: scenery of the Moula Ali sketch rebuild (the tracks are made by Scripts/Core/MoulaliStation.cs, the platforms by MainPlatforms.cs):
     //  - a cement wall behind each platform ("big-medium cement wall" on the west, "cement wall big" on the east),
     //  - a foot over bridge between platform 1 and platform 2 with a stair at each end,
-    //  - a loco shed and a workshop shed beside the two yard coach tracks, a buffer stop at the end of each,
+    //  - a loco shed and a workshop shed beside the two yard coach tracks, a buffer stop (rail end) at the end of each,
+    //  - a buffer stop at the end of the Down tail and of the Up tail behind the start throat,
     //  - a stabled ICF rake on the first and a stabled LHB rake on the second coach track (scenery only, not part of the timetable),
     //  - a water tank on legs at the far end of platform 1.
     // Built once, twice a second tick (MlyTick is called from NtTick). Everything is inside try / catch, so a fault here can never stop the game.
@@ -43,9 +44,16 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("Moula Ali sheds: " + ex.Message); }
             try { MlyTank(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali water tank: " + ex.Message); }
             try { NtBuffer(y1); NtBuffer(y2); } catch (System.Exception ex) { GD.PrintErr("Moula Ali buffer stops: " + ex.Message); }
+            try
+            {
+                TEdge t1, t4;
+                if (sc.Graph.Edges.TryGetValue(MoulaliStation.EdgeT1, out t1)) NtBuffer(t1);      // rail end of the Down tail
+                if (sc.Graph.Edges.TryGetValue(MoulaliStation.EdgeT4, out t4)) NtBuffer(t4);      // rail end of the Up tail
+            }
+            catch (System.Exception ex) { GD.PrintErr("Moula Ali tail buffer stops: " + ex.Message); }
             try { MlyRake(y1, NtIcf, 22f, 0x1d3f8c); } catch (System.Exception ex) { GD.PrintErr("Moula Ali ICF rake: " + ex.Message); }
             try { MlyRake(y2, NtLhb, 22.4f, 0xa3262b); } catch (System.Exception ex) { GD.PrintErr("Moula Ali LHB rake: " + ex.Message); }
-            GD.Print("Moula Ali: walls, foot over bridge, sheds, water tank and two stabled rakes built");
+            GD.Print("Moula Ali: walls, foot over bridge, sheds, water tank, rail ends and two stabled rakes built");
         }
 
         // one box standing on the ground (y = 0), axis-aligned; tiltX turns it about the X axis (stairs)

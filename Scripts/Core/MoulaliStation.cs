@@ -4,13 +4,14 @@ using Godot;
 namespace TNBCY
 {
     // Moula Ali rebuilt from the hand-drawn sketch (photos 1000301953.jpg = station plan, 1000301955.jpg = approach and station start,
-    // markup_1454047390155581122.jpg = the circled station start with its crossovers).
+    // markup_1454047390155581122.jpg = the circled station start with its crossovers, markup_577686707686906892.jpg = the tracks extended with rail ends).
     //
     // Sketch, from west (platform 1) to east (platform 2):
     //   [yard: loco shed, workshop shed, two coach tracks ending at rail ends]  |  cement wall  |  PLATFORM 1  |  Down platform line  |  Down skip line  |  Up skip line  |  Up platform line  |  PLATFORM 2  |  cement wall
     // The two approach tracks arrive side by side and run straight through the middle of the station (the loop / skip-station lines) and on to the main line after the station.
     // The two platform lines BRANCH OFF them with a short diagonal at the station start (the START THROAT) and MERGE BACK with the same kind of diagonal at the far end (the END THROAT).
     // There is NO crossover between the Down and the Up lines. At the start the Up diagonal is longer and begins earlier than the Down one; at the end both are the same length.
+    // Behind the start throat each platform line carries on straight towards Secunderabad as a short tail that ends at a rail end (buffer stop), on the Down side and on the Up side.
     // A yard track leaves the Down line before the station and runs up to the yard. A water tank stands at the far end.
     // The tracks reach the station by two curved tracks that bend through the last kilometre before the station start (node D2600 / U2600).
     //
@@ -20,11 +21,13 @@ namespace TNBCY
     //     run along the platforms and come back at D3800 / U3800 (140 m each). The stop marks stay on them, so the timetable trains and the controller work as before.
     //  3. SKIP LINES: dl_one / ul_one are now straight, in the middle, 4.5 m apart (they are the approach tracks carried straight through). They are still the loop lines of the controller.
     //  4. After the station d8 / u9 and the rest of the route are untouched: both lines carry on to the main line and Ghatkesar exactly as before.
-    //  5. YARD: a new track leaves the Down main at D2500 (third way out of that switch, before the station), runs west and splits into two coach tracks that end at buffer stops.
+    //  5. TAILS: mly_t1 (Down side, 250 m) and mly_t4 (Up side, 300 m) are the platform lines carried on behind the start throat to a rail end. They are separate dead-end tracks that
+    //     touch the platform line where its diagonal ends, and no train is routed onto them (they are not connected to the route).
+    //  6. YARD: a new track leaves the Down main at D2500 (third way out of that switch, before the station), runs west and splits into two coach tracks that end at buffer stops.
     //     Every switch still defaults to MAIN (the new edges are added after the existing ones).
-    //  6. The Up stop mark moves 40 m (2335.1 -> 2375.1) so both platforms stand opposite each other (z -7012 to -7682).
+    //  7. The Up stop mark moves 40 m (2335.1 -> 2375.1) so both platforms stand opposite each other (z -7012 to -7682).
     // Platform size (Main.PfBuildStations, MainPlatforms.cs): 670 m long and 10 m wide, the size of the Indian Railway platform model.
-    // The scenery (walls, foot over bridge, sheds, water tank, stabled coaches) is in Scripts/MainMoulali.cs.
+    // The scenery (walls, foot over bridge, sheds, water tank, stabled coaches, buffer stops) is in Scripts/MainMoulali.cs.
     //
     // Everything is all-or-nothing: the new data is worked out first and the route is only changed when every check passes.
     // Enabled = false switches the whole thing off. NOT built or run yet (no Godot in the chat): build it and look at the station before merging.
@@ -38,11 +41,12 @@ namespace TNBCY
         public const float XPlatDown = XDown - Shift, XPlatUp = XUp + Shift;      // -254.84 and -234.84
         public const float HumpStart = 850f, HumpEnd = 1500f, HumpAmp = 15f;      // metres from D1900 along d5: the curves before the station, and how far they bend out (east)
         public const float ThroatDown = 130f, ThroatUp = 170f, ThroatEnd = 140f, SStep = 13.5f;     // length of the diagonal at the start throat (Down, Up) and at the end throat (both), as drawn
+        public const float TailDownBeyond = 120f, TailUpBeyond = 130f;           // how far the tails reach past the start nodes D2600 / U2600 towards Secunderabad
         public const float PlatLen = 670f, PlatW = 10f;                   // platform size (the platform model is 670 m x 10 m)
         public const float UpStopOffset = 2375.1f;                        // new stop mark of the Up platform line (u10)
         public const float Yard1X = XPlatDown - 38f, Yard2X = XPlatDown - 44f;    // the two coach tracks of the yard, west of the Down platform line
         public const float LeadLen = 520f, Y2OutLen = 100f, YardLen = 850f;
-        public const string EdgeLead = "mly_lead", EdgeY1 = "mly_y1_run", EdgeY2Out = "mly_y2_out", EdgeY2 = "mly_y2_run";
+        public const string EdgeLead = "mly_lead", EdgeY1 = "mly_y1_run", EdgeY2Out = "mly_y2_out", EdgeY2 = "mly_y2_run", EdgeT1 = "mly_t1", EdgeT4 = "mly_t4";
 
         static float W(float q) { q = Mathf.Clamp(q, 0f, 1f); return q * q * (3f - 2f * q); }
 
@@ -100,9 +104,9 @@ namespace TNBCY
             return l;
         }
 
-        static EdgeSpec Mk(string id, string from, string to, string turnout, List<List<float>> via, float limit)
+        static EdgeSpec Mk(string id, string from, string to, string turnout, List<List<float>> via, float limit, string dir = "D")
         {
-            var e = new EdgeSpec { id = id, fromNode = from, toNode = to, turnout = turnout, gradientPermil = 0f, curveRadiusM = 0f, speedLimitKmh = limit, dir = "D", baseId = id, baseStart = 0f };
+            var e = new EdgeSpec { id = id, fromNode = from, toNode = to, turnout = turnout, gradientPermil = 0f, curveRadiusM = 0f, speedLimitKmh = limit, dir = dir, baseId = id, baseStart = 0f };
             if (via != null) e.via = via;
             return e;
         }
@@ -152,12 +156,19 @@ namespace TNBCY
                 int n2 = Mathf.RoundToInt(Y2OutLen / 12.5f);
                 for (int k = 1; k < n2; k++) { float fr = k / (float)n2; y2Via.Add(P(Yard1X + (Yard2X - Yard1X) * W(fr), zJ - Y2OutLen * fr)); }
 
+                // the tails: from the point where each platform line's diagonal ends, straight back towards Secunderabad to a rail end
+                float zPD = d26.z - ThroatDown, zPU = u26.z - ThroatUp;
+
                 var newNodes = new List<NodeSpec>
                 {
                     new NodeSpec { id = "MLY_J2", x = Yard1X, z = zJ, type = "plain" },
                     new NodeSpec { id = "MLY_Y1_END", x = Yard1X, z = zEnd, type = "buffer" },
                     new NodeSpec { id = "MLY_Y2_A", x = Yard2X, z = zY2, type = "plain" },
-                    new NodeSpec { id = "MLY_Y2_END", x = Yard2X, z = zEnd, type = "buffer" }
+                    new NodeSpec { id = "MLY_Y2_END", x = Yard2X, z = zEnd, type = "buffer" },
+                    new NodeSpec { id = "MLY_T1P", x = XPlatDown, z = zPD, type = "plain" },
+                    new NodeSpec { id = "MLY_T1E", x = XPlatDown, z = d26.z + TailDownBeyond, type = "buffer" },
+                    new NodeSpec { id = "MLY_T4P", x = XPlatUp, z = zPU, type = "plain" },
+                    new NodeSpec { id = "MLY_T4E", x = XPlatUp, z = u26.z + TailUpBeyond, type = "buffer" }
                 };
                 // MAIN first: at MLY_J2 the first coach track is the main way out, the second one branches off it
                 var newEdges = new List<EdgeSpec>
@@ -165,7 +176,9 @@ namespace TNBCY
                     Mk(EdgeLead, "D2500", "MLY_J2", "L", leadVia, 25f),
                     Mk(EdgeY1, "MLY_J2", "MLY_Y1_END", "", null, 25f),
                     Mk(EdgeY2Out, "MLY_J2", "MLY_Y2_A", "L", y2Via, 25f),
-                    Mk(EdgeY2, "MLY_Y2_A", "MLY_Y2_END", "", null, 25f)
+                    Mk(EdgeY2, "MLY_Y2_A", "MLY_Y2_END", "", null, 25f),
+                    Mk(EdgeT1, "MLY_T1P", "MLY_T1E", "", null, 15f, "U"),
+                    Mk(EdgeT4, "MLY_T4P", "MLY_T4E", "", null, 15f, "U")
                 };
 
                 // ---- change the route (the nodes stay where they are: the approach tracks run straight into the middle of the station)
@@ -178,7 +191,7 @@ namespace TNBCY
                 net.nodes.AddRange(newNodes);
                 net.edges.AddRange(newEdges);
                 Applied = true;
-                GD.Print("Moula Ali rebuilt from the sketch: curves before the station, start and end throats, platform lines, yard with two coach tracks");
+                GD.Print("Moula Ali rebuilt from the sketch: curves before the station, start and end throats, platform lines with tails, yard with two coach tracks");
             }
             catch (System.Exception ex) { Applied = false; GD.PrintErr("Moula Ali not rebuilt: " + ex.Message); }
         }
