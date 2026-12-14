@@ -123,11 +123,20 @@ namespace TNBCY
         static List<Vector3> Smooth(List<Vector3> p)
         {
             if (p.Count < 3) return p;
+            // v5.141: a via point almost on top of its neighbour made a small jog in the rails: leave it out
+            var c = new List<Vector3> { p[0] };
+            for (int i = 1; i < p.Count - 1; i++)
+                if (p[i].DistanceTo(c[c.Count - 1]) >= 2f && p[i].DistanceTo(p[p.Count - 1]) >= 2f) c.Add(p[i]);
+            c.Add(p[p.Count - 1]); p = c;
             var o = new List<Vector3>();
             for (int i = 0; i < p.Count - 1; i++)
             {
                 Vector3 p0 = p[System.Math.Max(i - 1, 0)], p1 = p[i], p2 = p[i + 1], p3 = p[System.Math.Min(i + 2, p.Count - 1)];
-                int n = System.Math.Max(2, (int)(p1.DistanceTo(p2) / 5f));
+                // v5.141: a much longer neighbouring step pushed the curve past its end and back again (the jog in the loop lines)
+                float len = p1.DistanceTo(p2), d0 = p0.DistanceTo(p1), d3 = p3.DistanceTo(p2);
+                if (d0 > 3f * len) p0 = p1 + (p0 - p1) * (len / d0);
+                if (d3 > 3f * len) p3 = p2 + (p3 - p2) * (len / d3);
+                int n = System.Math.Max(2, (int)(len / 5f));
                 for (int k = 0; k < n; k++)
                 {
                     float t = k / (float)n, t2 = t * t, t3 = t2 * t;

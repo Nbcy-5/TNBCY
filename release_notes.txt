@@ -1,2 +1,2 @@
-TNBCY v5.140 / APK 184
-Houses, staff quarters and shops around Secunderabad up to km 2.5, set back from the tracks.
+TNBCY v5.141 / APK 185
+Loop lines: fixed the places where the rails jogged and doubled back.
