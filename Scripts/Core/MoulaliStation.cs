@@ -8,19 +8,21 @@ namespace TNBCY
     //
     // Sketch, from west (platform 1) to east (platform 2):
     //   [yard: loco shed, workshop shed, two coach tracks ending at rail ends]  |  cement wall  |  PLATFORM 1  |  Down platform line  |  Down skip line  |  Up skip line  |  Up platform line  |  PLATFORM 2  |  cement wall
-    // The two approach tracks arrive side by side and run straight through the middle of the station (the loop / skip-station lines).
-    // The two platform lines BRANCH OFF them with short diagonal crossovers at the station start and come back with the same crossovers at the far end;
-    // the Up crossover is longer and starts earlier than the Down one, as drawn. A water tank stands at the far end.
+    // The two approach tracks arrive side by side and run straight through the middle of the station (the loop / skip-station lines) and on to the main line after the station.
+    // The two platform lines BRANCH OFF them with a short diagonal at the station start (the START THROAT) and MERGE BACK with the same kind of diagonal at the far end (the END THROAT).
+    // There is NO crossover between the Down and the Up lines. At the start the Up diagonal is longer and begins earlier than the Down one; at the end both are the same length.
+    // A yard track leaves the Down line before the station and runs up to the yard. A water tank stands at the far end.
     // The tracks reach the station by two curved tracks that bend through the last kilometre before the station start (node D2600 / U2600).
     //
     // What this class changes in the route data (once, at start-up, before the track graph is built; see ExtraSignals.Add, which calls it first):
     //  1. CURVES: the Down and Up mains bend out and back (a smooth 15 m bump, smallest radius about 1.4 km) over the last 650 m of d5 / u12, which end at D2500 / U2500.
-    //  2. PLATFORM LINES: d7 (Down) and u10 (Up) leave the approach tracks at D2600 / U2600 by an S-shaped crossover 7.75 m outwards (216 m Down, 288 m Up),
-    //     run along the platforms and come back at D3800 / U3800. The stop marks stay on them, so the timetable trains and the controller work as before.
+    //  2. PLATFORM LINES: d7 (Down) and u10 (Up) leave the approach tracks at D2600 / U2600 by an S-shaped diagonal 7.75 m outwards (130 m Down, 170 m Up),
+    //     run along the platforms and come back at D3800 / U3800 (140 m each). The stop marks stay on them, so the timetable trains and the controller work as before.
     //  3. SKIP LINES: dl_one / ul_one are now straight, in the middle, 4.5 m apart (they are the approach tracks carried straight through). They are still the loop lines of the controller.
-    //  4. YARD: a new track leaves the Down main at D2500 (third way out of that switch, before the station), runs west and splits into two coach tracks that end at buffer stops.
+    //  4. After the station d8 / u9 and the rest of the route are untouched: both lines carry on to the main line and Ghatkesar exactly as before.
+    //  5. YARD: a new track leaves the Down main at D2500 (third way out of that switch, before the station), runs west and splits into two coach tracks that end at buffer stops.
     //     Every switch still defaults to MAIN (the new edges are added after the existing ones).
-    //  5. The Up stop mark moves 40 m (2335.1 -> 2375.1) so both platforms stand opposite each other (z -7012 to -7682).
+    //  6. The Up stop mark moves 40 m (2335.1 -> 2375.1) so both platforms stand opposite each other (z -7012 to -7682).
     // Platform size (Main.PfBuildStations, MainPlatforms.cs): 670 m long and 10 m wide, the size of the Indian Railway platform model.
     // The scenery (walls, foot over bridge, sheds, water tank, stabled coaches) is in Scripts/MainMoulali.cs.
     //
@@ -35,7 +37,7 @@ namespace TNBCY
         public const float Shift = 7.75f;                                  // each platform line stands this far outside its main
         public const float XPlatDown = XDown - Shift, XPlatUp = XUp + Shift;      // -254.84 and -234.84
         public const float HumpStart = 850f, HumpEnd = 1500f, HumpAmp = 15f;      // metres from D1900 along d5: the curves before the station, and how far they bend out (east)
-        public const float SLenDown = 216f, SLenUp = 288f, SStep = 13.5f;         // length of the crossover at each end of a platform line (Down shorter, Up longer, as in the sketch)
+        public const float ThroatDown = 130f, ThroatUp = 170f, ThroatEnd = 140f, SStep = 13.5f;     // length of the diagonal at the start throat (Down, Up) and at the end throat (both), as drawn
         public const float PlatLen = 670f, PlatW = 10f;                   // platform size (the platform model is 670 m x 10 m)
         public const float UpStopOffset = 2375.1f;                        // new stop mark of the Up platform line (u10)
         public const float Yard1X = XPlatDown - 38f, Yard2X = XPlatDown - 44f;    // the two coach tracks of the yard, west of the Down platform line
@@ -83,18 +85,18 @@ namespace TNBCY
             return v;
         }
 
-        // a platform line: S-shaped crossover out of the approach track (sLen long), straight along the platforms, the same crossover back; z runs from z0 in direction zSign
-        static List<List<float>> PlatVia(float z0, float zSign, float total, float xStart, float xEnd, float sLen)
+        // a platform line: S-shaped diagonal out of the approach track (sA long), straight along the platforms, S-shaped diagonal back (sB long); z runs from z0 in direction zSign
+        static List<List<float>> PlatVia(float z0, float zSign, float total, float xStart, float xEnd, float sA, float sB)
         {
             var l = new List<List<float>>();
-            int nS = Mathf.Max(4, Mathf.RoundToInt(sLen / SStep));
-            float st = sLen / nS;
-            System.Func<float, float> xAt = q => xStart + (xEnd - xStart) * W(Mathf.Min(q, total - q) / sLen);
-            for (int k = 1; k <= nS; k++) { float d1 = k * st; l.Add(P(xAt(d1), z0 + zSign * d1)); }
-            for (float d2 = sLen + 200f; d2 < total - sLen - 1f; d2 += 200f) l.Add(P(xEnd, z0 + zSign * d2));
-            float s2 = total - sLen;
+            int nA = Mathf.Max(4, Mathf.RoundToInt(sA / SStep)), nB = Mathf.Max(4, Mathf.RoundToInt(sB / SStep));
+            float stA = sA / nA, stB = sB / nB;
+            System.Func<float, float> xAt = q => xStart + (xEnd - xStart) * Mathf.Min(W(q / sA), W((total - q) / sB));
+            for (int k = 1; k <= nA; k++) { float d1 = k * stA; l.Add(P(xAt(d1), z0 + zSign * d1)); }
+            for (float d2 = sA + 200f; d2 < total - sB - 1f; d2 += 200f) l.Add(P(xEnd, z0 + zSign * d2));
+            float s2 = total - sB;
             l.Add(P(xEnd, z0 + zSign * s2));
-            for (int k = 1; k < nS; k++) { float d3 = s2 + k * st; l.Add(P(xAt(d3), z0 + zSign * d3)); }
+            for (int k = 1; k < nB; k++) { float d3 = s2 + k * stB; l.Add(P(xAt(d3), z0 + zSign * d3)); }
             return l;
         }
 
@@ -129,7 +131,7 @@ namespace TNBCY
                 Need(Mathf.Abs(u19.z - d19.z) < .5f && Mathf.Abs(u25.z - d25.z) < .5f && Mathf.Abs(u26.z - d26.z) < .5f && Mathf.Abs(u38.z - d38.z) < .5f && Mathf.Abs(u39.z - d39.z) < .5f, "the Up nodes do not face the Down nodes");
                 Need(d19.z - d25.z >= HumpEnd - .5f, "d5 is too short for the curves");
                 float total = d26.z - d38.z;
-                Need(total > 2f * SLenUp + 400f && Mathf.Abs((u26.z - u38.z) - total) < .5f, "the station section is too short");
+                Need(total > ThroatUp + ThroatEnd + 400f && Mathf.Abs((u26.z - u38.z) - total) < .5f, "the station section is too short");
                 foreach (var nd in net.nodes) Need(!nd.id.StartsWith("MLY_", System.StringComparison.Ordinal), "a Moula Ali node already exists");
                 NetStationSpec upStop = net.stations.Find(x => x.edge == "u10" && x.name != null && x.name.StartsWith("Moula", System.StringComparison.Ordinal));
                 Need(upStop != null, "the Up stop of Moula Ali is missing");
@@ -138,8 +140,9 @@ namespace TNBCY
                 float zA = d19.z;
                 var viaD5 = Via(d19.z, d25.z, 25f, (fr, zz) => XDown + Hump(zA - zz));
                 var viaU12 = Via(u25.z, u19.z, 25f, (fr, zz) => XUp + Hump(zA - zz));
-                var platD = PlatVia(d26.z, -1f, total, XDown, XPlatDown, SLenDown);
-                var platU = PlatVia(u38.z, 1f, total, XUp, XPlatUp, SLenUp);
+                // Down: start throat at D2600 (the SC end), end throat at D3800. Up runs the other way (from U3800), so its start throat (at U2600) is the END of its edge: 170 m there, 140 m at U3800.
+                var platD = PlatVia(d26.z, -1f, total, XDown, XPlatDown, ThroatDown, ThroatEnd);
+                var platU = PlatVia(u38.z, 1f, total, XUp, XPlatUp, ThroatEnd, ThroatUp);
 
                 float zJ = d25.z - LeadLen, zY2 = zJ - Y2OutLen, zEnd = zJ - YardLen;
                 var leadVia = new List<List<float>>();
@@ -168,14 +171,14 @@ namespace TNBCY
                 // ---- change the route (the nodes stay where they are: the approach tracks run straight into the middle of the station)
                 ed5.via = viaD5; ed5.curveRadiusM = 1400f;
                 eu12.via = viaU12; eu12.curveRadiusM = 1400f;
-                ed7.via = platD; eu10.via = platU;                                   // the platform lines branch off with the crossovers
+                ed7.via = platD; eu10.via = platU;                                   // the platform lines branch off at the start throat and merge back at the end throat
                 edl.via = new List<List<float>>(); edl.turnout = "R"; edl.speedLimitKmh = 100f;      // the skip lines run straight
                 eul.via = new List<List<float>>(); eul.turnout = "R"; eul.speedLimitKmh = 100f;
                 upStop.offsetM = UpStopOffset;
                 net.nodes.AddRange(newNodes);
                 net.edges.AddRange(newEdges);
                 Applied = true;
-                GD.Print("Moula Ali rebuilt from the sketch: curves before the station, platform lines branching off the straight skip lines, yard with two coach tracks");
+                GD.Print("Moula Ali rebuilt from the sketch: curves before the station, start and end throats, platform lines, yard with two coach tracks");
             }
             catch (System.Exception ex) { Applied = false; GD.PrintErr("Moula Ali not rebuilt: " + ex.Message); }
         }
