@@ -20,6 +20,7 @@ namespace TNBCY
         internal void NtTick()
         {
             if (sc == null || sc.Graph == null) return;
+            MlyTick();                                                  // DRAFT: Moula Ali sketch rebuild scenery (Scripts/MainMoulali.cs); never throws
             if (!ReferenceEquals(ntGraph, sc.Graph)) { ntGraph = sc.Graph; ntRakes.Clear(); ntBuilt = false; }
             if (!ntBuilt) { ntBuilt = true; NtBuild(); return; }      // one try only
             foreach (var v in ntRakes) UpdateTrain(v, false, 1f);      // keeps the coach wheels placed when the camera comes near
