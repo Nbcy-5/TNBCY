@@ -1,2 +1,2 @@
-TNBCY v5.147 / APK 191
-Test build: the start-up timer now starts when Play is pressed and shows a list of where the start-up time goes. Nothing else changes.
+TNBCY v5.148 / APK 192
+Test build: the start-up timer now finds the menu by itself and shows a small status line at the top (tmr M F H and the state), then the list of where the start-up time goes. Nothing else changes.
