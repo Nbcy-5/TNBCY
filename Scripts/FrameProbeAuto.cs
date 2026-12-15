@@ -11,26 +11,43 @@ namespace TNBCY
     //   Frame = the whole frame, waiting included
     // "Count objects" lists what is in front of the camera, biggest groups first. It only reads, nothing is changed.
     //   A group is named after the field of Main that holds its material or mesh, if there is one.
+    // "Time scripts" lists the time each script's _Process takes per frame (average / worst of 2 seconds). While it is on,
+    //   a small timer node runs between each two scripts; their order stays the same. Closing the list restores everything.
     // Only shown while driving. To remove: delete this file and its line in project.godot.
     public partial class FrameProbeAuto : Node
     {
         CanvasLayer layer;
         Label label, list;
-        Button button;
+        Button button, timeButton;
         Rid view;
         ulong start;
         double age, scripts, draw, frame;
 
+        // script timer
+        FrameProbeAuto owner;              // set only on the small timer nodes
+        int mark;
+        bool timing;
+        Node timedScene;
+        readonly List<Node> timed = new List<Node>();
+        readonly List<int> oldPriority = new List<int>();
+        readonly List<string> timedName = new List<string>();
+        readonly List<FrameProbeAuto> marks = new List<FrameProbeAuto>();
+        double[] sum, worst;
+        ulong lastMark;
+        int frames;
+        double timeAge;
+
         public override void _Ready()
         {
+            if (owner != null) return;
             ProcessPriority = 1000000;       // this _Process runs after all the others
             layer = new CanvasLayer { Layer = 100, Visible = false };
             AddChild(layer);
             label = MakeLabel(new Vector2(560f, 250f));
-            button = new Button { Position = new Vector2(560f, 282f), CustomMinimumSize = new Vector2(230f, 44f), FocusMode = Control.FocusModeEnum.None, Text = "Count objects" };
-            button.AddThemeFontSizeOverride("font_size", 18);
-            button.Pressed += Toggle;
-            layer.AddChild(button);
+            button = MakeButton(new Vector2(560f, 282f), "Count objects");
+            button.Pressed += ToggleCount;
+            timeButton = MakeButton(new Vector2(800f, 282f), "Time scripts");
+            timeButton.Pressed += ToggleTime;
             list = MakeLabel(new Vector2(330f, 334f));
             var back = new StyleBoxFlat { BgColor = new Color(0f, 0f, 0f, 0.8f) };
             back.SetContentMarginAll(8f);
@@ -51,17 +68,121 @@ namespace TNBCY
             return l;
         }
 
-        public override void _ExitTree() { GetTree().ProcessFrame -= MarkStart; }
+        Button MakeButton(Vector2 at, string text)
+        {
+            var b = new Button { Position = at, CustomMinimumSize = new Vector2(230f, 44f), FocusMode = Control.FocusModeEnum.None, Text = text };
+            b.AddThemeFontSizeOverride("font_size", 18);
+            layer.AddChild(b);
+            return b;
+        }
+
+        public override void _ExitTree() { if (owner == null) GetTree().ProcessFrame -= MarkStart; }
 
         void MarkStart() { start = Time.GetTicksUsec(); }
 
-        void Toggle()
+        void ToggleCount()
         {
-            list.Visible = !list.Visible;
-            button.Text = list.Visible ? "Close list" : "Count objects";
-            if (!list.Visible) return;
+            bool show = button.Text == "Count objects";
+            if (timing) StopTiming();
+            list.Visible = show;
+            button.Text = show ? "Close list" : "Count objects";
+            if (!show) return;
             try { list.Text = Census(); }
             catch (Exception e) { list.Text = "Count failed: " + e.Message; }
+        }
+
+        void ToggleTime()
+        {
+            if (timing) { StopTiming(); list.Visible = false; return; }
+            button.Text = "Count objects";
+            list.Visible = true;
+            list.Text = "timing...";
+            try { StartTiming(); }
+            catch (Exception e) { StopTiming(); list.Text = "Timing failed: " + e.Message; }
+        }
+
+        // Every node that runs _Process, in the order the engine runs them: by priority, then by place in the tree.
+        void StartTiming()
+        {
+            var found = new List<Node>();
+            Collect(GetTree().Root, found);
+            var order = new List<int>();
+            for (int i = 0; i < found.Count; i++) order.Add(i);
+            order.Sort((a, b) => found[a].ProcessPriority != found[b].ProcessPriority ? found[a].ProcessPriority.CompareTo(found[b].ProcessPriority) : a.CompareTo(b));
+            timing = true;
+            timeButton.Text = "Stop timing";
+            timedScene = GetTree().CurrentScene;
+            AddMark(-1, -500001);
+            for (int i = 0; i < order.Count; i++)
+            {
+                Node n = found[order[i]];
+                timed.Add(n);
+                oldPriority.Add(n.ProcessPriority);
+                string type = n.GetType().Name, name = n.Name.ToString();
+                timedName.Add(name.StartsWith("@") || name == type ? type : type + " " + name);
+                n.ProcessPriority = -500000 + i * 2;
+                AddMark(i, -500000 + i * 2 + 1);
+            }
+            sum = new double[timed.Count + 1];        // the last slot is what runs before the first _Process
+            worst = new double[timed.Count + 1];
+            frames = 0; timeAge = 0; lastMark = 0;
+        }
+
+        void Collect(Node n, List<Node> found)
+        {
+            if (n == this) return;
+            if (n.IsProcessing()) found.Add(n);
+            foreach (Node c in n.GetChildren(true)) Collect(c, found);
+        }
+
+        void AddMark(int index, int priority)
+        {
+            var m = new FrameProbeAuto { owner = this, mark = index, ProcessPriority = priority };
+            marks.Add(m);
+            AddChild(m);
+        }
+
+        void Hit(int index)
+        {
+            ulong now = Time.GetTicksUsec();
+            if (sum == null) return;
+            int slot = index < 0 ? timed.Count : index;
+            ulong from = index < 0 ? start : lastMark;
+            lastMark = now;
+            if (from == 0 || from > now) return;
+            double ms = (now - from) / 1000.0;
+            sum[slot] += ms;
+            worst[slot] = Math.Max(worst[slot], ms);
+        }
+
+        void StopTiming()
+        {
+            timing = false;
+            timeButton.Text = "Time scripts";
+            for (int i = 0; i < timed.Count; i++)
+                if (GodotObject.IsInstanceValid(timed[i])) timed[i].ProcessPriority = oldPriority[i];
+            foreach (var m in marks) m.QueueFree();
+            marks.Clear(); timed.Clear(); oldPriority.Clear(); timedName.Clear();
+            sum = null; worst = null;
+        }
+
+        void ShowTimes()
+        {
+            var rows = new List<int>();
+            for (int i = 0; i <= timed.Count; i++) rows.Add(i);
+            rows.Sort((a, b) => sum[b].CompareTo(sum[a]));
+            double total = 0;
+            foreach (double s in sum) total += s;
+            var text = new System.Text.StringBuilder("Scripts per frame: " + (total / frames).ToString("0.0") + " ms (average / worst)");
+            for (int r = 0; r < rows.Count && r < 12; r++)
+            {
+                int i = rows[r];
+                text.Append("\n").Append((sum[i] / frames).ToString("0.0")).Append(" / ").Append(worst[i].ToString("0")).Append("   ")
+                    .Append(i == timed.Count ? "before the first script (timed ticks)" : timedName[i]);
+            }
+            list.Text = text.ToString();
+            Array.Clear(sum, 0, sum.Length); Array.Clear(worst, 0, worst.Length);
+            frames = 0; timeAge = 0;
         }
 
         // Material and mesh instance id -> name of the field of Main that holds it.
@@ -116,7 +237,7 @@ namespace TNBCY
 
                 Mesh mesh = g is MeshInstance3D mi ? mi.Mesh : g is MultiMeshInstance3D mm ? mm.Multimesh?.Mesh : null;
                 int surfaces = mesh != null ? Math.Max(1, mesh.GetSurfaceCount()) : 1;
-                string key = Name(g, mesh, names);
+                string key = GroupName(g, mesh, names);
                 if (g is MultiMeshInstance3D) key += " (batch)";
                 groups.TryGetValue(key, out var t);
                 groups[key] = (t.objects + 1, t.parts + surfaces);
@@ -143,7 +264,7 @@ namespace TNBCY
             return false;
         }
 
-        static string Name(GeometryInstance3D g, Mesh mesh, Dictionary<ulong, string> names)
+        static string GroupName(GeometryInstance3D g, Mesh mesh, Dictionary<ulong, string> names)
         {
             if (g is Label3D) return "3D text";
             Material mat = g.MaterialOverride;
@@ -165,6 +286,16 @@ namespace TNBCY
 
         public override void _Process(double delta)
         {
+            if (owner != null) { owner.Hit(mark); return; }
+            if (timing)
+            {
+                if (GetTree().CurrentScene != timedScene) { StopTiming(); list.Visible = false; }
+                else
+                {
+                    frames++; timeAge += delta;
+                    if (timeAge >= 2.0) ShowTimes();
+                }
+            }
             if (start != 0) scripts = Math.Max(scripts, (Time.GetTicksUsec() - start) / 1000.0);
             draw = Math.Max(draw, RenderingServer.ViewportGetMeasuredRenderTimeCpu(view) + RenderingServer.GetFrameSetupTimeCpu());
             frame = Math.Max(frame, delta * 1000.0);
