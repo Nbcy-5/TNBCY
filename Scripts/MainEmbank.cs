@@ -23,13 +23,31 @@ namespace TNBCY
         const float EmbDepth = 1.1f, EmbTop = 5.2f, EmbSlope = 2.6f, EmbFlat = 38f, EmbBlend = 40f, EmbThr = .04f;
         const float EmbWin = 36f, EmbMargin = 120f;      // sideways reach of the tracks that are measured; extra ground around the stretch for the mask texture
 
-        object embGraph; bool embBuilt, embReady, embGiveUp;
-        int embN, embW, embH, embWait, embPasses; ulong embLast;
-        float embS0, embSa, embSb;
-        Vector3[] embPos, embDir, embRgt; float[] embLo, embHi;
-        Vector4 embBox; ImageTexture embTex; Task<byte[]> embTask;
-        MeshInstance3D embMesh, embPlane; ShaderMaterial embApplied;
+        // v5.145: the embankment is a list of stretches: km 2.6-5.0, and from the end of the Charlapalli yard (node D6200) up to the Ghatkesar platforms.
+        // NOTE FOR FUTURE TRACKS: inside a stretch, every new loop or extra track within EmbWin (36 m) of the Down main is picked up automatically.
+        // A track further out needs a bigger EmbWin; a new part of the route needs one more line in EmbPlan.
+        sealed class EmbPart
+        {
+            public float sa, sb, s0, cellX = 1f, cellZ = 1f; public int n, w, h;
+            public Vector3[] pos, dir, rgt; public float[] lo, hi;
+            public Vector4 box; public ImageTexture tex; public Task<byte[]> task;
+            public readonly List<MeshInstance3D> meshes = new List<MeshInstance3D>();
+        }
+        const int EmbMaxParts = 2;            // the ground shader has this many masks
+        readonly List<EmbPart> embParts = new List<EmbPart>();
+        object embGraph; bool embReady, embGiveUp;
+        int embWait, embPasses; ulong embLast;
+        MeshInstance3D embPlane; ShaderMaterial embApplied;
         readonly HashSet<ulong> embSunk = new HashSet<ulong>();
+
+        List<(float sa, float sb)> EmbPlan(RouteCentre rc)
+        {
+            var list = new List<(float, float)> { (EmbKmFrom * 1000f + EmbDatum, EmbKmTo * 1000f + EmbDatum) };
+            float chz = rc.NodeS("D6200");            // the loops have joined the two main lines again here
+            float gt = rc.Total - 460f;               // stops short of the Ghatkesar platforms (620 m long, at the end of the line)
+            if (chz > 0f && gt > chz + 500f) list.Add((chz + 20f, gt));
+            return list;
+        }
 
         // ------------------------------------------------------------------ shape
         static float EmbSs(float a, float b, float x)
@@ -55,24 +73,29 @@ namespace TNBCY
         // depth of the lowered ground below the normal ground at a world point (0 outside the area, 0 on the track and its shoulder)
         internal float EmbDepthAt(Vector3 p)
         {
-            if (!embReady || embN < 2) return 0f;
-            if (p.X < embBox.X || p.Z < embBox.Y || p.X > embBox.X + embBox.Z || p.Z > embBox.Y + embBox.W) return 0f;
-            // the samples run along the line with z falling, so the nearest ones are found by a binary search on z and a short scan around it
-            int lo = 0, hi = embN - 1;
-            while (lo < hi) { int mid = (lo + hi) / 2; if (embPos[mid].Z > p.Z) lo = mid + 1; else hi = mid; }
-            int best = -1; float bd = 1e30f;
-            int k0 = Mathf.Max(0, lo - 80), k1 = Mathf.Min(embN - 1, lo + 80);
-            for (int k = k0; k <= k1; k++)
+            if (!embReady) return 0f;
+            foreach (var e in embParts)
             {
-                float dx = embPos[k].X - p.X, dz = embPos[k].Z - p.Z, d2 = dx * dx + dz * dz;
-                if (d2 < bd) { bd = d2; best = k; }
+                if (p.X < e.box.X || p.Z < e.box.Y || p.X > e.box.X + e.box.Z || p.Z > e.box.Y + e.box.W) continue;
+                // the samples run along the line with z falling, so the nearest ones are found by a binary search on z and a short scan around it
+                int lo = 0, hi = e.n - 1;
+                while (lo < hi) { int mid = (lo + hi) / 2; if (e.pos[mid].Z > p.Z) lo = mid + 1; else hi = mid; }
+                int best = -1; float bd = 1e30f;
+                int k0 = Mathf.Max(0, lo - 80), k1 = Mathf.Min(e.n - 1, lo + 80);
+                for (int k = k0; k <= k1; k++)
+                {
+                    float dx = e.pos[k].X - p.X, dz = e.pos[k].Z - p.Z, d2 = dx * dx + dz * dz;
+                    if (d2 < bd) { bd = d2; best = k; }
+                }
+                if (best < 0 || bd > 130f * 130f) continue;
+                float vx = p.X - e.pos[best].X, vz = p.Z - e.pos[best].Z;
+                float along = vx * e.dir[best].X + vz * e.dir[best].Z, lat = vx * e.rgt[best].X + vz * e.rgt[best].Z;
+                float s = e.s0 + best * EmbStep + along;
+                float u = lat > e.hi[best] ? lat - e.hi[best] : (lat < e.lo[best] ? e.lo[best] - lat : 0f);
+                float d = EmbFS(s, e.sa, e.sb) * EmbProfile(u);
+                if (d > 0f) return d;
             }
-            if (best < 0 || bd > 130f * 130f) return 0f;
-            float vx = p.X - embPos[best].X, vz = p.Z - embPos[best].Z;
-            float along = vx * embDir[best].X + vz * embDir[best].Z, lat = vx * embRgt[best].X + vz * embRgt[best].Z;
-            float s = embS0 + best * EmbStep + along;
-            float u = lat > embHi[best] ? lat - embHi[best] : (lat < embLo[best] ? embLo[best] - lat : 0f);
-            return EmbFS(s, embSa, embSb) * EmbProfile(u);
+            return 0f;
         }
 
         // ------------------------------------------------------------------ tick (called from BushTick, twice a second)
@@ -91,18 +114,17 @@ namespace TNBCY
             }
             if (!embReady)
             {
-                if (embTask == null || !embTask.IsCompleted) return;
-                if (embTask.IsFaulted) { GD.PrintErr("Embankment mask failed"); embGiveUp = true; EmbDropMesh(); return; }
-                if (embTex == null)
+                foreach (var e in embParts) if (e.task == null || !e.task.IsCompleted) return;
+                foreach (var e in embParts)
                 {
-                    var img = Image.CreateFromData(embW, embH, false, Image.Format.R8, embTask.Result);
-                    embTex = ImageTexture.CreateFromImage(img);
+                    if (e.task.IsFaulted) { GD.PrintErr("Embankment mask failed"); embGiveUp = true; EmbDropMesh(); return; }
+                    if (e.tex == null) e.tex = ImageTexture.CreateFromImage(Image.CreateFromData(e.w, e.h, false, Image.Format.R8, e.task.Result));
                 }
                 if (EmbApply())
                 {
                     embReady = true; embLast = Time.GetTicksMsec(); embPasses = 0;
                     EmbSink(); embPasses = 1;
-                    GD.Print("Embankment km " + EmbKmFrom + " to " + EmbKmTo + " ready");
+                    foreach (var e in embParts) GD.Print("Embankment km " + ((e.sa - EmbDatum) / 1000f).ToString("0.00") + " to " + ((e.sb - EmbDatum) / 1000f).ToString("0.00") + " ready");
                 }
                 else if (++embWait > 240) { GD.PrintErr("Embankment: ground not found"); embGiveUp = true; EmbDropMesh(); }
                 return;
@@ -114,21 +136,24 @@ namespace TNBCY
 
         void EmbDropMesh()
         {
-            if (embMesh != null && GodotObject.IsInstanceValid(embMesh)) embMesh.QueueFree();
-            embMesh = null;
+            foreach (var e in embParts)
+            {
+                foreach (var m in e.meshes) if (GodotObject.IsInstanceValid(m)) m.QueueFree();
+                e.meshes.Clear();
+            }
         }
 
         void EmbReset()
         {
-            EmbDropMesh();
-            embGraph = null; embBuilt = false; embReady = false; embN = 0; embTask = null; embTex = null; embApplied = null; embPlane = null;
+            EmbDropMesh(); embParts.Clear();
+            embGraph = null; embReady = false; embApplied = null; embPlane = null;
             embWait = 0; embPasses = 0; embSunk.Clear();
         }
 
         // finds the ground plane (its shader has the emb_mask hole test) and gives its material the mask; the lowered mesh shares that material
         bool EmbApply()
         {
-            if (embTex == null) return false;
+            if (embParts.Count == 0 || embParts[0].tex == null) return false;
             if (embPlane == null || !GodotObject.IsInstanceValid(embPlane))
             {
                 embPlane = null;
@@ -146,17 +171,23 @@ namespace TNBCY
             if (sm == null) return false;
             if (!ReferenceEquals(sm, embApplied))
             {
-                sm.SetShaderParameter("emb_mask", embTex);
-                sm.SetShaderParameter("emb_box", embBox);
+                for (int i = 0; i < embParts.Count; i++)
+                {
+                    string nr = i == 0 ? "" : "2";
+                    sm.SetShaderParameter("emb_mask" + nr, embParts[i].tex);
+                    sm.SetShaderParameter("emb_box" + nr, embParts[i].box);
+                    sm.SetShaderParameter("emb_on" + nr, 1f);
+                }
                 sm.SetShaderParameter("emb_thr", EmbThr / EmbDepth);
-                sm.SetShaderParameter("emb_on", 1f);
                 embApplied = sm;
             }
-            if (embMesh != null && GodotObject.IsInstanceValid(embMesh))
-            {
-                if (!ReferenceEquals(embMesh.MaterialOverride, sm)) embMesh.MaterialOverride = sm;
-                embMesh.Visible = true;
-            }
+            foreach (var e in embParts)
+                foreach (var m in e.meshes)
+                {
+                    if (!GodotObject.IsInstanceValid(m)) continue;
+                    if (!ReferenceEquals(m.MaterialOverride, sm)) m.MaterialOverride = sm;
+                    m.Visible = true;
+                }
             return true;
         }
 
@@ -164,27 +195,38 @@ namespace TNBCY
         void EmbBuild()
         {
             var rc = new RouteCentre(sc.Graph);
-            embSa = EmbKmFrom * 1000f + EmbDatum; embSb = EmbKmTo * 1000f + EmbDatum;
-            embS0 = embSa - EmbRamp - 6f; float s1 = embSb + EmbRamp + 6f;
-            if (rc.Total < s1 + 1f) { GD.Print("Embankment: the route is only " + rc.Total + " m long, skipped"); embGiveUp = true; return; }
-            int n = Mathf.CeilToInt((s1 - embS0) / EmbStep) + 1;
-            embN = n; embPos = new Vector3[n]; embDir = new Vector3[n]; embRgt = new Vector3[n];
+            var allPts = new List<Vector3>();
+            foreach (var ed in sc.Graph.Edges.Values) { if (ed == null || ed.Virtual) continue; allPts.AddRange(ed.Pts); }
+            foreach (var (sa, sb) in EmbPlan(rc))
+            {
+                if (embParts.Count >= EmbMaxParts) break;
+                var e = EmbBuildPart(rc, allPts, sa, sb);
+                if (e != null) embParts.Add(e);
+            }
+            if (embParts.Count == 0) embGiveUp = true;
+        }
+
+        EmbPart EmbBuildPart(RouteCentre rc, List<Vector3> allPts, float sa, float sb)
+        {
+            var e = new EmbPart { sa = sa, sb = sb, s0 = sa - EmbRamp - 6f };
+            float s1 = sb + EmbRamp + 6f;
+            if (rc.Total < s1 + 1f) { GD.Print("Embankment: the route is only " + rc.Total + " m long, stretch skipped"); return null; }
+            int n = Mathf.CeilToInt((s1 - e.s0) / EmbStep) + 1;
+            e.n = n; e.pos = new Vector3[n]; e.dir = new Vector3[n]; e.rgt = new Vector3[n];
             for (int k = 0; k < n; k++)
             {
-                float s = embS0 + k * EmbStep;
-                rc.At(s, out Vector3 p, out Vector3 d);
-                embPos[k] = p; embDir[k] = d; embRgt[k] = Right(d);
+                rc.At(e.s0 + k * EmbStep, out Vector3 p, out Vector3 d);
+                e.pos[k] = p; e.dir[k] = d; e.rgt[k] = Right(d);
             }
 
             // sideways extent of the tracks at every sample (the other main line is about 4.5 m away, the new tracks up to 26.5 m on the other side), then the level shoulder beyond it
-            var allPts = new List<Vector3>();
-            foreach (var ed in sc.Graph.Edges.Values) { if (ed == null || ed.Virtual) continue; allPts.AddRange(ed.Pts); }
             var lo0 = new float[n]; var hi0 = new float[n];
             for (int k = 0; k < n; k++)
             {
-                float lmin = 0f, lmax = 0f; Vector3 p0 = embPos[k], d0 = embDir[k], r0 = embRgt[k];
+                float lmin = 0f, lmax = 0f; Vector3 p0 = e.pos[k], d0 = e.dir[k], r0 = e.rgt[k];
                 for (int j = 0; j < allPts.Count; j++)
                 {
+                    if (Mathf.Abs(allPts[j].Z - p0.Z) > 60f) continue;
                     float vx = allPts[j].X - p0.X, vz = allPts[j].Z - p0.Z;
                     float al = vx * d0.X + vz * d0.Z; if (al < -8f || al > 8f) continue;
                     float lat = vx * r0.X + vz * r0.Z; if (lat < -EmbWin || lat > EmbWin) continue;
@@ -193,59 +235,59 @@ namespace TNBCY
                 }
                 lo0[k] = lmin; hi0[k] = lmax;
             }
-            embLo = new float[n]; embHi = new float[n];
+            e.lo = new float[n]; e.hi = new float[n];
             for (int k = 0; k < n; k++)
             {
                 float lmin = 0f, lmax = 0f;
                 for (int w = Mathf.Max(0, k - 5); w <= Mathf.Min(n - 1, k + 5); w++) { if (lo0[w] < lmin) lmin = lo0[w]; if (hi0[w] > lmax) lmax = hi0[w]; }
-                embLo[k] = lmin - EmbTop; embHi[k] = lmax + EmbTop;
+                e.lo[k] = lmin - EmbTop; e.hi[k] = lmax + EmbTop;
             }
 
-            // box of the mask texture (1 m per texel)
+            // box of the mask texture in metres; 1 m per texel, coarser only if a long stretch would not fit in 4096 texels
             float minX = 1e9f, minZ = 1e9f, maxX = -1e9f, maxZ = -1e9f;
             for (int k = 0; k < n; k++)
             {
-                minX = Mathf.Min(minX, embPos[k].X); maxX = Mathf.Max(maxX, embPos[k].X);
-                minZ = Mathf.Min(minZ, embPos[k].Z); maxZ = Mathf.Max(maxZ, embPos[k].Z);
+                minX = Mathf.Min(minX, e.pos[k].X); maxX = Mathf.Max(maxX, e.pos[k].X);
+                minZ = Mathf.Min(minZ, e.pos[k].Z); maxZ = Mathf.Max(maxZ, e.pos[k].Z);
             }
-            embW = Mathf.CeilToInt(maxX - minX + 2f * EmbMargin); embH = Mathf.CeilToInt(maxZ - minZ + 2f * EmbMargin);
-            if (embW > 4096 || embH > 4096 || embW < 8 || embH < 8) { GD.Print("Embankment: mask " + embW + " x " + embH + " is too big, skipped"); embGiveUp = true; return; }
-            embBox = new Vector4(minX - EmbMargin, minZ - EmbMargin, embW, embH);
+            float bw = maxX - minX + 2f * EmbMargin, bh = maxZ - minZ + 2f * EmbMargin;
+            e.cellX = Mathf.Max(1f, Mathf.Ceil(bw / 4096f)); e.cellZ = Mathf.Max(1f, Mathf.Ceil(bh / 4096f));
+            e.w = Mathf.CeilToInt(bw / e.cellX); e.h = Mathf.CeilToInt(bh / e.cellZ);
+            if (e.w < 8 || e.h < 8) return null;
+            e.box = new Vector4(minX - EmbMargin, minZ - EmbMargin, e.w * e.cellX, e.h * e.cellZ);
 
-            EmbBuildMesh();
+            for (int k0 = 0; k0 + 1 < n; k0 += 250) EmbBuildMesh(e, k0, Mathf.Min(n - 1, k0 + 250));    // 500 m pieces, so those out of view are not drawn
 
-            var posL = embPos; var rgtL = embRgt; var loL = embLo; var hiL = embHi;
-            int nL = embN, wL = embW, hL = embH; float s0L = embS0, saL = embSa, sbL = embSb, bxL = embBox.X, bzL = embBox.Y;
-            embTask = Task.Run(() => EmbMask(posL, rgtL, loL, hiL, nL, s0L, saL, sbL, bxL, bzL, wL, hL));
-            embBuilt = true;
+            e.task = Task.Run(() => EmbMask(e));
+            return e;
         }
 
         // the lowered ground: a strip along each side of the track, from 2 m under the shoulder out to 8 m beyond the end of the rise
-        void EmbBuildMesh()
+        void EmbBuildMesh(EmbPart e, int first, int last)
         {
             float uEnd = EmbSlope + EmbFlat + EmbBlend;
             float[] us = { -2f, 0f, EmbSlope * .5f, EmbSlope, EmbSlope + EmbFlat * .5f, EmbSlope + EmbFlat, EmbSlope + EmbFlat + EmbBlend * .25f, EmbSlope + EmbFlat + EmbBlend * .5f,
                            EmbSlope + EmbFlat + EmbBlend * .75f, uEnd, uEnd + 8f };
-            int m = us.Length;
+            int m = us.Length, cnt = last - first + 1;
             var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
             for (int side = 0; side < 2; side++)
             {
-                var pts = new Vector3[embN * m]; var nor = new Vector3[embN * m];
-                for (int k = 0; k < embN; k++)
+                var pts = new Vector3[cnt * m]; var nor = new Vector3[cnt * m];
+                for (int k = 0; k < cnt; k++)
                 {
-                    float s = embS0 + k * EmbStep, f = EmbFS(s, embSa, embSb);
+                    int i = first + k; float s = e.s0 + i * EmbStep, f = EmbFS(s, e.sa, e.sb);
                     for (int j = 0; j < m; j++)
                     {
                         float u = us[j];
-                        float lat = side == 0 ? embHi[k] + u : embLo[k] - u;
+                        float lat = side == 0 ? e.hi[i] + u : e.lo[i] - u;
                         float dep = f * EmbProfile(u);
                         float ddu = f * (EmbProfile(u + .4f) - EmbProfile(Mathf.Max(u - .4f, 0f))) / .8f;
-                        Vector3 p = embPos[k] + embRgt[k] * lat; p.Y = -.04f - dep;
-                        Vector3 nn = (side == 0 ? embRgt[k] : -embRgt[k]) * ddu + Vector3.Up;
+                        Vector3 p = e.pos[i] + e.rgt[i] * lat; p.Y = -.04f - dep;
+                        Vector3 nn = (side == 0 ? e.rgt[i] : -e.rgt[i]) * ddu + Vector3.Up;
                         pts[k * m + j] = p; nor[k * m + j] = nn.Normalized();
                     }
                 }
-                for (int k = 0; k + 1 < embN; k++)
+                for (int k = 0; k + 1 < cnt; k++)
                     for (int j = 0; j + 1 < m; j++)
                     {
                         int a = k * m + j, b = k * m + j + 1, c = (k + 1) * m + j + 1, d = (k + 1) * m + j;
@@ -253,8 +295,8 @@ namespace TNBCY
                         EmbTri(st, pts[a], pts[c], pts[d], nor[a], nor[c], nor[d]);
                     }
             }
-            embMesh = new MeshInstance3D { Mesh = st.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
-            AddChild(embMesh);
+            var mesh = new MeshInstance3D { Mesh = st.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+            AddChild(mesh); e.meshes.Add(mesh);
         }
 
         // one triangle that always faces up (clockwise seen from above is the front face in Godot); UV (-1,-1) tells the ground shader not to cut a hole in it
@@ -269,8 +311,10 @@ namespace TNBCY
         }
 
         // mask texture: the depth of the lowered ground / EmbDepth, as a byte (0 = normal ground). Made on a worker thread; it only reads the arrays it is given.
-        static byte[] EmbMask(Vector3[] pos, Vector3[] rgt, float[] lo, float[] hi, int n, float s0, float sa, float sb, float bx, float bz, int w, int h)
+        static byte[] EmbMask(EmbPart e)
         {
+            var pos = e.pos; var rgt = e.rgt; var lo = e.lo; var hi = e.hi;
+            int n = e.n, w = e.w, h = e.h; float s0 = e.s0, sa = e.sa, sb = e.sb, bx = e.box.X, bz = e.box.Y;
             var data = new byte[w * h];
             float uEnd = EmbSlope + EmbFlat + EmbBlend + 2f; const int sub = 4;
             for (int k = 0; k + 1 < n; k++)
@@ -287,7 +331,7 @@ namespace TNBCY
                         {
                             float dep = f * EmbProfile(u); if (dep < .004f) continue;
                             float lat = side == 0 ? h0 + u : l0 - u;
-                            int ix = (int)(p.X + rx * lat - bx), iz = (int)(p.Z + rz * lat - bz);
+                            int ix = (int)((p.X + rx * lat - bx) / e.cellX), iz = (int)((p.Z + rz * lat - bz) / e.cellZ);
                             if (ix < 0 || iz < 0 || ix >= w || iz >= h) continue;
                             int val = Mathf.Clamp(Mathf.RoundToInt(dep / EmbDepth * 255f), 1, 255);
                             int idx = iz * w + ix; if (val > data[idx]) data[idx] = (byte)val;
@@ -300,7 +344,8 @@ namespace TNBCY
         void EmbSink()
         {
             if (!embReady) return;
-            var zone = new Aabb(new Vector3(embBox.X, -60f, embBox.Y), new Vector3(embBox.Z, 120f, embBox.W));
+            var zones = new List<Aabb>();
+            foreach (var e in embParts) zones.Add(new Aabb(new Vector3(e.box.X, -60f, e.box.Y), new Vector3(e.box.Z, 120f, e.box.W)));
             int moved = 0;
             var list = new List<MultiMeshInstance3D>();
             foreach (Node ch in GetChildren()) { var m0 = ch as MultiMeshInstance3D; if (m0 != null) list.Add(m0); }
@@ -317,7 +362,7 @@ namespace TNBCY
                 if (ab.Size.LengthSquared() > .0001f)
                 {
                     var g = new Aabb(ab.Position + off, ab.Size);
-                    if (!g.Intersects(zone)) continue;
+                    if (!zones.Exists(z => g.Intersects(z))) continue;
                 }
                 int cnt = mm.InstanceCount;
                 for (int i = 0; i < cnt; i++)

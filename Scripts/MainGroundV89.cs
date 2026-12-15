@@ -30,6 +30,9 @@ uniform sampler2D emb_mask : filter_linear, repeat_disable;
 uniform vec4 emb_box = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float emb_on = 0.0;
 uniform float emb_thr = 0.04;
+uniform sampler2D emb_mask2 : filter_linear, repeat_disable;
+uniform vec4 emb_box2 = vec4(0.0, 0.0, 1.0, 1.0);
+uniform float emb_on2 = 0.0;
 varying vec3 wp;
 varying flat float ga;
 varying flat float da;
@@ -45,6 +48,12 @@ void fragment() {
         vec2 eq = (wp.xz - emb_box.xy) / emb_box.zw;
         if (eq.x > 0.0 && eq.y > 0.0 && eq.x < 1.0 && eq.y < 1.0) {
             if (textureLod(emb_mask, eq, 0.0).r > emb_thr) { discard; }
+        }
+    }
+    if (emb_on2 > 0.5 && UV.x > -0.5) {
+        vec2 eq2 = (wp.xz - emb_box2.xy) / emb_box2.zw;
+        if (eq2.x > 0.0 && eq2.y > 0.0 && eq2.x < 1.0 && eq2.y < 1.0) {
+            if (textureLod(emb_mask2, eq2, 0.0).r > emb_thr) { discard; }
         }
     }
     vec2 p = wp.xz;
