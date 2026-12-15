@@ -1,0 +1,14 @@
+SCENERY RULES for TNBCY (read this before adding any scenery)
+
+1. Scenery goes only BESIDE the tracks, around stations and along the lines. It is never spread over the whole ground.
+   Covering empty ground with objects is wasted work: it costs memory and frame time and nobody sees it.
+2. In code, every spot goes through one test (see SoFree in Scripts/MainSecOldWalls.cs):
+   - it lies within 60 m of a track (SoBesideTrack), or is part of a station;
+   - it keeps its distance from the tracks (walls 6.2 m, roads 7 m, hedges 3.8 m), platforms, level crossings, the foot-over-bridge stairs and the other scenery;
+   - it is not on the lowered ground of the embankment unless it is placed at the ground height there (EmbDepthAt).
+3. Make it cheap: one mesh per kind, placed with MultiMesh (MM helper), cut into small groups with a visibility range (walls 700 m, lamps 500 m, tufts 160 m, road pieces 900 m).
+4. Poles, lamps and other single objects must stand on the ground. On the embankment the ground is lowered, so the embankment code lowers them (MainEmbankLook.cs).
+5. Wrap every new step in try / catch so a fault leaves the old scene as it was.
+6. A new build needs a new version: VERSION.txt, release_notes.txt, Scripts/Updater.cs (ApkVersion) and export_presets.cfg (version/code and version/name). Check main first: another session may have taken the number.
+
+What Secunderabad has (v5.148): cream boundary walls (MainBoundaryWall.cs), old brick walls with weeds, a service road with kerbs and lines, and street lamps (MainSecOldWalls.cs).
