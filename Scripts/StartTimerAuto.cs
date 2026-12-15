@@ -5,61 +5,106 @@ using System.Diagnostics;
 namespace TNBCY
 {
     // Temporary test (autoload): how long the drive takes to build, and which parts of Main take that time.
-    // The game menu and the drive are the same Main node, so the timer starts when the menu is hidden (Play pressed) and not when Main is added.
+    // The game menu and the drive are the same Main node, so the timer starts when the menu is hidden (a drive is started).
     // While the drive is building, about every 30 ms it notes which method of Main is adding objects, and gives the time since the
     // last note to that method. So the figures are estimates. Nothing in the game is changed.
-    // The result is shown once on the drive screen (top, near the middle). To remove: delete this file and its line in project.godot.
+    // v2: no longer depends on seeing Main being added. Every frame it looks for Main and its menu itself, and a small status line at the top
+    // shows how far it got: M = Main found, F = menu found, H = menu has been shown, then the state (waiting / timing / done).
+    // The result is shown once on the drive screen. To remove: delete this file and its line in project.godot.
     public partial class StartTimerAuto : Node
     {
         readonly Dictionary<string, double> parts = new Dictionary<string, double>();
         Node mainNode;                 // the Main node of this run (menu and drive live in it)
-        Node main;                     // set only while a drive is being timed
+        FrontEnd front;                // its menu
         ulong begin, last;
         int frames;
-        bool homeSeen;
-        CanvasLayer layer;
+        bool homeSeen, timing, done;
+        string state = "start", shown = "";
+        CanvasLayer layer, statusLayer;
+        Label status;
 
         public override void _Ready()
         {
-            SetProcess(false);
             GetTree().NodeAdded += OnAdded;
+            statusLayer = new CanvasLayer { Layer = 102 };
+            AddChild(statusLayer);
+            status = new Label { Position = new Vector2(640f, 0f), MouseFilter = Control.MouseFilterEnum.Ignore };
+            status.AddThemeFontSizeOverride("font_size", 14);
+            status.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 1f));
+            status.AddThemeConstantOverride("outline_size", 6);
+            statusLayer.AddChild(status);
         }
 
         public override void _ExitTree() { GetTree().NodeAdded -= OnAdded; }
 
+        // while timing: note which method of Main is adding objects
         void OnAdded(Node n)
         {
-            if (n is Main)
-            {
-                Close();
-                mainNode = n; main = null; homeSeen = false;
-                SetProcess(false);
-                return;
-            }
-            if (n is FrontEnd fe && mainNode != null)
-            {
-                homeSeen = fe.Visible;
-                fe.VisibilityChanged += () => OnHome(fe);
-                return;
-            }
-            if (main == null) return;
+            if (!timing) return;
             ulong now = Time.GetTicksUsec();
             if (now - last < 30000) return;
             Add(Caller(n), (now - last) / 1e6);
             last = Time.GetTicksUsec();
         }
 
-        // The menu showing means a drive may start next. The menu hiding (after it was shown) means Play was pressed: start timing.
-        void OnHome(FrontEnd fe)
+        static FrontEnd FindFront(Node n)
         {
-            if (!GodotObject.IsInstanceValid(fe)) return;
-            if (fe.Visible) { homeSeen = true; return; }
-            if (!homeSeen || mainNode == null || !GodotObject.IsInstanceValid(mainNode)) return;
-            homeSeen = false;
+            foreach (var c in n.GetChildren())
+            {
+                if (c is FrontEnd f) return f;
+                var r = FindFront(c);
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        void OnVis()
+        {
+            if (front == null || !GodotObject.IsInstanceValid(front)) return;
+            if (front.Visible) { homeSeen = true; done = false; if (!timing) state = "waiting"; return; }
+            if (homeSeen && !timing && !done) StartTiming();
+        }
+
+        void StartTiming()
+        {
             Close();
-            main = mainNode; parts.Clear(); frames = 0;
+            timing = true; homeSeen = false;
+            parts.Clear(); frames = 0; state = "timing";
             begin = last = Time.GetTicksUsec();
-            SetProcess(true);
+        }
+
+        public override void _Process(double delta)
+        {
+            if (mainNode == null || !GodotObject.IsInstanceValid(mainNode))
+            {
+                Close();
+                mainNode = GetTree().CurrentScene is Main ? GetTree().CurrentScene : null;
+                front = null; homeSeen = false; timing = false; done = false; state = "start";
+            }
+            if (mainNode != null && (front == null || !GodotObject.IsInstanceValid(front)))
+            {
+                front = FindFront(mainNode);
+                if (front != null)
+                {
+                    homeSeen = front.Visible; state = "waiting";
+                    front.VisibilityChanged += OnVis;
+                }
+            }
+            if (front != null && GodotObject.IsInstanceValid(front))
+            {
+                // backup, in case the change signal is missed: the menu going from shown to hidden means a drive is starting
+                if (front.Visible) { if (!homeSeen) homeSeen = true; if (done) { done = false; state = "waiting"; } }
+                else if (homeSeen && !timing && !done) StartTiming();
+            }
+            if (timing && ++frames >= 10)          // the first frames still build the track around the start
+            {
+                double total = (Time.GetTicksUsec() - begin) / 1e6;
+                Add("after the last object", (Time.GetTicksUsec() - last) / 1e6);
+                timing = false; done = true; state = "done " + total.ToString("0.0") + "s";
+                Show(total);
+            }
+            string text = "tmr M" + (mainNode != null ? "1" : "0") + " F" + (front != null ? "1" : "0") + " H" + (homeSeen ? "1" : "0") + " " + state;
+            if (text != shown) { shown = text; status.Text = text; }
         }
 
         void Add(string key, double seconds)
@@ -85,18 +130,6 @@ namespace TNBCY
             int top = names.Count - 1;
             if (names[top] == "_Ready" && top > 0) top--;
             return top > 0 ? names[top] + " > " + names[top - 1] : names[top];
-        }
-
-        public override void _Process(double delta)
-        {
-            if (main == null) { SetProcess(false); return; }
-            if (!GodotObject.IsInstanceValid(main)) { main = null; return; }
-            if (++frames < 10) return;          // the first frames still build the track around the start
-            double total = (Time.GetTicksUsec() - begin) / 1e6;
-            Add("after the last object", (Time.GetTicksUsec() - last) / 1e6);
-            main = null;
-            SetProcess(false);
-            Show(total);
         }
 
         void Show(double total)

@@ -1,2 +1,2 @@
-TNBCY v5.149 / APK 193
-Moula Ali looks real: weathered cement walls and sheds with rain streaks, moss and grass; an old rain-stained water tank with grass growing on it; a second foot over bridge, and both bridges now have real steps, hand rails and roofs. Every platform end is now a smooth slope instead of three blocky steps.
+TNBCY v5.150 / APK 194
+Test build: the start-up timer now finds the menu by itself and shows a small status line at the top (tmr M F H and the state), then the list of where the start-up time goes. Nothing else changes.
