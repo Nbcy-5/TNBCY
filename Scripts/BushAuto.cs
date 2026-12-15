@@ -4,6 +4,7 @@ namespace TNBCY
 {
     // v5.116: tiny autoload node, the same idea as FarFix. Twice a second it asks the game screen (Main) to place the hedge bushes (MainBushes.cs).
     // Does nothing once they are placed, and any fault is caught, so it can never stop the game.
+    // v5.146: also calls EmbExtraTick (MainEmbankLook.cs): earth slope, poles on the ground, bushes on the slope.
     public partial class BushAuto : Node
     {
         double acc;
@@ -20,7 +21,7 @@ namespace TNBCY
                 var m = tree.CurrentScene as Main;
                 if (m == null && tree.Root != null)
                     foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
-                if (m != null) { m.BushTick(); m.TsbTick(); }
+                if (m != null) { m.BushTick(); m.TsbTick(); m.EmbExtraTick(); }
             }
             catch (System.Exception ex) { GD.PrintErr("BushAuto: " + ex.Message); }
         }
