@@ -5,15 +5,18 @@ using System.Diagnostics;
 namespace TNBCY
 {
     // Temporary test (autoload): how long the drive takes to build, and which parts of Main take that time.
-    // While Main is starting, about every 30 ms it notes which method of Main is adding objects, and gives the time since the
+    // The game menu and the drive are the same Main node, so the timer starts when the menu is hidden (Play pressed) and not when Main is added.
+    // While the drive is building, about every 30 ms it notes which method of Main is adding objects, and gives the time since the
     // last note to that method. So the figures are estimates. Nothing in the game is changed.
-    // The result is shown once on the drive screen. To remove: delete this file and its line in project.godot.
+    // The result is shown once on the drive screen (top, near the middle). To remove: delete this file and its line in project.godot.
     public partial class StartTimerAuto : Node
     {
         readonly Dictionary<string, double> parts = new Dictionary<string, double>();
-        Node main;
+        Node mainNode;                 // the Main node of this run (menu and drive live in it)
+        Node main;                     // set only while a drive is being timed
         ulong begin, last;
         int frames;
+        bool homeSeen;
         CanvasLayer layer;
 
         public override void _Ready()
@@ -29,9 +32,14 @@ namespace TNBCY
             if (n is Main)
             {
                 Close();
-                main = n; parts.Clear(); frames = 0;
-                begin = last = Time.GetTicksUsec();
-                SetProcess(true);
+                mainNode = n; main = null; homeSeen = false;
+                SetProcess(false);
+                return;
+            }
+            if (n is FrontEnd fe && mainNode != null)
+            {
+                homeSeen = fe.Visible;
+                fe.VisibilityChanged += () => OnHome(fe);
                 return;
             }
             if (main == null) return;
@@ -39,6 +47,19 @@ namespace TNBCY
             if (now - last < 30000) return;
             Add(Caller(n), (now - last) / 1e6);
             last = Time.GetTicksUsec();
+        }
+
+        // The menu showing means a drive may start next. The menu hiding (after it was shown) means Play was pressed: start timing.
+        void OnHome(FrontEnd fe)
+        {
+            if (!GodotObject.IsInstanceValid(fe)) return;
+            if (fe.Visible) { homeSeen = true; return; }
+            if (!homeSeen || mainNode == null || !GodotObject.IsInstanceValid(mainNode)) return;
+            homeSeen = false;
+            Close();
+            main = mainNode; parts.Clear(); frames = 0;
+            begin = last = Time.GetTicksUsec();
+            SetProcess(true);
         }
 
         void Add(string key, double seconds)
