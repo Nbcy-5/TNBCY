@@ -10,6 +10,7 @@ namespace TNBCY
     //  - a buffer stop at the end of the Down tail and of the Up tail behind the start throat,
     //  - a stabled ICF rake on the first and a stabled LHB rake on the second coach track (scenery only, not part of the timetable),
     //  - a water tank on legs at the far end of platform 1.
+    // v5.149: walls, tank and sheds are weathered (MainMoulaliLook.cs); two foot over bridges with real steps.
     // Built once, twice a second tick (MlyTick is called from NtTick). Everything is inside try / catch, so a fault here can never stop the game.
     public partial class Main
     {
@@ -64,65 +65,17 @@ namespace TNBCY
             mi.VisibilityRangeEnd = 1800f;
         }
 
-        void MlyWalls()
-        {
-            float wz0 = MlyZ0 + 150f, wz1 = MlyZ1 - 120f, len = wz0 - wz1, cz = (wz0 + wz1) * .5f;
-            MlyBox(new Vector3(-268.5f, 1.5f, cz), new Vector3(.3f, 3.0f, len), MlyCement);       // behind platform 1 (west)
-            MlyBox(new Vector3(-221.2f, 1.8f, cz), new Vector3(.3f, 3.6f, len), MlyCement);       // behind platform 2 (east)
-        }
-
-        void MlyFootbridge()
-        {
-            float zf = (MlyZ0 + MlyZ1) * .5f, xW = -261.5f, xE = -228.2f, deckY = 6.6f, platTop = 1.44f;
-            float cx = (xW + xE) * .5f, span = xE - xW + 3.6f;
-            var conc = new Color(.58f, .57f, .54f); var steel = new Color(.30f, .32f, .35f); var roof = new Color(.20f, .34f, .52f);
-            MlyBox(new Vector3(cx, deckY, zf), new Vector3(span, .35f, 3.2f), conc);                    // deck
-            MlyBox(new Vector3(cx, deckY + .75f, zf - 1.5f), new Vector3(span, 1.0f, .1f), steel);      // rails
-            MlyBox(new Vector3(cx, deckY + .75f, zf + 1.5f), new Vector3(span, 1.0f, .1f), steel);
-            MlyBox(new Vector3(cx, deckY + 3.1f, zf), new Vector3(span, .15f, 4.0f), roof);             // roof
-            for (float x = xW - 1.5f; x <= xE + 1.6f; x += 9f)
-            {
-                MlyBox(new Vector3(x, deckY + 1.6f, zf - 1.7f), new Vector3(.15f, 3.0f, .15f), steel);   // roof posts
-                MlyBox(new Vector3(x, deckY + 1.6f, zf + 1.7f), new Vector3(.15f, 3.0f, .15f), steel);
-            }
-            foreach (float px in new[] { xW, xE })
-            {
-                MlyBox(new Vector3(px, deckY * .5f, zf - 1.3f), new Vector3(.5f, deckY, .5f), conc);    // columns on the platform
-                MlyBox(new Vector3(px, deckY * .5f, zf + 1.3f), new Vector3(.5f, deckY, .5f), conc);
-                foreach (float sg in new[] { 1f, -1f })                                                  // a stair down each way along the platform
-                {
-                    float run = 14f, rise = deckY - platTop, ang = Mathf.Atan2(rise, run), len = Mathf.Sqrt(run * run + rise * rise);
-                    MlyBox(new Vector3(px, (deckY + platTop) * .5f, zf + sg * (1.6f + run * .5f)), new Vector3(2.4f, .25f, len), conc, sg * ang);
-                }
-            }
-        }
-
         // an open-fronted shed: back wall, two end walls, a roof that overhangs the open front, and columns along the front. zA is the end nearer Secunderabad (larger z).
         void MlyShed(float xBack, float xFront, float zA, float zB, float h, Color wallC, Color roofC)
         {
             float cx = (xBack + xFront) * .5f, w = Mathf.Abs(xFront - xBack), len = zA - zB, cz = (zA + zB) * .5f;
             float outDir = xFront > xBack ? 1f : -1f;
-            MlyBox(new Vector3(xBack, h * .5f, cz), new Vector3(.4f, h, len), wallC);
-            MlyBox(new Vector3(cx, h * .5f, zA), new Vector3(w, h, .4f), wallC);
-            MlyBox(new Vector3(cx, h * .5f, zB), new Vector3(w, h, .4f), wallC);
+            var wm = MlyWeather(wallC, 1.3f);
+            MlyBoxM(new Vector3(xBack, h * .5f, cz), new Vector3(.4f, h, len), wm);
+            MlyBoxM(new Vector3(cx, h * .5f, zA), new Vector3(w, h, .4f), wm);
+            MlyBoxM(new Vector3(cx, h * .5f, zB), new Vector3(w, h, .4f), wm);
             MlyBox(new Vector3(cx + outDir * .6f, h + .1f, cz), new Vector3(w + 1.2f, .25f, len + .8f), roofC);
-            for (float z = zA - 5f; z > zB + 2f; z -= 15f) MlyBox(new Vector3(xFront, h * .5f, z), new Vector3(.35f, h, .35f), wallC);
-        }
-
-        // a round tank on a steel stand, beyond the far end of platform 1 and clear of the rails
-        void MlyTank()
-        {
-            float x = -262f, z = -7735f;
-            var leg = new Color(.38f, .36f, .34f); var tankC = new Color(.50f, .52f, .55f); var capC = new Color(.34f, .36f, .38f);
-            foreach (float dx in new[] { -2.6f, 2.6f })
-                foreach (float dz in new[] { -2.6f, 2.6f })
-                    MlyBox(new Vector3(x + dx, 4.5f, z + dz), new Vector3(.4f, 9f, .4f), leg);
-            MlyBox(new Vector3(x, 9.2f, z), new Vector3(6.4f, .4f, 6.4f), leg);
-            var body = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 3.2f, BottomRadius = 3.2f, Height = 5f, RadialSegments = 24 }, MaterialOverride = Mat(tankC) };
-            AddChild(body); body.Position = new Vector3(x, 11.9f, z); body.VisibilityRangeEnd = 2000f;
-            var cap = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.1f, BottomRadius = 3.4f, Height = 1.2f, RadialSegments = 24 }, MaterialOverride = Mat(capC) };
-            AddChild(cap); cap.Position = new Vector3(x, 15.0f, z); cap.VisibilityRangeEnd = 2000f;
-            MlyBox(new Vector3(x + 3.4f, 5.5f, z), new Vector3(.15f, 11f, .8f), leg);       // ladder
+            for (float z = zA - 5f; z > zB + 2f; z -= 15f) MlyBoxM(new Vector3(xFront, h * .5f, z), new Vector3(.35f, h, .35f), wm);
         }
 
         // a rake of coaches standing still near the buffer stop at the end of the edge
