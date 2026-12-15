@@ -1,2 +1,2 @@
-TNBCY v5.148 / APK 192
-Secunderabad: old brick walls with weeds and wall grass, a service road with street lamps, all beside the tracks only. New SCENERY_RULES.txt.
+TNBCY v5.149 / APK 193
+Moula Ali looks real: weathered cement walls and sheds with rain streaks, moss and grass; an old rain-stained water tank with grass growing on it; a second foot over bridge, and both bridges now have real steps, hand rails and roofs. Every platform end is now a smooth slope instead of three blocky steps.
