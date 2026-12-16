@@ -15,15 +15,17 @@ namespace TNBCY
     //    (so season, rain, mud and colour match) fills the hole. The mesh marks its vertices with UV (-1,-1), so the shader never cuts a hole in it.
     //  - Trees, bushes, rocks and grass already placed in that area (MultiMeshes) are moved down with the ground, and the new bushes of MainBushes.cs are placed at the ground height.
     //    The route tiles (MainTiles.cs) take far pieces out of the scene, so the pieces held by the tiles are sunk too (they are found through tlsTiles).
+    // v5.149: the first stretch now starts where the Secunderabad yard and its old walls and road end (EmbYardExit: the platform end + 1000 m) and runs to km 5.0,
+    //    so the line from the yard to km 3 (and on) stands on the embankment too. If the yard end is not found, it starts at km 2.6 as before.
     // Started from BushTick (the tiny autoload BushAuto calls it twice a second). Every step is inside try / catch: if anything fails, the ground stays as it was.
     public partial class Main
     {
-        const float EmbKmFrom = 2.6f, EmbKmTo = 5.0f, EmbDatum = 765f;
+        const float EmbKmFrom = 2.6f, EmbKmTo = 5.0f, EmbDatum = 765f, EmbYardGap = 1000f;
         const float EmbRamp = 70f, EmbStep = 2f;
         const float EmbDepth = 1.1f, EmbTop = 5.2f, EmbSlope = 2.6f, EmbFlat = 38f, EmbBlend = 40f, EmbThr = .04f;
         const float EmbWin = 36f, EmbMargin = 120f;      // sideways reach of the tracks that are measured; extra ground around the stretch for the mask texture
 
-        // v5.145: the embankment is a list of stretches: km 2.6-5.0, and from the end of the Charlapalli yard (node D6200) up to the Ghatkesar platforms.
+        // v5.145: the embankment is a list of stretches: from the Secunderabad yard end to km 5.0, and from the end of the Charlapalli yard (node D6200) up to the Ghatkesar platforms.
         // NOTE FOR FUTURE TRACKS: inside a stretch, every new loop or extra track within EmbWin (36 m) of the Down main is picked up automatically.
         // A track further out needs a bigger EmbWin; a new part of the route needs one more line in EmbPlan.
         sealed class EmbPart
@@ -40,9 +42,36 @@ namespace TNBCY
         MeshInstance3D embPlane; ShaderMaterial embApplied;
         readonly HashSet<ulong> embSunk = new HashSet<ulong>();
 
+        // the distance along the Down main where the Secunderabad yard, its cream and brick walls and its road are behind us (-1 if the station is not found)
+        float EmbYardExit(RouteCentre rc)
+        {
+            try
+            {
+                TStation stn = null;
+                foreach (var st in sc.Graph.Stations)
+                    if (st != null && st.Edge != null && !st.Edge.Virtual && RTIsSec(st) && st.Edge.Id == "d0") { stn = st; break; }
+                if (stn == null) return -1f;
+                float lo, b0, b1; SbmPlan(stn, out lo, out b0, out b1);
+                Vector3 pe = stn.Edge.PosAt(Mathf.Min(b1, stn.Edge.Length)); pe.Y = 0f;
+                float best = 1e30f, bs = 0f;
+                for (float s = 0f; s < rc.Total; s += 5f)
+                {
+                    rc.At(s, out Vector3 p, out Vector3 d);
+                    float dx = p.X - pe.X, dz = p.Z - pe.Z, d2 = dx * dx + dz * dz;
+                    if (d2 < best) { best = d2; bs = s; }
+                }
+                if (best > 20f * 20f) return -1f;
+                return bs + EmbYardGap;
+            }
+            catch (System.Exception ex) { GD.PrintErr("Embankment yard exit: " + ex.Message); return -1f; }
+        }
+
         List<(float sa, float sb)> EmbPlan(RouteCentre rc)
         {
-            var list = new List<(float, float)> { (EmbKmFrom * 1000f + EmbDatum, EmbKmTo * 1000f + EmbDatum) };
+            float from = EmbKmFrom * 1000f + EmbDatum;
+            float yard = EmbYardExit(rc);
+            if (yard > 0f && yard < from - 300f) from = yard;
+            var list = new List<(float, float)> { (from, EmbKmTo * 1000f + EmbDatum) };
             float chz = rc.NodeS("D6200");            // the loops have joined the two main lines again here
             float gt = rc.Total - 460f;               // stops short of the Ghatkesar platforms (620 m long, at the end of the line)
             if (chz > 0f && gt > chz + 500f) list.Add((chz + 20f, gt));
