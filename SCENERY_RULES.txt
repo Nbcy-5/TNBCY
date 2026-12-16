@@ -1,6 +1,6 @@
 SCENERY RULES for TNBCY (read this before adding any scenery)
 
-1. Scenery goes only BESIDE the tracks, around stations and along the lines. It is never spread over the whole ground.
+1. Scenery goes only BESIDE the tracks, around stations and along the lines, and in the building areas next to them. It is never spread over the whole ground.
    Covering empty ground with objects is wasted work: it costs memory and frame time and nobody sees it.
 2. In code, every spot goes through one test (see SoFree in Scripts/MainSecOldWalls.cs and SfFree in Scripts/MainSecFences.cs):
    - it lies within 60 m of a track (SoBesideTrack), or is part of a station;
@@ -8,12 +8,14 @@ SCENERY RULES for TNBCY (read this before adding any scenery)
    - it is not on the lowered ground of the embankment unless it is placed at the ground height there (EmbDepthAt).
 3. Make it cheap: one mesh per kind, placed with MultiMesh (MM helper), cut into small groups with a visibility range (walls 700 m, fences 600 m, lamps 500 m, tufts 160 m, road pieces 900 m).
    Wire panels are flat quads drawn as wire by a shader (MainSecFences.cs), not real wires.
-4. Poles, lamps and other single objects must stand on the ground. On the embankment the ground is lowered, so the embankment code lowers them (MainEmbankLook.cs).
+4. Poles, lamps and other single objects must stand on the ground. On the embankment the ground is lowered, so the embankment code lowers them (MainEmbankLook.cs); roads and lamps in the building areas follow it themselves.
 5. Wrap every new step in try / catch so a fault leaves the old scene as it was.
-6. A new build needs a new version: VERSION.txt, release_notes.txt, Scripts/Updater.cs (ApkVersion) and export_presets.cfg (version/code and version/name). Check main first: another session may have taken the number.
+6. A new build needs a new version: VERSION.txt, release_notes.txt, Scripts/Updater.cs (ApkVersion) and export_presets.cfg (version/code and version/name). Check main first: another session may have taken the number, and check it again when the work is finished.
 7. Anything that must look like the ground (the embankment slope, a verge, a dirt road) takes its colour from the ground shader's own textures, never from a separate colour, and fades out at its edges (see MainEmbankBlend.cs).
+8. NEVER BETWEEN TRACKS: a wall, fence, road or lamp may stand beside the tracks (also around a station), but never with tracks on both sides of it.
+   Every piece goes through ScnBetweenTracks (Scripts/MainScnRules.cs): no track may lie on its outer side within 60 m, and none closer than 2.5 m inside.
+9. Street lamps are placed with ScnSpawnLamps (MainScnRules.cs): the head glows at night, and the lamp joins rzLamps, so the game's real night lights shine from the nearest ones. Every new lamp must use it.
 
-What Secunderabad has (v5.149): cream boundary walls (MainBoundaryWall.cs), old brick walls with weeds, a service road with kerbs and lines and street lamps (MainSecOldWalls.cs),
-and nine kinds of walls and fences from the platform end to the km 3 post (MainSecFences.cs): green hexagonal mesh, blue and black welded mesh with Y posts and razor wire (the black one with a kerb and walkway),
-new red brick (also as a low wall under mesh), old dark brick (whole and broken), grey concrete with barbed wire, and black mesh on an old brick plinth.
+What Secunderabad has (v5.154): cream boundary walls (MainBoundaryWall.cs), old brick walls with weeds, a service road with kerbs and lines and street lamps (MainSecOldWalls.cs),
+nine kinds of walls and fences from the platform end to the km 3 post (MainSecFences.cs), and streets with lanes and street lamps in the building areas (houses, flats, shops) up to the km 2.5 post (MainScnRules.cs).
 The embankment (MainEmbank.cs) starts 1000 m past the Secunderabad platform end and runs to km 5.0.

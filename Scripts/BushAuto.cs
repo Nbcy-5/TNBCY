@@ -7,6 +7,7 @@ namespace TNBCY
     // v5.146: also calls EmbExtraTick (MainEmbankLook.cs): poles on the ground, bushes on the slope.
     // v5.148: also calls SecOldTick (MainSecOldWalls.cs): old brick walls, road and street lamps at Secunderabad.
     // v5.149: also calls EmbLook2Tick (MainEmbankBlend.cs, before EmbExtraTick) and SecFenceTick (MainSecFences.cs).
+    // v5.154: also calls ScnTick (MainScnRules.cs): the between-the-tracks rule, streets and lamps in the building areas, night lights.
     public partial class BushAuto : Node
     {
         double acc;
@@ -23,7 +24,7 @@ namespace TNBCY
                 var m = tree.CurrentScene as Main;
                 if (m == null && tree.Root != null)
                     foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
-                if (m != null) { m.BushTick(); m.TsbTick(); m.EmbLook2Tick(); m.EmbExtraTick(); m.SecOldTick(); m.SecFenceTick(); }
+                if (m != null) { m.BushTick(); m.TsbTick(); m.EmbLook2Tick(); m.EmbExtraTick(); m.SecOldTick(); m.SecFenceTick(); m.ScnTick(); }
             }
             catch (System.Exception ex) { GD.PrintErr("BushAuto: " + ex.Message); }
         }

@@ -7,10 +7,11 @@ namespace TNBCY
     // SCENERY RULE (also in SCENERY_RULES.txt): scenery stands only BESIDE the tracks and the station, never over the whole ground (that would be wasted work).
     // Everything here is placed along the main line, past the ends of the cream boundary walls of MainBoundaryWall.cs, and every spot is tested with SoFree:
     //   - it must lie within SoBesideTrack (60 m) of a track, and the wall must keep 6.2 m from every track (the road 7 m);
-    //   - it keeps away from the cream walls, level crossings, platforms, the foot-over-bridge stairs and the embankment.
+    //   - it keeps away from the cream walls, level crossings, platforms, the foot-over-bridge stairs and the embankment;
+    //   - v5.154: it never stands BETWEEN tracks (ScnBetweenTracks in MainScnRules.cs): no track may lie on its outer side.
     //  - Brick wall: 10 m pieces, red-brown brick courses in many shades, damp green base, soot on top, patches of old lime plaster, moss and stains, piers and a worn coping.
     //    About 1 piece in 6 is a broken wall (jagged top), and some pieces are missing. Wall grass: tufts of weeds on top of the wall, in cracks on the face and along the foot.
-    //  - Road: a 6 m asphalt service road with kerbs and worn white lines runs outside the wall, with a street lamp every 30 m.
+    //  - Road: a 6 m asphalt service road with kerbs and worn white lines runs outside the wall, with a street lamp every 30 m (v5.154: the lamps glow at night, see ScnSpawnLamps).
     //  - All of it is instanced (MultiMesh) with a visibility range, so it costs very little. Every step is inside try / catch: if something fails, the earlier scene stays.
     // Started by BushAuto (SecOldTick, twice a second) once the boundary walls and their trees exist.
     public partial class Main
@@ -18,8 +19,8 @@ namespace TNBCY
         const float SoBesideTrack = 60f;
         static readonly float[] SoBrokenH = { 2.30f, 2.30f, 2.02f, 1.34f, .72f, .95f, 1.58f, 2.12f, 2.30f, 2.30f };
         bool soDone; object soGraph; int soWait;
-        ArrayMesh soWallMesh, soBrokenMesh, soLampMesh, soTuftMesh;
-        StandardMaterial3D soWallMat, soRoadMat, soGrassMat, soLampMat;
+        ArrayMesh soWallMesh, soBrokenMesh, soTuftMesh;
+        StandardMaterial3D soWallMat, soRoadMat, soGrassMat;
         readonly List<Node> soNodes = new List<Node>();
 
         internal void SecOldTick()
@@ -36,7 +37,7 @@ namespace TNBCY
         void SoClear()
         {
             foreach (var n in soNodes) if (n != null && GodotObject.IsInstanceValid(n)) n.QueueFree();
-            soNodes.Clear();
+            soNodes.Clear(); scnLampsSo.Clear();
         }
 
         // ------------------------------------------------------------------ meshes
@@ -102,19 +103,6 @@ namespace TNBCY
             });
         }
 
-        // a street lamp: local x = away from the track, the arm reaches over the road
-        static ArrayMesh SoMakeLamp()
-        {
-            return BuildMesh(sf =>
-            {
-                Color steel = new Color(.16f, .17f, .18f), conc = new Color(.48f, .46f, .43f), lamp = new Color(.85f, .82f, .68f);
-                SoBox(sf, -.15f, .15f, 0f, .45f, -.15f, .15f, conc);
-                SoBox(sf, -.06f, .06f, .45f, 6.6f, -.06f, .06f, steel);
-                SoBox(sf, -.05f, 1.75f, 6.5f, 6.6f, -.04f, .04f, steel);
-                SoBox(sf, 1.35f, 1.95f, 6.36f, 6.5f, -.15f, .15f, lamp);
-            });
-        }
-
         // ------------------------------------------------------------------ road
         static Vector3 SoPt(Vector3 p, Vector3 a, float off, float y) { return new Vector3(p.X + a.X * off, y, p.Z + a.Z * off); }
 
@@ -159,8 +147,9 @@ namespace TNBCY
         }
 
         // ------------------------------------------------------------------ placing
-        // the one test every spot goes through: beside a track (within SoBesideTrack), but clear of tracks, walls, crossings, platforms, the footbridge and the embankment
-        bool SoFree(Vector3 p, float trackMin, float wallMin, float xingR, List<TEdge> near, List<Vector3> xings)
+        // the one test every spot goes through: beside a track (within SoBesideTrack), but clear of tracks, walls, crossings, platforms, the footbridge and the embankment,
+        // and never between tracks (away = out of the railway, along = along the piece)
+        bool SoFree(Vector3 p, float trackMin, float wallMin, float xingR, List<TEdge> near, List<Vector3> xings, Vector3 away, Vector3 along)
         {
             p.Y = 0f;
             if (!BwlClear(p, trackMin, near)) return false;
@@ -169,6 +158,7 @@ namespace TNBCY
             if (PfFobZone(p)) return false;
             foreach (var f in fxPlat) { float ex = f.X - p.X, ez = f.Z - p.Z; if (ex * ex + ez * ez < 64f) return false; }
             if (EmbDepthAt(p) > .003f) return false;
+            if (ScnBetweenTracks(p, away, along, 60f)) return false;
             return true;
         }
 
@@ -227,11 +217,10 @@ namespace TNBCY
 
             if (soWallMesh == null)
             {
-                soWallMesh = SoMakeWall(false); soBrokenMesh = SoMakeWall(true); soLampMesh = SoMakeLamp(); soTuftMesh = RTTuftMesh();
+                soWallMesh = SoMakeWall(false); soBrokenMesh = SoMakeWall(true); soTuftMesh = RTTuftMesh();
                 soWallMat = new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = 1f, Metallic = 0f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
                 soRoadMat = new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = .93f, Metallic = 0f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
                 soGrassMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-                soLampMat = new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = .7f, Metallic = .3f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             }
             var rng = new RandomNumberGenerator { Seed = 5147 };
             var xings = BushCrossings();
@@ -248,7 +237,7 @@ namespace TNBCY
                     var q = run[i];
                     Basis bs = Basis.LookingAt(sm0 > 0f ? q.D : -q.D, Vector3.Up); bss[i] = bs; aw[i] = bs.X;
                     Vector3 w0 = q.P + bs.X * xb; w0.Y = 0f;
-                    if (rng.Randf() >= .06f && SoFree(w0 + bs.X * .25f, 6.2f, 8f, 25f, near, xings))
+                    if (rng.Randf() >= .06f && SoFree(w0 + bs.X * .25f, 6.2f, 8f, 25f, near, xings, bs.X, bs.Z))
                     {
                         bool broken = rng.Randf() < .16f;
                         float k = rng.RandfRange(.82f, 1.08f);
@@ -258,7 +247,7 @@ namespace TNBCY
                         walls++;
                     }
                     Vector3 rc = q.P + bs.X * (xb + 6.2f); rc.Y = 0f;
-                    rOk[i] = SoFree(rc, 7f, 9f, 30f, near, xings);
+                    rOk[i] = SoFree(rc, 7f, 9f, 30f, near, xings, bs.X, bs.Z);
                     if (rOk[i] && i % 3 == 0) lamps.Add(new Transform3D(bs, new Vector3(q.P.X + bs.X.X * (xb + 2.6f), 0f, q.P.Z + bs.X.Z * (xb + 2.6f))));
                 }
                 SurfaceTool rst = null; int rseg = 0;
@@ -281,13 +270,8 @@ namespace TNBCY
                 var mm = MM(soTuftMesh, soGrassMat, l.Count, 160f, true);
                 for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].T); mm.SetInstanceColor(i, l[i].C); }
             }
-            for (int c0 = 0; c0 < lamps.Count; c0 += 12)
-            {
-                int cn = Mathf.Min(12, lamps.Count - c0);
-                var mm = MM(soLampMesh, soLampMat, cn, 500f);
-                for (int i = 0; i < cn; i++) mm.SetInstanceTransform(i, lamps[c0 + i]);
-            }
-            for (int i = before; i < GetChildCount(); i++) soNodes.Add(GetChild(i));
+            ScnSpawnLamps(lamps, scnLampsSo);
+            for (int i = before; i < GetChildCount(); i++) { var ch = GetChild(i); if (!soNodes.Contains(ch)) soNodes.Add(ch); }
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Old walls anchors: " + ex.Message); }
             GD.Print("Secunderabad: " + walls + " old brick wall pieces, " + roadSegs + " road pieces, " + lamps.Count + " street lamps");
         }
