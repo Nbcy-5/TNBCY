@@ -1,2 +1,2 @@
-TNBCY v5.151 / APK 195
-Test build: the start-up timer now also lists the biggest waits (which part came before and after each long gap) and the length of the first frames. Nothing else changes.
+TNBCY v5.152 / APK 196
+Test build: the start-up timer now also times each step inside the track build (even steps that add no objects), names the jobs that run right after the build, and measures frame lengths with the phone's clock. Nothing else changes.
