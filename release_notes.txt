@@ -1,2 +1,2 @@
-TNBCY v5.150 / APK 194
-Test build: the start-up timer now finds the menu by itself and shows a small status line at the top (tmr M F H and the state), then the list of where the start-up time goes. Nothing else changes.
+TNBCY v5.151 / APK 195
+Test build: the start-up timer now also lists the biggest waits (which part came before and after each long gap) and the length of the first frames. Nothing else changes.
