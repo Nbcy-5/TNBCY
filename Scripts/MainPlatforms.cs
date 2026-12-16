@@ -201,15 +201,21 @@ namespace TNBCY
             }
         }
 
-        // Three-step ramp at a platform end.
+        // v5.149: a smooth slope at a platform end, the same on every station (it was three blocky steps). It is one thick tilted slab, so there is no gap under it,
+        // with the platform's top, coping, red edge line and tactile strip laid on it.
         void PfRamp(TEdge e, float s, float dirSign, float sm, float w)
         {
-            Vector3 p = e.PosAt(s), d = e.DirAt(s) * dirSign; Basis q = Basis.LookingAt(e.DirAt(s), Vector3.Up); Vector3 rr = Right(e.DirAt(s)) * sm;
-            for (int k = 0; k < 3; k++)
-            {
-                float ht = 1.10f - .35f * k;
-                secBody.Add(Xf(q, p + d * (2f + 4f * k) + rr * (SecEdge + w * .5f) + Vector3.Up * (ht * .5f), new Vector3(w, ht, 4f)));
-            }
+            const float Run = 12f, Top = 1.40f, Thick = 1.50f;
+            Vector3 p = e.PosAt(s), dd = e.DirAt(s), d = dd * dirSign, rr = Right(dd) * sm;
+            float ang = Mathf.Atan2(Top - .03f, Run), ca = Mathf.Cos(ang), sa = Mathf.Sin(ang), Lr = Run / ca + .3f;
+            Vector3 t = d * ca - Vector3.Up * sa, n = Vector3.Up * ca + d * sa;
+            Basis b = new Basis(Right(d).Normalized(), n, -t);
+            Vector3 topMid = p + d * (Run * .5f) + Vector3.Up * ((Top + .03f) * .5f) + rr * (SecEdge + w * .5f);
+            secBody.Add(Xf(b, topMid - n * (Thick * .5f), new Vector3(w, Thick, Lr)));
+            secTopL.Add(Xf(b, topMid + n * .02f + rr * ((.4f + (w - .4f) * .5f) - w * .5f), new Vector3(w - .4f, .04f, Lr)));
+            secCop.Add(Xf(b, topMid + n * .05f + rr * (.2f - w * .5f), new Vector3(.40f, .07f, Lr)));
+            secRed.Add(Xf(b, topMid + n * .06f + rr * (.06f - w * .5f), new Vector3(.10f, .012f, Lr)));
+            secTac.Add(Xf(b, topMid + n * .03f + rr * (.75f - w * .5f), new Vector3(.50f, .016f, Lr)));
         }
 
         // Replaces BuildStations (MainWorld.cs). Platforms are 620 m long and follow the track, even across edge joins.
