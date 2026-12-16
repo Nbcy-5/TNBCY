@@ -1,2 +1,2 @@
-TNBCY v5.154 / APK 198
-Walls, fences and roads never stand between tracks now. Streets with lanes and street lamps in the building areas near Secunderabad; the lamps glow and light the road at night.
+TNBCY v5.155 / APK 199
+Test build: the start-up timer now also times each step inside the track build (even steps that add no objects), names the jobs that run right after the build, and measures frame lengths with the phone's clock. Nothing else changes.
