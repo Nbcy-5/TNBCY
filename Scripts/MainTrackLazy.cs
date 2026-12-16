@@ -62,20 +62,27 @@ namespace TNBCY
         float LzInDist(LzPiece j) { return j.Reach > 0f ? Mathf.Min(LzIn, j.Reach * Mathf.Max(visScale, 1f) + j.Pad) : LzIn; }
 
         // The same as BuildRealTrack (MainRealTrack.cs); the ballast / rail pieces, formation, ballast fill, overhead line, sleepers and grass are lazy.
+        // v5.155 (test): StartTimerAuto.Mark / Acc lines time each step; they change nothing else.
         void BuildRealTrackTiled()
         {
+            StartTimerAuto.Mark("(before the track)");
             RTMaterials();
             MakeTrackMeshes();
             RTV24Init();                                            // v24: N26-style sleeper and rail fastening
             RTV28Init();                                            // v28 base track materials
             RTV29Init();                                            // v29: rounded rail profile, muddy ballast, gently bowed sleepers
             RTFixJoints();                                          // v23: both pieces share one direction at every joint
+            StartTimerAuto.Mark("materials and set-up");
             lzPieces.Clear(); lzReady = false; lzFirst = true;
             var min = new Vector3(1e9f, 0, 1e9f); var max = new Vector3(-1e9f, 0, -1e9f);
             var fanZones = RTFindFanZones();
+            StartTimerAuto.Mark("fan zones");
             foreach (var e in sc.Graph.Edges.Values)
             {
-                RTRibbonsLazy(e); RTFormationLazy(e); RTGapFillLazy(e);
+                ulong t = Time.GetTicksUsec();
+                RTRibbonsLazy(e); StartTimerAuto.Acc("ribbons prep", t); t = Time.GetTicksUsec();
+                RTFormationLazy(e); StartTimerAuto.Acc("formation prep", t); t = Time.GetTicksUsec();
+                RTGapFillLazy(e); StartTimerAuto.Acc("gap fill prep", t); t = Time.GetTicksUsec();
                 int cnt = Mathf.Max(1, Mathf.RoundToInt(e.Length / RTSleeperSpacing)); float slStep = e.Length / cnt;
                 for (int c0 = 0; c0 < cnt; c0 += 220)
                 {
@@ -101,16 +108,22 @@ namespace TNBCY
                         LzAddJob(job);
                     }
                 }
+                StartTimerAuto.Acc("sleeper numbers", t); t = Time.GetTicksUsec();
                 RTBuildOHELazy(e);                                   // v23: realistic 25 kV overhead line
+                StartTimerAuto.Acc("overhead line prep", t);
             }
             foreach (var zone in fanZones) RTBuildFanSleepers(zone);
             foreach (var e in sc.Graph.Edges.Values) if (e.Turnout) BuildJoints(e);
+            StartTimerAuto.Mark("fan sleepers and joints");
             RTTurnouts();
+            StartTimerAuto.Mark("turnouts");
             var c = (min + max) * .5f;
             var gm = new ShaderMaterial { Shader = new Shader { Code = RTGroundShader } };
             gm.SetShaderParameter("grass_tex", ProcTex.Grass()); gm.SetShaderParameter("dirt_tex", ProcTex.Dirt()); gm.SetShaderParameter("macro_tex", ProcTex.Macro());
             AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(max.X - min.X + 8000f, max.Z - min.Z + 8000f) }, MaterialOverride = gm, Position = new Vector3(c.X, -.03f, c.Z), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            StartTimerAuto.Mark("ground plane");
             RTScatterLazy();
+            StartTimerAuto.Mark("grass scatter prep");
             lzReady = LzEnabled;
             if (LzEnabled) farFixDone = true;                        // the lazy pieces are made with the smoothed far rails / sleepers already (MainFarFix.cs would find nothing, or damage a piece)
             GD.Print("Lazy track: " + lzPieces.Count + " pieces kept as numbers, built near the train");
