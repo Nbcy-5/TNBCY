@@ -7,7 +7,7 @@ namespace TNBCY
     public partial class SettingsPanel : VBoxContainer
     {
         public System.Action Changed;
-        Label sensVal; HSlider sens; Button shakeB, hapticB, gfxB, shadowB, fpsB;
+        Label sensVal; HSlider sens; Button shakeB, hapticB, gfxB, shadowB, fpsB, kmB;
 
         Control Row(string title, Control right)
         {
@@ -44,6 +44,8 @@ namespace TNBCY
             shadowB.Pressed += () => { Settings.Shadows = !Settings.Shadows; Refresh(); Fire(); };
             fpsB = Opt(); Row("Show FPS", fpsB);
             fpsB.Pressed += () => { Settings.ShowFps = !Settings.ShowFps; Refresh(); Fire(); };
+            kmB = Opt(); Row("Show km markers", kmB);          // v5.156: km posts, station beacons and the km readout (MainKmMarks.cs)
+            kmB.Pressed += () => { Settings.ShowKmMarks = !Settings.ShowKmMarks; Refresh(); Fire(); };
             Refresh();
         }
 
@@ -52,6 +54,7 @@ namespace TNBCY
             sens.SetValueNoSignal(Settings.CamSens); sensVal.Text = Settings.CamSens.ToString("0.00") + "x";
             shakeB.Text = Settings.ShakeNames[Settings.Shake]; hapticB.Text = Settings.HapticNames[Settings.Haptics];
             gfxB.Text = Settings.GfxNames[Settings.Gfx]; shadowB.Text = Settings.Shadows ? "On" : "Off"; fpsB.Text = Settings.ShowFps ? "On" : "Off";
+            kmB.Text = Settings.ShowKmMarks ? "On" : "Off";
         }
     }
 }
