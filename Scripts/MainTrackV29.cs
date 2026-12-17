@@ -1,4 +1,5 @@
 using Godot;
+using System.Threading.Tasks;
 
 namespace TNBCY
 {
@@ -12,9 +13,15 @@ namespace TNBCY
     // Tuning knobs are the constants just below.
     // Track look update: sleeper colour gets a little of the warm brownish-grey of the reference photo, and the dark patches
     // (oil, aggregate, pits, dirty edges) can no longer go black.
+    // v5.158: the two textures made in RTV29Init (ballast bed 512 and sleeper grain 256) are now started on worker threads when the game
+    // program starts (static fields below), so they are ready while the menu is open, the same way RTPrefetch does it for the granite and
+    // concrete textures. The textures are the same ones as before (same function, same size). If a worker fails, RTV29Init makes the texture itself.
     public partial class Main
     {
         Mesh rtSleeperLod;
+
+        static readonly Task<RTTex> rtV29BallastJob = Task.Run(() => RTMakeCementBallast(512));
+        static readonly Task<RTTex> rtV29ConcreteJob = Task.Run(() => RTMakeSleeperConcrete(256));
 
         // ---- tuning knobs ----
         static readonly Color RTSleeperBase = new Color(.64f, .605f, .545f);   // warm concrete; lower = darker sleepers
@@ -279,10 +286,13 @@ namespace TNBCY
         {
             rtSleeperN26 = RTMakeSleeperCurved();
             rtSleeperLod = RTMakeSleeperLod();
+            StartTimerAuto.Mark("V29 sleeper meshes");
 
             if (matGravel != null)
             {
-                var ballast = RTMakeCementBallast(512);
+                RTTex ballast;
+                try { ballast = rtV29BallastJob.Result; } catch (System.Exception) { ballast = RTMakeCementBallast(512); }      // v5.158: made earlier on a worker thread
+                StartTimerAuto.Mark("V29 ballast texture (wait)");
                 matGravel.AlbedoTexture = RTTexture(ballast.Albedo, ballast.Size, false);
                 matGravel.NormalEnabled = true;
                 matGravel.NormalTexture = RTTexture(ballast.Normal, ballast.Size, true);
@@ -291,11 +301,14 @@ namespace TNBCY
                 matGravel.VertexColorUseAsAlbedo = false;
                 matGravel.AlbedoColor = Colors.White;
                 matGravel.Roughness = .98f;
+                StartTimerAuto.Mark("V29 ballast material");
             }
 
             // Sleeper colour = mesh vertex colour (rail-seat rust, oil, dust, dirty edges) multiplied by a world-space
             // concrete grain texture (pits, aggregate, dirt blotches) so every sleeper differs.
-            var concrete = RTMakeSleeperConcrete(256);
+            RTTex concrete;
+            try { concrete = rtV29ConcreteJob.Result; } catch (System.Exception) { concrete = RTMakeSleeperConcrete(256); }      // v5.158: made earlier on a worker thread
+            StartTimerAuto.Mark("V29 sleeper texture (wait)");
             var sleeperMat = new StandardMaterial3D
             {
                 AlbedoTexture = RTTexture(concrete.Albedo, concrete.Size, false),
@@ -312,6 +325,7 @@ namespace TNBCY
             matConcrete = sleeperMat;
 
             RTRocksBuild();      // v44: individual 3D rocks on and beside the ballast
+            StartTimerAuto.Mark("V29 rocks");
         }
     }
 }

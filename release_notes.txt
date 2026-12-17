@@ -1,2 +1,2 @@
-TNBCY v5.157 / APK 201
-Test build: the overhead-line mast spots are worked out faster (the same spots as before), and the start-up timer now splits the track set-up into finer steps. Nothing else changes.
+TNBCY v5.158 / APK 202
+Test build: two track textures (ballast bed and sleeper grain) are now made while the menu is open instead of during loading, and the start-up timer splits the track materials step into finer parts. Nothing else changes.
