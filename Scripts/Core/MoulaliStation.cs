@@ -21,8 +21,10 @@ namespace TNBCY
     //     run along the platforms and come back at D3800 / U3800 (140 m each). The stop marks stay on them, so the timetable trains and the controller work as before.
     //  3. SKIP LINES: dl_one / ul_one are now straight, in the middle, 4.5 m apart (they are the approach tracks carried straight through). They are still the loop lines of the controller.
     //  4. After the station d8 / u9 and the rest of the route are untouched: both lines carry on to the main line and Ghatkesar exactly as before.
-    //  5. TAILS: mly_t1 (Down side, 250 m) and mly_t4 (Up side, 300 m) are the platform lines carried on behind the start throat to a rail end. They are separate dead-end tracks that
+    //  5. TAILS: mly_t1 (Down side, 170 m) and mly_t4 (Up side, 300 m) are the platform lines carried on behind the start throat to a rail end. They are separate dead-end tracks that
     //     touch the platform line where its diagonal ends, and no train is routed onto them (they are not connected to the route).
+    //     v5.155: the Down tail was 250 m and its rail end stood inside the yard lead (the lead from D2500 crosses the tail line 22 m before the old rail end,
+    //     so the tail lay on top of the yard track). The Down tail now ends 40 m past D2600, where the lead is still more than 5 m away.
     //  6. YARD: a new track leaves the Down main at D2500 (third way out of that switch, before the station), runs west and splits into two coach tracks that end at buffer stops.
     //     Every switch still defaults to MAIN (the new edges are added after the existing ones).
     //  7. The Up stop mark moves 40 m (2335.1 -> 2375.1) so both platforms stand opposite each other (z -7012 to -7682).
@@ -41,7 +43,7 @@ namespace TNBCY
         public const float XPlatDown = XDown - Shift, XPlatUp = XUp + Shift;      // -254.84 and -234.84
         public const float HumpStart = 850f, HumpEnd = 1500f, HumpAmp = 15f;      // metres from D1900 along d5: the curves before the station, and how far they bend out (east)
         public const float ThroatDown = 130f, ThroatUp = 170f, ThroatEnd = 140f, SStep = 13.5f;     // length of the diagonal at the start throat (Down, Up) and at the end throat (both), as drawn
-        public const float TailDownBeyond = 120f, TailUpBeyond = 130f;           // how far the tails reach past the start nodes D2600 / U2600 towards Secunderabad
+        public const float TailDownBeyond = 40f, TailUpBeyond = 130f;           // how far the tails reach past the start nodes D2600 / U2600 towards Secunderabad (the Down tail stops short of the yard lead, see 5.)
         public const float PlatLen = 670f, PlatW = 10f;                   // platform size (the platform model is 670 m x 10 m)
         public const float UpStopOffset = 2375.1f;                        // new stop mark of the Up platform line (u10)
         public const float Yard1X = XPlatDown - 38f, Yard2X = XPlatDown - 44f;    // the two coach tracks of the yard, west of the Down platform line
