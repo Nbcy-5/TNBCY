@@ -11,6 +11,7 @@ namespace TNBCY
     //  - The old one-mast-per-track cantilevers are left out inside the station area (see RTInPortalZone), because on the 4.5 m yard spacing
     //    they stood in the neighbouring track.
     //  - Portals are left out near the foot-over-bridge and the signals.
+    //  - v5.155: Moula Ali and Charlapalli get the same kind of portals, larger (see MainStationPortals.cs); RTInPortalZone covers their zones too.
     public partial class Main
     {
         const float PortalZ0 = -2235f, PortalZ1 = 150f, PortalStep = 60f, PortalMastOff = 3.0f, PortalMinX = -15f, PortalMaxX = 60f;
@@ -18,10 +19,10 @@ namespace TNBCY
 
         sealed class PortalTrack { public TEdge E; public float S, X; }
 
-        // true inside the Secunderabad station area (the ordinary single masts are not built there)
+        // true inside the station areas with portals (the ordinary single masts are not built there): Secunderabad, Moula Ali, Charlapalli
         static bool RTInPortalZone(Vector3 p)
         {
-            return p.Z > PortalZ0 && p.Z < PortalZ1 && p.X > PortalMinX && p.X < PortalMaxX;
+            return (p.Z > PortalZ0 && p.Z < PortalZ1 && p.X > PortalMinX && p.X < PortalMaxX) || RTInStationOhe(p);
         }
 
         // Distance along the edge where it crosses the world line z = z0.
@@ -87,6 +88,7 @@ namespace TNBCY
                 GD.Print("Secunderabad portals built: " + made);
             }
             catch (System.Exception ex) { GD.PrintErr("Secunderabad portals failed: " + ex.Message); }
+            RTStationPortals();      // v5.155: Moula Ali and Charlapalli (has its own try / catch)
         }
 
         int RTBuildPortal(float z0)

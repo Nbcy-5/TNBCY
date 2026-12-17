@@ -7,6 +7,8 @@ namespace TNBCY
     //  - weathered cement (rain streaks, damp stains, moss and grass) on the platform walls, the sheds and the water tank,
     //  - an old water tank with rain stains, green growth under the rim and grass tufts on it,
     //  - two foot over bridges between platform 1 and platform 2, each with a gabled roof and real steps (treads, risers, side walls, hand rails, a stair roof).
+    //  - v5.155: the stair flights are solid now: thick parapet walls with a cap, a centre hand rail, three portal frames under the slab and a roof on posts
+    //    that stand outside the parapet (the old thin low side walls and the lone dark posts looked like loose strips on the platform).
     // Everything is built once from MlyBuild (MainMoulali.cs), inside try / catch there.
     public partial class Main
     {
@@ -262,53 +264,58 @@ void fragment() {
             MlyCommit(st, MlyVcMat());
         }
 
-        // one flight: treads and risers, a sloping slab under them, piers, side walls, hand rails and a roof over the stairs
+        // one flight (v5.155): treads and risers, a sloping slab under them, three portal frames, solid parapet walls with a cap and newel posts,
+        // a centre hand rail, and a roof over the stairs on posts that stand outside the parapet
         void MlyStairs(SurfaceTool st, System.Random rnd, float px, float zf, float sg, float deckY, float platTop, Color conc, Color concDk, Color steel, Color rail, Color roofC, Color moss)
         {
             const int N = 30; const float tread = .30f, W = 2.4f;
-            float rise = (deckY - platTop) / N, run = N * tread, z0 = zf + sg * 1.6f;      // z0: where the flight leaves the deck
-            float phi = Mathf.Atan2(deckY - platTop, run), cp = Mathf.Cos(phi), sp = Mathf.Sin(phi), Ls = Mathf.Sqrt(run * run + (deckY - platTop) * (deckY - platTop));
+            float deckTop = deckY + .175f;                                                  // the top step meets the deck surface
+            float dh = deckTop - platTop, rise = dh / N, run = N * tread, z0 = zf + sg * 1.6f;      // z0: where the flight leaves the deck
+            float phi = Mathf.Atan2(dh, run), cp = Mathf.Cos(phi), sp = Mathf.Sin(phi), Ls = Mathf.Sqrt(run * run + dh * dh);
             Basis b = new Basis(Vector3.Right, sg * phi);                                   // z axis along the slope
             Vector3 n = new Vector3(0f, cp, sg * sp);                                       // normal of the slope, pointing up
-            Vector3 hiPt = new Vector3(px, deckY, z0), loPt = new Vector3(px, platTop, z0 + sg * run);
+            Vector3 hiPt = new Vector3(px, deckTop, z0), loPt = new Vector3(px, platTop, z0 + sg * run), axis = (hiPt + loPt) * .5f;
+            Color par = new Color(conc.R * .92f, conc.G * .92f, conc.B * .92f);
             for (int k = 0; k < N; k++)
             {
                 float top = platTop + rise * (k + 1), zc = z0 + sg * (run - (k + .5f) * tread);
-                float tone = .9f + .16f * (float)rnd.NextDouble();
-                Color c = k < 4 ? conc.Lerp(moss, .5f - k * .1f) : new Color(conc.R * tone, conc.G * tone, conc.B * tone);
+                float tone = .74f + .14f * (float)rnd.NextDouble();                          // darker, worn concrete steps
+                Color c = k < 4 ? concDk.Lerp(moss, .5f - k * .1f) : new Color(conc.R * tone, conc.G * tone, conc.B * tone);
                 MlyAddBox(st, new Vector3(px, top - .03f, zc), new Vector3(W, .06f, tread + .04f), c);                                  // tread
-                MlyAddBox(st, new Vector3(px, top - rise * .5f, zc + sg * tread * .5f), new Vector3(W, rise, .05f), new Color(c.R * .88f, c.G * .88f, c.B * .88f));   // riser
-                MlyAddBox(st, new Vector3(px, top - .004f, zc - sg * (tread * .5f - .02f)), new Vector3(W, .012f, .04f), new Color(.80f, .78f, .62f));          // worn pale nosing
+                MlyAddBox(st, new Vector3(px, top - rise * .5f, zc + sg * tread * .5f), new Vector3(W, rise, .05f), new Color(c.R * .85f, c.G * .85f, c.B * .85f));   // riser
+                MlyAddBox(st, new Vector3(px, top - .004f, zc + sg * (tread * .5f - .03f)), new Vector3(W, .012f, .05f), new Color(.80f, .78f, .62f));          // pale nosing at the front edge
             }
-            Vector3 mid = (hiPt + loPt) * .5f - n * (.11f + rise * .6f);
-            MlyAddBox(st, mid, new Vector3(W, .22f, Ls), b, concDk);                         // waist slab under the steps
-            foreach (float f in new[] { .3f, .65f })                                         // piers under the slab
+            MlyAddBox(st, axis - n * (.11f + rise * .6f), new Vector3(W, .22f, Ls), b, concDk);                                          // waist slab under the steps
+            foreach (float f in new[] { .25f, .5f, .75f })                                   // portal frames under the slab
             {
-                Vector3 q = hiPt.Lerp(loPt, f); float ph = q.Y - .2f;
-                foreach (float sx in new[] { -1.0f, 1.0f }) MlyAddBox(st, new Vector3(px + sx, ph * .5f, q.Z), new Vector3(.3f, ph, .3f), conc);
-                MlyAddBox(st, new Vector3(px, ph - .1f, q.Z), new Vector3(2.3f, .22f, .3f), concDk);
+                Vector3 q = hiPt.Lerp(loPt, f); float ph = q.Y - .35f;
+                foreach (float sx in new[] { -1.0f, 1.0f }) MlyAddBox(st, new Vector3(px + sx, ph * .5f, q.Z), new Vector3(.34f, ph, .34f), conc);
+                MlyAddBox(st, new Vector3(px, ph - .1f, q.Z), new Vector3(2.34f, .24f, .34f), concDk);
             }
             foreach (float sx in new[] { -1f, 1f })
             {
-                float xs = px + sx * (W * .5f + .06f);
-                MlyAddBox(st, (hiPt + loPt) * .5f + n * .27f + new Vector3(sx * (W * .5f + .06f), 0f, 0f), new Vector3(.14f, .55f, Ls), b, conc);       // low side wall
-                MlyAddBox(st, (hiPt + loPt) * .5f + n * 1.0f + new Vector3(sx * (W * .5f + .06f), 0f, 0f), new Vector3(.07f, .07f, Ls), b, rail);                 // hand rail
-                for (int k = 0; k < N; k += 3)
-                {
-                    float zc = z0 + sg * (run - (k + .5f) * tread), top = platTop + rise * (k + 1);
-                    MlyAddBox(st, new Vector3(xs, top + .55f, zc), new Vector3(.06f, 1.0f, .06f), rail);                                                    // posts
-                }
+                float ox = sx * (W * .5f + .13f);
+                MlyAddBox(st, axis + n * .40f + new Vector3(ox, 0f, 0f), new Vector3(.26f, 1.5f, Ls), b, par);                            // solid parapet wall
+                MlyAddBox(st, axis + n * 1.19f + new Vector3(ox, 0f, 0f), new Vector3(.44f, .08f, Ls + .1f), b, concDk);                  // cap on top of it
+                MlyAddBox(st, new Vector3(px + ox, deckTop + .7f, z0 + sg * .12f), new Vector3(.40f, 1.4f, .40f), concDk);                // newel post at the deck
+                MlyAddBox(st, new Vector3(px + ox, platTop + .65f, z0 + sg * (run - .05f)), new Vector3(.40f, 1.3f, .40f), concDk);       // newel post at the bottom
+            }
+            MlyAddBox(st, axis + n * 1.0f, new Vector3(.07f, .07f, Ls), b, rail);                                                        // centre hand rail
+            for (int k = 1; k < N; k += 3)
+            {
+                float zc = z0 + sg * (run - (k + .5f) * tread), top = platTop + rise * (k + 1);
+                MlyAddBox(st, new Vector3(px, top + .5f, zc), new Vector3(.06f, 1.0f, .06f), rail);                                       // posts of the centre rail
             }
             // a roof over the stairs
-            Vector3 rc = (hiPt + loPt) * .5f + n * 3.1f;
-            MlyAddBox(st, rc, new Vector3(W + .8f, .05f, Ls + .6f), b, roofC);
+            Vector3 rc = axis + n * 3.1f;
+            MlyAddBox(st, rc, new Vector3(W + .9f, .05f, Ls + .6f), b, roofC);
             for (float f = 0f; f <= 1.001f; f += .25f)
             {
                 Vector3 q = hiPt.Lerp(loPt, f) + n * 3.1f;                                   // a point under the roof
-                float fl = Mathf.Clamp((q.Z - hiPt.Z) / (loPt.Z - hiPt.Z), 0f, 1f), yLine = hiPt.Y + (loPt.Y - hiPt.Y) * fl + .55f, ph = q.Y - .03f - yLine;
+                float fl = Mathf.Clamp((q.Z - hiPt.Z) / (loPt.Z - hiPt.Z), 0f, 1f), yLine = hiPt.Y + (loPt.Y - hiPt.Y) * fl + .4f, ph = q.Y - .03f - yLine;
                 if (ph < .5f) continue;
                 foreach (float sx in new[] { -1f, 1f })
-                    MlyAddBox(st, new Vector3(px + sx * (W * .5f + .3f), yLine + ph * .5f, q.Z), new Vector3(.1f, ph, .1f), steel);      // roof posts
+                    MlyAddBox(st, new Vector3(px + sx * (W * .5f + .4f), yLine + ph * .5f, q.Z), new Vector3(.14f, ph, .14f), steel);      // roof posts, outside the parapet
             }
         }
     }
