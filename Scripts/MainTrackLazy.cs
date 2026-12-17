@@ -61,18 +61,77 @@ namespace TNBCY
 
         float LzInDist(LzPiece j) { return j.Reach > 0f ? Mathf.Min(LzIn, j.Reach * Mathf.Max(visScale, 1f) + j.Pad) : LzIn; }
 
+        // ------------------------------------------------------------------ faster mast spots (v5.157)
+        // The same answers as MastPlace / MastClearOfOthers / NearMainLine (MainRealTrack.cs), only quicker: a track whose bounding box is farther away
+        // from the point than the limit is skipped without looking at its points (every part of that track is then farther away than the limit too).
+        // The Secunderabad portals and the wire pieces still use the old methods.
+        readonly Dictionary<TEdge, float[]> lzBox = new Dictionary<TEdge, float[]>();
+
+        float[] LzBoxOf(TEdge o)
+        {
+            float[] b;
+            if (lzBox.TryGetValue(o, out b)) return b;
+            b = new float[] { 1e9f, -1e9f, 1e9f, -1e9f };           // min X, max X, min Z, max Z
+            foreach (var p in o.Pts)
+            {
+                if (p.X < b[0]) b[0] = p.X; if (p.X > b[1]) b[1] = p.X;
+                if (p.Z < b[2]) b[2] = p.Z; if (p.Z > b[3]) b[3] = p.Z;
+            }
+            lzBox[o] = b; return b;
+        }
+
+        // true when point q (flat, X and Z) is clearly farther than lim from every point of track o
+        bool LzFarFromEdge(Vector3 q, TEdge o, float lim)
+        {
+            var b = LzBoxOf(o);
+            float dx = Mathf.Max(Mathf.Max(b[0] - q.X, q.X - b[1]), 0f), dz = Mathf.Max(Mathf.Max(b[2] - q.Z, q.Z - b[3]), 0f);
+            float far = lim + .001f;
+            return dx * dx + dz * dz >= far * far;
+        }
+
+        bool LzMastClear(TEdge e, float t)
+        {
+            Vector3 q = e.PosAt(t) - Right(e.DirAt(t)) * MastOffset;
+            foreach (var o in sc.Graph.Edges.Values)
+            {
+                if (o == e || !(o.Turnout || e.Turnout)) continue;      // only a loop line can come near a mast
+                if (LzFarFromEdge(q, o, MastClear)) continue;
+                if (DistToPts(q, o.Pts) < MastClear) return false;
+            }
+            return true;
+        }
+
+        bool LzNearMain(Vector3 p, TEdge e, float within)
+        {
+            foreach (var o in sc.Graph.Edges.Values)
+                if (o != e && !o.Turnout && o.Id[0] == e.Id[0] && !LzFarFromEdge(p, o, within) && DistToPts(p, o.Pts) < within) return true;   // a main line of the same direction
+            return false;
+        }
+
+        float LzMastPlace(TEdge e, float s)
+        {
+            if (e.Virtual || e.Crossover) return -1f;                    // no masts on a crossover or on a hidden twin
+            if (e.Turnout && LzNearMain(e.PosAt(s), e, 5.5f)) return -1f;
+            for (int k = 0; k <= 20; k++)
+            {
+                float t = s + (k == 0 ? 0f : ((k + 1) / 2) * 2f * (k % 2 == 1 ? 1f : -1f));
+                if (t < 1f || t > e.Length - 1f) continue;
+                if (LzMastClear(e, t)) return t;
+            }
+            return -1f;
+        }
+
         // The same as BuildRealTrack (MainRealTrack.cs); the ballast / rail pieces, formation, ballast fill, overhead line, sleepers and grass are lazy.
-        // v5.155 (test): StartTimerAuto.Mark / Acc lines time each step; they change nothing else.
+        // v5.157 (test): StartTimerAuto.Mark / Acc lines time each step; they change nothing else.
         void BuildRealTrackTiled()
         {
             StartTimerAuto.Mark("(before the track)");
-            RTMaterials();
-            MakeTrackMeshes();
-            RTV24Init();                                            // v24: N26-style sleeper and rail fastening
-            RTV28Init();                                            // v28 base track materials
-            RTV29Init();                                            // v29: rounded rail profile, muddy ballast, gently bowed sleepers
-            RTFixJoints();                                          // v23: both pieces share one direction at every joint
-            StartTimerAuto.Mark("materials and set-up");
+            RTMaterials(); StartTimerAuto.Mark("RTMaterials");
+            MakeTrackMeshes(); StartTimerAuto.Mark("MakeTrackMeshes");
+            RTV24Init(); StartTimerAuto.Mark("RTV24Init");            // v24: N26-style sleeper and rail fastening
+            RTV28Init(); StartTimerAuto.Mark("RTV28Init");            // v28 base track materials
+            RTV29Init(); StartTimerAuto.Mark("RTV29Init");            // v29: rounded rail profile, muddy ballast, gently bowed sleepers
+            RTFixJoints(); StartTimerAuto.Mark("RTFixJoints");        // v23: both pieces share one direction at every joint
             lzPieces.Clear(); lzReady = false; lzFirst = true;
             var min = new Vector3(1e9f, 0, 1e9f); var max = new Vector3(-1e9f, 0, -1e9f);
             var fanZones = RTFindFanZones();
@@ -409,10 +468,11 @@ namespace TNBCY
 
         // ------------------------------------------------------------------ overhead line (wires in pieces of 180 m, masts in groups of 8)
         // The same as RTBuildOHE (MainTrackV23.cs). The Secunderabad portal gantries are still built at the start.
+        // v5.157: the mast spots come from LzMastPlace (the same spots as MastPlace, found faster); two timer lines show portals and mast spots separately.
         void RTBuildOHELazy(TEdge e)
         {
             RTOheInit();
-            if (e.Id == "d0") RTSecPortals();                       // v5.22: portal gantries over all Secunderabad tracks
+            if (e.Id == "d0") { ulong tp = Time.GetTicksUsec(); RTSecPortals(); StartTimerAuto.Acc("  of that: Secunderabad portals", tp); }      // v5.22: portal gantries over all Secunderabad tracks
             int n = Mathf.Max(1, Mathf.CeilToInt(e.Length / 4.5f)); float step = e.Length / n;
             for (int c0 = 0; c0 < n; c0 += 40)
             {
@@ -422,13 +482,15 @@ namespace TNBCY
                 LzAddJob(job);
             }
             // masts: cantilever to the track, standing on the driver's left
+            ulong tm = Time.GetTicksUsec();
             var tr = new List<Transform3D>(); var par = new List<int>();
             for (int m = 0; (m + .5f) * MastSpacing < e.Length; m++)
             {
-                float sp = MastPlace(e, (m + .5f) * MastSpacing); if (sp < 0f) continue;
+                float sp = LzMastPlace(e, (m + .5f) * MastSpacing); if (sp < 0f) continue;
                 if (RTInPortalZone(e.PosAt(sp))) continue;           // v5.22: the station area is carried by portal gantries, no single mast between the tracks
                 tr.Add(Xf(Basis.LookingAt(e.DirAt(sp), Vector3.Up), e.PosAt(sp), Vector3.One)); par.Add(m & 1);
             }
+            StartTimerAuto.Acc("  of that: mast spots", tm);
             const int group = 8;
             for (int g0 = 0; g0 < tr.Count; g0 += group)
             {

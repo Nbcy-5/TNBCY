@@ -15,6 +15,7 @@ namespace TNBCY
     //     and the list shows "Track build steps": the seconds of each step inside it, even steps that add no objects.
     //     (2) the jobs that run right after the build (StrmOnFrame > HitchTime) are now named by the method they call.
     //     (3) the frame lengths now come from the phone's clock (v3 used the engine's frame time, which the engine cuts short).
+    // v5: the list is shorter at the top (6 parts, 2 waits) so that 12 track build steps fit on the screen.
     // The result is shown once on the drive screen. To remove: delete this file and its line in project.godot (and the Mark / Acc lines in MainTrackLazy.cs).
     public partial class StartTimerAuto : Node
     {
@@ -194,20 +195,20 @@ namespace TNBCY
             var rows = new List<KeyValuePair<string, double>>(parts);
             rows.Sort((a, b) => b.Value.CompareTo(a.Value));
             var text = new System.Text.StringBuilder("Start-up: " + total.ToString("0.0") + " s (seconds per part)");
-            for (int i = 0; i < rows.Count && i < 8; i++)
+            for (int i = 0; i < rows.Count && i < 6; i++)
                 text.Append("\n").Append(rows[i].Value.ToString("0.0")).Append("   ").Append(rows[i].Key);
 
             var srows = new List<KeyValuePair<string, double>>(steps);
             srows.Sort((a, b) => b.Value.CompareTo(a.Value));
             text.Append("\nTrack build steps (seconds):");
             if (srows.Count == 0) text.Append("\n(none seen)");
-            for (int i = 0; i < srows.Count && i < 9; i++)
+            for (int i = 0; i < srows.Count && i < 12; i++)
                 text.Append("\n").Append(srows[i].Value.ToString("0.0")).Append("   ").Append(srows[i].Key);
 
             gaps.Sort((a, b) => b.Key.CompareTo(a.Key));
             text.Append("\nBiggest waits (seconds):");
             if (gaps.Count == 0) text.Append("\n(none over 0.4 s)");
-            for (int i = 0; i < gaps.Count && i < 3; i++) text.Append("\n").Append(gaps[i].Value);
+            for (int i = 0; i < gaps.Count && i < 2; i++) text.Append("\n").Append(gaps[i].Value);
 
             var fr = new System.Text.StringBuilder("Frames (ms):");
             for (int i = 0; i < frameMs.Count; i++) fr.Append(" ").Append(((int)frameMs[i]).ToString());
