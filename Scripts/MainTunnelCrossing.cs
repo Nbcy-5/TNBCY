@@ -22,7 +22,7 @@ namespace TNBCY
         public int carsPerLane = 3;       // vehicles in each of the four lanes (1 to 6)
     }
 
-    class TcxTick : Node
+    partial class TcxTick : Node
     {
         public System.Action<float> Fn;
         public override void _Process(double delta) { if (Fn != null) Fn((float)delta); }
@@ -331,8 +331,8 @@ namespace TNBCY
             var zone = new Aabb(new Vector3(minX, -60f, minZ), new Vector3(maxX - minX, 120f, maxZ - minZ));
             var list = new List<MultiMeshInstance3D>();
             foreach (Node ch in GetChildren()) { var m0 = ch as MultiMeshInstance3D; if (m0 != null) list.Add(m0); }
-            foreach (var t in tlsTiles)
-                foreach (var gi in t.Nodes) { var m1 = gi as MultiMeshInstance3D; if (m1 != null && GodotObject.IsInstanceValid(m1) && m1.GetParent() == null) list.Add(m1); }
+            foreach (var tl in tlsTiles)
+                foreach (var gi in tl.Nodes) { var m1 = gi as MultiMeshInstance3D; if (m1 != null && GodotObject.IsInstanceValid(m1) && m1.GetParent() == null) list.Add(m1); }
             int removed = 0;
             foreach (var mmi in list)
             {
