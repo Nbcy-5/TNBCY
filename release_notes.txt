@@ -1,2 +1,2 @@
-TNBCY v5.155 / APK 199
-Test build: the start-up timer now also times each step inside the track build (even steps that add no objects), names the jobs that run right after the build, and measures frame lengths with the phone's clock. Nothing else changes.
+TNBCY v5.156 / APK 200
+Review aid: km markers along the line. A post with a number every 250 m (amber every 500 m, a tall red KM beacon every 1000 m, green beacons with the station names), and a readout at the top of the screen that says where the front of the train is, for example km 2.43 between 2.25 and 2.50. All markers stand outside the outermost track. Switch them on or off with Show km markers in the pause menu. Nothing else changes.
