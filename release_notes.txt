@@ -1,2 +1,2 @@
-TNBCY v5.158 / APK 202
-Test build: two track textures (ballast bed and sleeper grain) are now made while the menu is open instead of during loading, and the start-up timer splits the track materials step into finer parts. Nothing else changes.
+TNBCY v5.159 / APK 203
+New scenery: a road tunnel under the railway at about km 3.9 on the Down main, built as scenery only. Two roads side by side, each with two lanes (traffic keeps left), a median wall, a concrete roof under the rails with lamps, and ramps down and up on both sides. Cars, buses and trucks drive through it all the time. Trees and bushes in the ramp area are removed. The place, depth and number of vehicles are set in Data/tunnel_crossing.json. Trains, signals, switches and the dispatcher are unchanged, and the new code runs inside try/catch so a fault only leaves the tunnel out.
