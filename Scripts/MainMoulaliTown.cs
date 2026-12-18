@@ -154,8 +154,9 @@ namespace TNBCY
                 }
                 case 2:       // a row of three shops with shutters, signboards and awnings
                 {
-                    float D = 7f, W = 9.6f, H = 3.8;
-                    Color[] sign = { acc, trim, new Color(.85f, .72f, .20f) }, awn = { new Color(.15f, .36f, .70f), new Color(.78f, .20f, .20f), new Color(.14f, .50f, .30f) };
+                    float D = 7f, W = 9.6f, H = 3.8f;
+                    Color[] sign = { acc, trim, new Color(.85f, .72f, .20f) };
+                    Color[] awn = { new Color(.15f, .36f, .70f), new Color(.78f, .20f, .20f), new Color(.14f, .50f, .30f) };
                     MtB(st, -D, 0f, 0f, H, -W * .5f, W * .5f, wall);
                     MtB(st, -D - .2f, .35f, H, H + .2f, -W * .5f - .2f, W * .5f + .2f, slab);
                     MtParapet(st, -D - .1f, .1f, H + .2f, -W * .5f - .1f, W * .5f + .1f, wall);
@@ -277,7 +278,7 @@ namespace TNBCY
             Color pc = new Color(.58f, .57f, .54f), arm = new Color(.30f, .31f, .33f), ins = new Color(.50f, .30f, .20f), wire = new Color(.05f, .05f, .06f);
             float px = zn.Bx + zn.D * (zn.Rn + 6.5f);
             var ps = new List<Vector3>();
-            for (float z = zn.Z0 - 20f; z > zn.Z1 + 5f; z -= 38f) { var p = new Vector3(px, 0f, z); p.Y = -EmbDepthAt(p); ps.Add(p); }
+            for (float z = zn.Z0 - 20f; z > zn.Z1 + 5f; z -= 38f) { var p0 = new Vector3(px, 0f, z); p0.Y = -EmbDepthAt(p0); ps.Add(p0); }
             SurfaceTool st = null; int cnt = 0;
             for (int i = 0; i < ps.Count; i++)
             {
@@ -315,7 +316,7 @@ namespace TNBCY
                     if (left <= 0)
                     {
                         if (rng.Randf() < .06f) { cur = -1; left = rng.RandiRange(1, 3); }
-                        else { int s; do { s = rng.RandiRange(0, SfStyles - 1); } while (s == last); last = s; cur = s; left = rng.RandiRange(6, 14); }
+                        else { int sty; do { sty = rng.RandiRange(0, SfStyles - 1); } while (sty == last); last = sty; cur = sty; left = rng.RandiRange(6, 14); }
                     }
                     left--;
                     if (cur < 0) continue;
