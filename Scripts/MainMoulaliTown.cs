@@ -12,6 +12,7 @@ namespace TNBCY
     //  - East side: road east of the platform wall line, two rows of buildings. West side: behind the yard (x = -322) for the yard stretch, and next to the wall line (x = -268.5) south of the yard.
     // SCENERY RULES (SCENERY_RULES.txt): only beside the tracks (every row is within 60 m of a track), never between tracks (ScnBetweenTracks on every fence piece and house),
     // on the ground (EmbDepthAt), small groups with a visibility range, built over several ticks (MlyTick -> MtTownStep) so there is no hitch.
+    // v5.161: build fix (the Godot C# property is VertexColorIsSrgb, not VertexColorIsSRGB).
     // Everything is inside try / catch.
     public partial class Main
     {
@@ -41,7 +42,7 @@ namespace TNBCY
 
         void MtInit()
         {
-            mtMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSRGB = true, Roughness = .92f };
+            mtMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = .92f };
             mtFenceMat = new ShaderMaterial { Shader = new Shader { Code = SfShader } };
             mtFenceMesh = new ArrayMesh[SfStyles];
             for (int i = 0; i < SfStyles; i++) mtFenceMesh[i] = SfMake(i);
