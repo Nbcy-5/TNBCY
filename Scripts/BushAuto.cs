@@ -10,6 +10,7 @@ namespace TNBCY
     // v5.154: also calls ScnTick (MainScnRules.cs): the between-the-tracks rule, streets and lamps in the building areas, night lights.
     // v5.156: also calls KmMarkTick (MainKmMarks.cs): km posts, station beacons and the km readout (a review aid, switched in the pause menu).
     // v5.160: also calls UtTick (MainUpTracks.cs): buffer stop and stabled rake on the siding beside the Up main.
+    // v5.162: also calls OtTick (MainOuterTracks.cs): buffer stops and stabled rakes on the two outer sidings.
     public partial class BushAuto : Node
     {
         double acc;
@@ -26,7 +27,7 @@ namespace TNBCY
                 var m = tree.CurrentScene as Main;
                 if (m == null && tree.Root != null)
                     foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
-                if (m != null) { m.BushTick(); m.TsbTick(); m.EmbLook2Tick(); m.EmbExtraTick(); m.SecOldTick(); m.SecFenceTick(); m.ScnTick(); m.KmMarkTick(); m.UtTick(); }
+                if (m != null) { m.BushTick(); m.TsbTick(); m.EmbLook2Tick(); m.EmbExtraTick(); m.SecOldTick(); m.SecFenceTick(); m.ScnTick(); m.KmMarkTick(); m.UtTick(); m.OtTick(); }
             }
             catch (System.Exception ex) { GD.PrintErr("BushAuto: " + ex.Message); }
         }
