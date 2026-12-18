@@ -1,2 +1,2 @@
-TNBCY v5.161 / APK 205
-Test build: the Secunderabad portals are worked out faster (the same portals as before), and the start-up timer now shows the Moula Ali and Charlapalli portals and the first track pieces built after loading as their own lines. Nothing else changes.
+TNBCY v5.162 / APK 206
+Two new outer loop lines with a dead-end siding each, between Secunderabad and Moula Ali, one on the Down side and one on the Up side. They branch off the existing loops, run outside all the existing lines and rejoin (the Down one joins the main at km 5.44, the Up one joins the Up loop at km 1.8). Each siding ends at km 4.5 with a buffer stop and a stabled rake. They are meant for future high-speed and special trains and for heavy traffic. Switches are long and gentle, and every switch is still set to the main line, so the timetable trains are unchanged. If the new tracks do not fit the route they are left out and the log says why.
