@@ -12,6 +12,8 @@ namespace TNBCY
     //    they stood in the neighbouring track.
     //  - Portals are left out near the foot-over-bridge and the signals.
     //  - v5.155: Moula Ali and Charlapalli get the same kind of portals, larger (see MainStationPortals.cs); RTInPortalZone covers their zones too.
+    //  - v5.161: RTPortalClear gives the same answer as before but skips every track whose bounding box is already farther away than the best distance found (LzBoxDist, MainTrackLazy.cs);
+    //    a timer line shows how long the Moula Ali and Charlapalli portals take.
     public partial class Main
     {
         const float PortalZ0 = -2235f, PortalZ1 = 150f, PortalStep = 60f, PortalMastOff = 3.0f, PortalMinX = -15f, PortalMaxX = 60f;
@@ -45,7 +47,11 @@ namespace TNBCY
         {
             float best = float.MaxValue; var q = new Vector3(x, 0f, z);
             foreach (var o in sc.Graph.Edges.Values)
-                if (o.Pts.Count >= 2) best = Mathf.Min(best, DistToPts(q, o.Pts));
+            {
+                if (o.Pts.Count < 2) continue;
+                if (best < float.MaxValue && LzBoxDist(q, o) >= best + .001f) continue;      // this track cannot be closer than the best one found so far
+                best = Mathf.Min(best, DistToPts(q, o.Pts));
+            }
             return best;
         }
 
@@ -88,7 +94,9 @@ namespace TNBCY
                 GD.Print("Secunderabad portals built: " + made);
             }
             catch (System.Exception ex) { GD.PrintErr("Secunderabad portals failed: " + ex.Message); }
+            StartTimerAuto.Mark("  of that: Secunderabad portals only");
             RTStationPortals();      // v5.155: Moula Ali and Charlapalli (has its own try / catch)
+            StartTimerAuto.Mark("  of that: Moula Ali + Charlapalli portals");
         }
 
         int RTBuildPortal(float z0)

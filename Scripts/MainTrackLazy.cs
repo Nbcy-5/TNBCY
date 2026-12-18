@@ -64,7 +64,7 @@ namespace TNBCY
         // ------------------------------------------------------------------ faster mast spots (v5.157)
         // The same answers as MastPlace / MastClearOfOthers / NearMainLine (MainRealTrack.cs), only quicker: a track whose bounding box is farther away
         // from the point than the limit is skipped without looking at its points (every part of that track is then farther away than the limit too).
-        // The Secunderabad portals and the wire pieces still use the old methods.
+        // v5.161: LzBoxDist is also used by RTPortalClear (MainSecPortals.cs).
         readonly Dictionary<TEdge, float[]> lzBox = new Dictionary<TEdge, float[]>();
 
         float[] LzBoxOf(TEdge o)
@@ -78,6 +78,14 @@ namespace TNBCY
                 if (p.Z < b[2]) b[2] = p.Z; if (p.Z > b[3]) b[3] = p.Z;
             }
             lzBox[o] = b; return b;
+        }
+
+        // flat distance (X and Z) from point q to the bounding box of track o: no part of the track can be closer than this
+        float LzBoxDist(Vector3 q, TEdge o)
+        {
+            var b = LzBoxOf(o);
+            float dx = Mathf.Max(Mathf.Max(b[0] - q.X, q.X - b[1]), 0f), dz = Mathf.Max(Mathf.Max(b[2] - q.Z, q.Z - b[3]), 0f);
+            return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
         // true when point q (flat, X and Z) is clearly farther than lim from every point of track o
@@ -206,11 +214,13 @@ namespace TNBCY
             want.Sort((a, b) => a.Key.CompareTo(b.Key));                 // nearest first: the track under the train comes before the far track
             ulong limit = lzFirst ? LzFirstMs : LzTickMs; lzFirst = false;
             ulong t0 = Time.GetTicksMsec();
+            ulong tb = Time.GetTicksUsec();
             for (int i = 0; i < want.Count; i++)
             {
                 LzBuild(want[i].Value);
                 if (Time.GetTicksMsec() - t0 >= limit) break;             // at least one piece per tick, then stop when the time is used up
             }
+            StartTimerAuto.Acc("post-build: LzUpdate builds", tb);      // v5.161: timer line (only while the start-up timer is running)
             ulong spent = Time.GetTicksMsec() - t0;
             if (spent > lzPeakMs) lzPeakMs = spent;
         }
