@@ -11,6 +11,7 @@ namespace TNBCY
     //  - a stabled ICF rake on the first and a stabled LHB rake on the second coach track (scenery only, not part of the timetable),
     //  - a water tank on legs at the far end of platform 1.
     // v5.149: walls, tank and sheds are weathered (MainMoulaliLook.cs); two foot over bridges with real steps.
+    // v5.159: the station building on the Up side and the town at both ends (roads, lamps, poles, walls, fences, houses): MainMoulaliTown.cs, built in five steps by MtTownStep.
     // Built once, twice a second tick (MlyTick is called from NtTick). Everything is inside try / catch, so a fault here can never stop the game.
     public partial class Main
     {
@@ -23,8 +24,9 @@ namespace TNBCY
             try
             {
                 if (sc == null || sc.Graph == null) return;
-                if (!ReferenceEquals(mlyGraph, sc.Graph)) { mlyGraph = sc.Graph; mlyRakes.Clear(); mlyBuilt = false; }
+                if (!ReferenceEquals(mlyGraph, sc.Graph)) { mlyGraph = sc.Graph; mlyRakes.Clear(); mlyBuilt = false; mtEnabled = false; mtStage = 0; }
                 if (!mlyBuilt) { mlyBuilt = true; MlyBuild(); return; }      // one try only
+                MtTownStep();                                                // one step of the town per tick (the building, then the roads and houses of each side)
                 foreach (var v in mlyRakes) UpdateTrain(v, false, 1f);       // keeps the coach wheels placed when the camera comes near
             }
             catch (System.Exception ex) { GD.PrintErr("Moula Ali scenery: " + ex.Message); }
@@ -35,6 +37,7 @@ namespace TNBCY
             TEdge y1, y2;
             if (!MoulaliStation.Applied) return;
             if (!sc.Graph.Edges.TryGetValue(MoulaliStation.EdgeY1, out y1) || !sc.Graph.Edges.TryGetValue(MoulaliStation.EdgeY2, out y2)) return;     // the rebuild is not in this route
+            mtEnabled = true;
             try { MlyWalls(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali walls: " + ex.Message); }
             try { MlyFootbridge(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali foot over bridge: " + ex.Message); }
             try
