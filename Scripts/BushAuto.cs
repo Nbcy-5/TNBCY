@@ -1,4 +1,5 @@
 using Godot;
+using System.Collections.Generic;
 
 namespace TNBCY
 {
@@ -14,25 +15,85 @@ namespace TNBCY
     // v5.164: also calls CorTick (MainSecCorridor.cs): service road and street lamps from km 2.5 to the road tunnel.
     // v5.166: also calls CutTick (MainCutting.cs): the rail cutting on the approach to Moula Ali.
     // v5.169: also calls LmkTick (MainSecLandmarks.cs): factory, party office, memorial hall and 4-5 storey blocks from Secunderabad to the road tunnel.
+    // v5.170: every step now runs on its own (Step): before, all the calls were in one try block, so ONE step that threw an error every tick stopped every step after it, for ever.
+    //         The first error of each step is written to the log and shown on the screen, together with a scenery status line (ScnStatusText, MainScnStatus.cs).
     public partial class BushAuto : Node
     {
-        double acc;
+        double acc, seenAt = -1, clock;
+        Label lbl; CanvasLayer layer;
+        readonly Dictionary<string, string> errs = new Dictionary<string, string>();
+
+        void Step(string name, System.Action a)
+        {
+            try { a(); }
+            catch (System.Exception ex)
+            {
+                if (!errs.ContainsKey(name)) { errs[name] = ex.Message; GD.PrintErr("BushAuto " + name + ": " + ex.Message); }
+            }
+        }
+
+        void ShowStatus(Main m)
+        {
+            try
+            {
+                if (lbl == null)
+                {
+                    layer = new CanvasLayer { Layer = 80 };
+                    lbl = new Label { MouseFilter = Control.MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+                    lbl.AnchorLeft = .22f; lbl.AnchorRight = .78f; lbl.AnchorTop = .075f; lbl.AnchorBottom = .075f;
+                    lbl.OffsetLeft = 0f; lbl.OffsetRight = 0f; lbl.OffsetTop = 0f; lbl.OffsetBottom = 0f;
+                    lbl.GrowVertical = Control.GrowDirection.End;
+                    lbl.AddThemeFontSizeOverride("font_size", 14);
+                    lbl.AddThemeColorOverride("font_color", new Color(1f, .95f, .6f));
+                    lbl.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 1f));
+                    lbl.AddThemeConstantOverride("outline_size", 4);
+                    layer.AddChild(lbl); AddChild(layer);
+                }
+                if (m == null) { lbl.Visible = false; seenAt = -1; return; }
+                if (seenAt < 0) seenAt = clock;
+                bool done; string t = m.ScnStatusText(out done);
+                bool show = errs.Count > 0 || !done || clock - seenAt < 30.0;
+                lbl.Visible = show;
+                if (!show) return;
+                foreach (var kv in errs) { string msg = kv.Value; if (msg.Length > 70) msg = msg.Substring(0, 70); t += "\nERROR in " + kv.Key + ": " + msg; }
+                lbl.Text = t;
+            }
+            catch (System.Exception ex) { GD.PrintErr("BushAuto status: " + ex.Message); }
+        }
 
         public override void _Process(double delta)
         {
-            acc += delta;
+            acc += delta; clock += delta;
             if (acc < .5) return;
             acc = 0;
+            Main main = null;
             try
             {
                 var tree = GetTree();
                 if (tree == null) return;
-                var m = tree.CurrentScene as Main;
-                if (m == null && tree.Root != null)
-                    foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
-                if (m != null) { m.BushTick(); m.TsbTick(); m.EmbLook2Tick(); m.EmbExtraTick(); m.SecOldTick(); m.SecFenceTick(); m.ScnTick(); m.CorTick(); m.KmMarkTick(); m.UtTick(); m.OtTick(); m.CutTick(); m.LmkTick(); }
+                main = tree.CurrentScene as Main;
+                if (main == null && tree.Root != null)
+                    foreach (Node ch in tree.Root.GetChildren()) { main = ch as Main; if (main != null) break; }
             }
             catch (System.Exception ex) { GD.PrintErr("BushAuto: " + ex.Message); }
+            if (main != null)
+            {
+                Main m = main;
+                Step("Bush", () => m.BushTick());
+                Step("Houses", () => m.TsbTick());
+                Step("Embankment look 2", () => m.EmbLook2Tick());
+                Step("Embankment extras", () => m.EmbExtraTick());
+                Step("Old walls", () => m.SecOldTick());
+                Step("Fences", () => m.SecFenceTick());
+                Step("Streets", () => m.ScnTick());
+                Step("Corridor road", () => m.CorTick());
+                Step("Km marks", () => m.KmMarkTick());
+                Step("Up siding", () => m.UtTick());
+                Step("Outer sidings", () => m.OtTick());
+                Step("Cutting", () => m.CutTick());
+                Step("Landmarks", () => m.LmkTick());
+            }
+            ShowStatus(main);
         }
     }
 }
