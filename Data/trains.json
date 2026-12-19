@@ -85,6 +85,32 @@
         { "station": "Moula Ali (MLY)", "arr": "09:23", "dep": "09:24" },
         { "station": "Charlapalli (CHZ)", "arr": "09:34", "dep": "" }
       ]
+    },
+    {
+      "name": "Charlapalli Intercity Passenger",
+      "file": "consist_charlapalli_sc12",
+      "desc": "Daily intercity passenger service from Charlapalli to Secunderabad Jn",
+      "kind": "Local Passenger",
+      "coaches": 12,
+      "origin": "Charlapalli",
+      "destination": "Secunderabad Jn",
+      "locomotive": "WAP-5",
+      "locoId": "wap5",
+      "platform": 5,
+      "trainNumber": 45618,
+      "routeStartEdge": "u5",
+      "routeStartOffsetM": 2393.5,
+      "routeSection": "Charlapalli → Secunderabad Jn (playable section)",
+      "days": "Daily",
+      "distanceKm": 12,
+      "departure": "10:00",
+      "arrival": "10:19",
+      "finalStop": "Secunderabad Jn (SC)",
+      "stops": [
+        { "station": "Charlapalli (CHZ)", "arr": "", "dep": "10:00" },
+        { "station": "Moula Ali (MLY)", "arr": "10:11", "dep": "10:12" },
+        { "station": "Secunderabad Jn (SC)", "arr": "10:19", "dep": "" }
+      ]
     }
   ]
 }
