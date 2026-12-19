@@ -42,6 +42,14 @@ namespace TNBCY
             return st.Commit();
         }
 
+        // a primitive mesh (cylinder, sphere) as a plain ArrayMesh
+        static ArrayMesh MtToArray(Mesh m)
+        {
+            var a = new ArrayMesh();
+            a.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, m.SurfaceGetArrays(0));
+            return a;
+        }
+
         void MtTreeAdd(Dictionary<long, List<Transform3D>> tc, Dictionary<long, List<KeyValuePair<Transform3D, Color>>> lc, Vector3 p, RandomNumberGenerator rng)
         {
             float h = rng.RandfRange(3.0f, 4.2f), r = rng.RandfRange(1.9f, 2.6f), t = rng.Randf();
@@ -80,8 +88,8 @@ namespace TNBCY
                         MtTreeAdd(tc, lc, p, rng);
                     }
             }
-            var trunkMesh = new CylinderMesh { TopRadius = .12f, BottomRadius = .2f, Height = 1f, RadialSegments = 8 };
-            var leafMesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 10, Rings = 6 };
+            var trunkMesh = MtToArray(new CylinderMesh { TopRadius = .12f, BottomRadius = .2f, Height = 1f, RadialSegments = 8 });
+            var leafMesh = MtToArray(new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 10, Rings = 6 });
             var trunkMat = new StandardMaterial3D { AlbedoColor = new Color(.30f, .20f, .12f), Roughness = 1f };
             var leafMat = new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = 1f };
             int trees = 0;
