@@ -12,9 +12,15 @@ namespace TNBCY
     // SCENERY RULES (SCENERY_RULES.txt): only beside the tracks. Every spot is at least 23 m outside the outermost track (behind the service road of MainScnRules.cs and MainSecCorridor.cs), is never between
     // tracks (ScnBetweenTracks), keeps clear of level crossings, platforms, the footbridge, walls, other buildings and 30 m either side of the tunnel, and stands on the (lowered) ground of the embankment.
     // Blocks are drawn with MultiMesh in 200 m cells and hidden with distance (600 m). Started by BushAuto (LmkTick) after the corridor road is built. Every step is inside try / catch.
+    // v5.173 / APK 217: lmkNote (shown in the scenery status line, MainScnStatus.cs) says what was placed and, for the spots that were refused, WHY (lmkWhy counts per rule). The rules are a little looser:
+    //    ground may differ 1.2 m under a footprint (was .8, so a big plot on the foot of the embankment is allowed), 20 m from a track (was 22), 6 m from a hoarding or building zone (was 10),
+    //    and the search goes 90 m either way along the line and 50 m further out (was 60 and 30).
     public partial class Main
     {
         bool lmkDone; object lmkGraph; int lmkWait, lmkIdle;
+        string lmkNote = "not run";
+        readonly int[] lmkWhy = new int[8];
+        static readonly string[] lmkWhyNames = { "overlap", "crossing", "tunnel", "wall or platform", "track too close", "other building", "uneven ground", "between tracks" };
         readonly List<Node> lmkNodes = new List<Node>();
         readonly Dictionary<string, TsbBatch> lmkBatches = new Dictionary<string, TsbBatch>();
         TsbModel[] lmkBlocks;
@@ -30,13 +36,13 @@ namespace TNBCY
             if (!corDone || !ReferenceEquals(corGraph, sc.Graph)) { if (++lmkIdle < 240) { lmkWait = 0; return; } }    // wait for the corridor road, but never for ever (2 minutes)
             if (++lmkWait < 6) return;
             lmkDone = true; lmkGraph = sc.Graph;
-            try { LmkBuild(); } catch (System.Exception ex) { GD.PrintErr("Landmarks: " + ex.Message); }
+            try { LmkBuild(); } catch (System.Exception ex) { GD.PrintErr("Landmarks: " + ex.Message); lmkNote = "ERROR " + ex.Message; }
         }
 
         void LmkClear()
         {
             foreach (var n in lmkNodes) if (n != null && GodotObject.IsInstanceValid(n)) n.QueueFree();
-            lmkNodes.Clear(); lmkBatches.Clear();
+            lmkNodes.Clear(); lmkBatches.Clear(); lmkNote = "not run";
         }
 
         // ------------------------------------------------------------------ materials and batches
@@ -79,28 +85,31 @@ namespace TNBCY
         }
 
         // ------------------------------------------------------------------ finding a spot
+        bool LmkNo(int why) { lmkWhy[why]++; return false; }
+
         // nine points of the footprint are clear of tracks, walls, crossings, stacks, the footbridge, other buildings and the tunnel; the ground under it is level enough. gy = the lowest ground level there
         bool LmkFootOk(Dictionary<long, List<Vector3>> grid, Vector3 c, Vector3 along, Vector3 away, float hw, float hd, List<Vector3> xings, List<Vector3> stacks,
             List<Vector4> placed, Vector3 tp, Vector3 td, out float gy)
         {
             gy = 0f;
             float r = Mathf.Max(hw, hd);
-            foreach (var q in placed) { float ex = q.X - c.X, ez = q.Y - c.Z, min = q.Z + r + 2f; if (ex * ex + ez * ez < min * min) return false; }
-            if (BushNear(xings, c, 35f + r * .5f) || BushNear(stacks, c, 14f + r * .5f)) return false;
+            foreach (var q in placed) { float ex = q.X - c.X, ez = q.Y - c.Z, min = q.Z + r + 2f; if (ex * ex + ez * ez < min * min) return LmkNo(0); }
+            if (BushNear(xings, c, 35f + r * .5f) || BushNear(stacks, c, 14f + r * .5f)) return LmkNo(1);
             float alc = (c.X - tp.X) * td.X + (c.Z - tp.Z) * td.Z;
-            if (Mathf.Abs(alc) < hw + 30f) return false;
+            if (Mathf.Abs(alc) < hw + 30f) return LmkNo(2);
             float dmin = 1e9f, dmax = -1e9f;
             for (int i = -1; i <= 1; i++)
                 for (int k = -1; k <= 1; k++)
                 {
                     Vector3 q = c + along * (i * hw) + away * (k * hd); q.Y = 0f;
-                    float al = (q.X - tp.X) * td.X + (q.Z - tp.Z) * td.Z; if (Mathf.Abs(al) < 30f) return false;
-                    if (BushNear(bwlWallPts, q, 9f) || BushNear(soWallPts, q, 7f) || BushNear(soRoadPts, q, 9f) || PfFobZone(q)) return false;
-                    if (!TsbClear(grid, q, 22f) || HrdInZone(q, 10f)) return false;
+                    float al = (q.X - tp.X) * td.X + (q.Z - tp.Z) * td.Z; if (Mathf.Abs(al) < 30f) return LmkNo(2);
+                    if (BushNear(bwlWallPts, q, 9f) || BushNear(soWallPts, q, 7f) || BushNear(soRoadPts, q, 9f) || PfFobZone(q)) return LmkNo(3);
+                    if (!TsbClear(grid, q, 20f)) return LmkNo(4);
+                    if (HrdInZone(q, 6f)) return LmkNo(5);
                     float dp = EmbDepthAt(q); if (dp < dmin) dmin = dp; if (dp > dmax) dmax = dp;
                 }
-            if (dmax - dmin > .8f) return false;
-            if (ScnBetweenTracks(new Vector3(c.X, 0f, c.Z), away, along, 60f)) return false;
+            if (dmax - dmin > 1.2f) return LmkNo(6);
+            if (ScnBetweenTracks(new Vector3(c.X, 0f, c.Z), away, along, 60f)) return LmkNo(7);
             gy = -dmax;
             return true;
         }
@@ -112,13 +121,13 @@ namespace TNBCY
             return best;
         }
 
-        // looks for a spot for a landmark near the distance targetS along the line (up to 60 m either way), on prefSide first, then on the other side
+        // looks for a spot for a landmark near the distance targetS along the line (up to 90 m either way), on prefSide first, then on the other side
         bool LmkFind(List<BwlPt> path, float[] sK, float[] maxA, float[] minA, float targetS, int prefSide, float hw, float hd,
             Dictionary<long, List<Vector3>> grid, List<Vector3> xings, List<Vector3> stacks, List<Vector4> placed, Vector3 tp, Vector3 td,
             out Vector3 c, out Vector3 away, out Vector3 along, out float gy)
         {
             c = Vector3.Zero; away = Vector3.Right; along = Vector3.Forward; gy = 0f;
-            for (int off = 0; off <= 60; off += 10)
+            for (int off = 0; off <= 90; off += 10)
                 for (int sg = -1; sg <= 1; sg += 2)
                 {
                     if (off == 0 && sg == 1) continue;
@@ -128,7 +137,7 @@ namespace TNBCY
                         int side = sd == 0 ? prefSide : 1 - prefSide;
                         Vector3 d = path[k].D; Vector3 aw = side == 0 ? Right(d) : -Right(d);
                         float ext = side == 0 ? maxA[k] : -minA[k];
-                        for (float lat = ext + 23f + hd; lat <= ext + 23f + hd + 30f; lat += 6f)
+                        for (float lat = ext + 23f + hd; lat <= ext + 23f + hd + 50f; lat += 6f)
                         {
                             Vector3 cc = path[k].P + aw * lat; cc.Y = 0f;
                             float g;
@@ -143,22 +152,23 @@ namespace TNBCY
         // ------------------------------------------------------------------ build
         void LmkBuild()
         {
+            for (int i = 0; i < lmkWhy.Length; i++) lmkWhy[i] = 0;
             TStation stn = null;
             foreach (var st in sc.Graph.Stations)
                 if (st != null && st.Edge != null && !st.Edge.Virtual && RTIsSec(st) && st.Edge.Id == "d0") { stn = st; break; }
-            if (stn == null) return;
+            if (stn == null) { lmkNote = "no Secunderabad station found"; return; }
             float lo, b0, b1; SbmPlan(stn, out lo, out b0, out b1);
             TEdge e = stn.Edge;
             var rc = new RouteCentre(sc.Graph);
-            float tunS = SfTunnelS(rc); if (tunS <= 0f) return;                   // without the road tunnel nothing is added
+            float tunS = SfTunnelS(rc); if (tunS <= 0f) { lmkNote = "no road tunnel found, nothing added"; return; }                   // without the road tunnel nothing is added
             float sB1 = SfRouteS(rc, e.PosAt(Mathf.Min(b1, e.Length)));
             float endS = tunS - 45f;
-            float walk = endS - sB1 - 20f; if (walk < 200f) return;
+            float walk = endS - sB1 - 20f; if (walk < 200f) { lmkNote = "line to the tunnel too short " + (int)walk + " m"; return; }
             rc.At(tunS, out Vector3 tp, out Vector3 td); tp.Y = 0f; td.Y = 0f;
-            if (td.LengthSquared() < 1e-6f) return;
+            if (td.LengthSquared() < 1e-6f) { lmkNote = "tunnel direction not found"; return; }
             td = td.Normalized();
             var path = BwlWalk(e, Mathf.Min(b1 + 20f, e.Length), walk, true);
-            int n = path.Count; if (n < 8) return;
+            int n = path.Count; if (n < 8) { lmkNote = "line path too short"; return; }
             var sK = new float[n]; sK[0] = sB1 + 20f;
             for (int k = 1; k < n; k++) sK[k] = sK[k - 1] + (path[k].P - path[k - 1].P).Length();
 
@@ -177,19 +187,20 @@ namespace TNBCY
             var rng = new RandomNumberGenerator { Seed = 5169 };
             lmkBatches.Clear();
             Mesh wallMesh = TsbArt.Compound(), neem = TsbArt.Neem(), coconut = TsbArt.Coconut();
-            int landmarks = 0, blocks = 0;
+            int landmarks = 0, blocks = 0; string lmText = "";
 
             // ---- 1. the three landmarks, nearest to the tunnel last (so the factory is met first, then the memorial hall, then the party office)
             for (int li = 0; li < 3; li++)
             {
+                string name = li == 0 ? "factory" : (li == 1 ? "memorial hall" : "party office");
                 try
                 {
-                    float hw, hd, target; int pref; string name;
-                    if (li == 0) { hw = 28.5f; hd = 26f; target = tunS - 390f; pref = 0; name = "factory"; }
-                    else if (li == 1) { hw = 22.5f; hd = 20.5f; target = tunS - 255f; pref = 1; name = "memorial hall"; }
-                    else { hw = 20.5f; hd = 17.5f; target = tunS - 135f; pref = 0; name = "party office"; }
+                    float hw, hd, target; int pref;
+                    if (li == 0) { hw = 28.5f; hd = 26f; target = tunS - 390f; pref = 0; }
+                    else if (li == 1) { hw = 22.5f; hd = 20.5f; target = tunS - 255f; pref = 1; }
+                    else { hw = 20.5f; hd = 17.5f; target = tunS - 135f; pref = 0; }
                     Vector3 c, aw, al; float gy;
-                    if (!LmkFind(path, sK, maxA, minA, target, pref, hw, hd, grid, xings, stacks, placed, tp, td, out c, out aw, out al, out gy)) { GD.Print("Landmarks: no free spot for the " + name); continue; }
+                    if (!LmkFind(path, sK, maxA, minA, target, pref, hw, hd, grid, xings, stacks, placed, tp, td, out c, out aw, out al, out gy)) { GD.Print("Landmarks: no free spot for the " + name); lmText += name + " NO SPOT, "; continue; }
                     ArrayMesh am = li == 0 ? LmkFactory() : (li == 1 ? LmkMemorial() : LmkParty());
                     Vector3 zv = -aw, xv = Vector3.Up.Cross(zv).Normalized();
                     var root = new Node3D(); AddChild(root); lmkNodes.Add(root);
@@ -212,10 +223,10 @@ namespace TNBCY
                         float ts = rng.RandfRange(.95f, 1.25f); q.Y = gy;
                         LmkPut(rng.Randf() < .5f ? coconut : neem, 600f, new Transform3D(new Basis(Vector3.Up, rng.Randf() * Mathf.Tau).Scaled(Vector3.One * ts), q));
                     }
-                    landmarks++;
+                    landmarks++; lmText += name + " ok at " + (int)(tunS - (c - tp).Dot(td) * 0f) + ", ";
                     GD.Print("Landmarks: " + name + " placed");
                 }
-                catch (System.Exception ex) { GD.PrintErr("Landmark " + li + ": " + ex.Message); }
+                catch (System.Exception ex) { GD.PrintErr("Landmark " + li + ": " + ex.Message); lmText += name + " ERROR " + ex.Message + ", "; }
             }
 
             // ---- 2. four and five storey blocks on both sides
@@ -284,12 +295,15 @@ namespace TNBCY
                     }
                 }
             }
-            catch (System.Exception ex) { GD.PrintErr("Tall blocks: " + ex.Message); }
+            catch (System.Exception ex) { GD.PrintErr("Tall blocks: " + ex.Message); lmText += "blocks ERROR " + ex.Message + ", "; }
 
             LmkFlushBatches();
             hrdSeen.Clear();                    // trees and bushes are checked again against the new buildings
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Landmark anchors: " + ex.Message); }
-            GD.Print("Landmarks: " + landmarks + " of 3 landmarks and " + blocks + " blocks of 4 and 5 floors placed");
+            string why = "";
+            for (int i = 0; i < lmkWhy.Length; i++) if (lmkWhy[i] > 0) why += (why.Length > 0 ? ", " : "") + lmkWhyNames[i] + " " + lmkWhy[i];
+            lmkNote = lmText + "blocks " + blocks + ", path " + n + " pts" + (why.Length > 0 ? " (refused: " + why + ")" : "");
+            GD.Print("Landmarks: " + landmarks + " of 3 landmarks and " + blocks + " blocks of 4 and 5 floors placed. " + lmkNote);
         }
 
         // ------------------------------------------------------------------ the meshes (local: x along the line, y up, +z = front, facing the line)
