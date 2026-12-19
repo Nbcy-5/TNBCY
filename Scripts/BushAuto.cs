@@ -17,6 +17,7 @@ namespace TNBCY
     // v5.169: also calls LmkTick (MainSecLandmarks.cs): factory, party office, memorial hall and 4-5 storey blocks from Secunderabad to the road tunnel.
     // v5.170: every step now runs on its own (Step): before, all the calls were in one try block, so ONE step that threw an error every tick stopped every step after it, for ever.
     //         The first error of each step is written to the log and shown on the screen, together with a scenery status line (ScnStatusText, MainScnStatus.cs).
+    // v5.173: the status line stays on the screen all the time (it used to hide 30 s after every step was ok, so a screenshot taken later showed nothing), with the build number and the landmark note.
     public partial class BushAuto : Node
     {
         double acc, seenAt = -1, clock;
@@ -52,13 +53,11 @@ namespace TNBCY
                 if (m == null) { lbl.Visible = false; seenAt = -1; return; }
                 if (seenAt < 0) seenAt = clock;
                 bool done; string t = m.ScnStatusText(out done);
-                bool show = errs.Count > 0 || !done || clock - seenAt < 30.0;
-                lbl.Visible = show;
-                if (!show) return;
+                lbl.Visible = true;
                 foreach (var kv in errs) { string msg = kv.Value; if (msg.Length > 70) msg = msg.Substring(0, 70); t += "\nERROR in " + kv.Key + ": " + msg; }
                 lbl.Text = t;
             }
-            catch (System.Exception ex) { GD.PrintErr("BushAuto status: " + ex.Message); }
+            catch (System.Exception ex) { GD.PrintErr("BushAuto status: " + ex.Message); if (lbl != null) { lbl.Visible = true; lbl.Text = "TNBCY build " + Updater.ApkVersion + "\nstatus error: " + ex.Message; } }
         }
 
         public override void _Process(double delta)
