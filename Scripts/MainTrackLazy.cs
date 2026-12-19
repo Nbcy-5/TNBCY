@@ -26,8 +26,8 @@ namespace TNBCY
     //   - MainFarFix.cs (smoother far rails: six widening steps; far sleepers stretched and lowered): done in RTRibbonPiece / LzMake; the pass itself is
     //     switched off (farFixDone = true) while the lazy track is on.
     //   - MainDarkBallast.cs (loose stones get the medium-grey tint): the stone material is tinted when it is made.
-    //   - MainEmbank.cs (stones and grass beside the track go down with the lowered ground at km 3.0 - 3.5): applied when a chunk is built, and the node is
-    //     marked so the embankment pass does not lower it twice.
+    //   - MainEmbank.cs (stones and grass beside the track go down with the lowered ground at km 3.0 - 3.5): applied when a chunk is built, and the node
+    //     is marked so the embankment pass does not lower it twice.
     //
     // Not lazy yet: ground plane, points and crossings, fan sleepers, joints, Secunderabad portal gantries, trees, scenery, stations, signals and furniture.
     //
@@ -52,6 +52,7 @@ namespace TNBCY
             public Vector3 Ctr;
             public float Reach, Pad;                           // 0 = built inside LzIn; else the view distance of the piece's nodes and the allowance for its length
             public List<Node> Nodes;                           // null = not built
+            public string Kind;                                // v5.164 (start-up timer only): sleep, rail, form, gap, wire, mast or grass
         }
         readonly List<LzPiece> lzPieces = new List<LzPiece>();
         bool lzReady, lzFirst = true;
@@ -170,7 +171,7 @@ namespace TNBCY
                     for (int pb = 0; pb < tl.Count; pb += RTSleeperPiece)
                     {
                         int pn = Mathf.Min(RTSleeperPiece, tl.Count - pb);
-                        var job = new LzPiece { N = pn, IdxBase = c0 + pb, T = tl.GetRange(pb, pn).ToArray(), C = cl.GetRange(pb, pn).ToArray(), F = fl.GetRange(pb * 2, pn * 2).ToArray() };
+                        var job = new LzPiece { N = pn, IdxBase = c0 + pb, T = tl.GetRange(pb, pn).ToArray(), C = cl.GetRange(pb, pn).ToArray(), F = fl.GetRange(pb * 2, pn * 2).ToArray(), Kind = "sleep" };
                         job.Ctr = (job.T[0].Origin + job.T[pn - 1].Origin) * .5f;
                         LzAddJob(job);
                     }
@@ -215,14 +216,18 @@ namespace TNBCY
             ulong limit = lzFirst ? LzFirstMs : LzTickMs; lzFirst = false;
             ulong t0 = Time.GetTicksMsec();
             ulong tb = Time.GetTicksUsec();
+            int built = 0;                                               // v5.164 (start-up timer only): pieces built in this tick
             for (int i = 0; i < want.Count; i++)
             {
-                LzBuild(want[i].Value);
+                var pc = want[i].Value; ulong tp = Time.GetTicksUsec();
+                LzBuild(pc); built++;
+                StartTimerAuto.LazyPiece(pc.Kind, (Time.GetTicksUsec() - tp) / 1000.0);
                 if (Time.GetTicksMsec() - t0 >= limit) break;             // at least one piece per tick, then stop when the time is used up
             }
             StartTimerAuto.Acc("post-build: LzUpdate builds", tb);      // v5.161: timer line (only while the start-up timer is running)
             ulong spent = Time.GetTicksMsec() - t0;
             if (spent > lzPeakMs) lzPeakMs = spent;
+            StartTimerAuto.LazyTick(spent, built, want.Count - built);   // v5.164: timer line (only while the start-up timer is running)
         }
 
         // Builds the nodes of one piece (the same nodes the old code made) and remembers them so they can be freed later.
@@ -326,7 +331,7 @@ namespace TNBCY
             {
                 int i1 = i0 + 1; while (i1 < ss.Count - 1 && ss[i1] - ss[i0] < 150f) i1++;      // 150 m pieces, as before
                 int a = i0, b = i1;
-                var job = new LzPiece { Ctr = e.PosAt((ss[a] + ss[b]) * .5f) };
+                var job = new LzPiece { Ctr = e.PosAt((ss[a] + ss[b]) * .5f), Kind = "rail" };
                 job.Make = () => RTRibbonPiece(e, ss, a, b, uvOff);
                 LzAddJob(job);
                 i0 = i1;
@@ -393,7 +398,7 @@ namespace TNBCY
             for (int c0 = 0; c0 < n; c0 += 60)
             {
                 int a = c0, b = Mathf.Min(n, c0 + 60);
-                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds), Reach = 1200f, Pad = 200f };
+                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds), Reach = 1200f, Pad = 200f, Kind = "form" };
                 job.Make = () => RTFormationChunk(e, a, b, ds, y);
                 LzAddJob(job);
             }
@@ -440,7 +445,7 @@ namespace TNBCY
                     for (int i = a; i < b && !any; i++)
                         if ((outR[i] > RTGapIn + .1f && outR[i + 1] > RTGapIn + .1f) || (outL[i] > RTGapIn + .1f && outL[i + 1] > RTGapIn + .1f)) any = true;
                     if (!any) continue;                                   // no gap in this piece: nothing to build, ever
-                    var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds) };
+                    var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * ds), Kind = "gap" };
                     job.Make = () => RTGapChunk(e, a, b, ds, uvOff, outR, outL);
                     LzAddJob(job);
                 }
@@ -487,7 +492,7 @@ namespace TNBCY
             for (int c0 = 0; c0 < n; c0 += 40)
             {
                 int a = c0, b = Mathf.Min(n, c0 + 40);
-                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * step), Reach = 520f, Pad = 150f };
+                var job = new LzPiece { Ctr = e.PosAt((a + b) * .5f * step), Reach = 520f, Pad = 150f, Kind = "wire" };
                 job.Make = () => RTOheWireChunk(e, step, a, b);
                 LzAddJob(job);
             }
@@ -505,7 +510,7 @@ namespace TNBCY
             for (int g0 = 0; g0 < tr.Count; g0 += group)
             {
                 int ga = g0, gb = Mathf.Min(tr.Count, g0 + group);
-                var job = new LzPiece { Ctr = (tr[ga].Origin + tr[gb - 1].Origin) * .5f, Reach = 1100f, Pad = 300f };
+                var job = new LzPiece { Ctr = (tr[ga].Origin + tr[gb - 1].Origin) * .5f, Reach = 1100f, Pad = 300f, Kind = "mast" };
                 job.Make = () => RTOheMastGroup(tr, par, ga, gb);
                 LzAddJob(job);
             }
@@ -570,7 +575,7 @@ namespace TNBCY
                 for (int ck = 0; ck < chunks; ck++)
                 {
                     var edge = e; int chunk = ck;
-                    var job = new LzPiece { Ctr = e.PosAt(Mathf.Min(e.Length, (ck + .5f) * 300f)), Reach = 190f, Pad = 200f };
+                    var job = new LzPiece { Ctr = e.PosAt(Mathf.Min(e.Length, (ck + .5f) * 300f)), Reach = 190f, Pad = 200f, Kind = "grass" };
                     job.Make = () => RTScatterChunk(edge, chunk, tuft, grassMat, rockMesh, rockMat);
                     LzAddJob(job);
                 }
