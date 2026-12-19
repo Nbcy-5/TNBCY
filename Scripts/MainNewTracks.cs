@@ -9,10 +9,13 @@ namespace TNBCY
     //  - a stabled ICF rake on the first stabling track and a stabled LHB rake on the second one ("these tracks are for ... ICF / LHB coaches on tracks").
     // The coaches only stand there (they are not part of the timetable). A coach whose 3D model file is missing is drawn as the built-in coach.
     // These pieces are added after the route tiles were collected, so they stay in the scene all the time.
+    // v5.169: the four stabled rakes (these two and the two of Moula Ali, MainMoulali.cs) are no longer built in one frame (about 2.5 s): each one is queued
+    //    (ntLater / mlyLater) and NtTick builds ONE rake per tick (twice a second). The wall, buffer stops and the rest are built as before.
     // Started from EmbTick (twice a second). Everything is inside try / catch, so a fault here can never stop the game.
     public partial class Main
     {
         object ntGraph; bool ntBuilt; readonly List<TrainVis> ntRakes = new List<TrainVis>();
+        readonly Queue<System.Action> ntLater = new Queue<System.Action>();      // v5.169: rakes still to be built
 
         static readonly string[] NtIcf = { "okha_blue_slr", "okha_blue_second", "okha_blue_slp", "okha_blue_ac2_cum_ac1", "okha_blue_pantry", "okha_blue_slp", "okha_blue_second", "okha_blue_slr" };
         static readonly string[] NtLhb = { "ir_lhb_blue_ac_100822", "ir_lhb_blue_100922", "ir_lhb_sl_100923", "ir_lhb_blue_100922", "ir_lhb_blue_ac_100822", "ir_lhb_sl_100923", "ir_lhb_blue_100922", "ir_lhb_blue_ac_100822" };
@@ -21,9 +24,19 @@ namespace TNBCY
         {
             if (sc == null || sc.Graph == null) return;
             MlyTick();                                                  // DRAFT: Moula Ali sketch rebuild scenery (Scripts/MainMoulali.cs); never throws
-            if (!ReferenceEquals(ntGraph, sc.Graph)) { ntGraph = sc.Graph; ntRakes.Clear(); ntBuilt = false; }
+            if (!ReferenceEquals(ntGraph, sc.Graph)) { ntGraph = sc.Graph; ntRakes.Clear(); ntLater.Clear(); ntBuilt = false; }
             if (!ntBuilt) { ntBuilt = true; NtBuild(); return; }      // one try only
+            if (mlyLater.Count > 0) { NtRunLater(mlyLater.Dequeue()); return; }      // v5.169: one stabled rake per tick
+            if (ntLater.Count > 0) { NtRunLater(ntLater.Dequeue()); return; }
             foreach (var v in ntRakes) UpdateTrain(v, false, 1f);      // keeps the coach wheels placed when the camera comes near
+        }
+
+        // v5.169: builds one queued rake; a fault in it is only printed
+        void NtRunLater(System.Action job)
+        {
+            ulong t0 = Time.GetTicksUsec();
+            try { job(); } catch (System.Exception ex) { GD.PrintErr("Stabled rake: " + ex.Message); }
+            StartTimerAuto.Acc("stabled rake (one per tick)", t0);      // timer line (only while the start-up timer is running)
         }
 
         void NtBuild()
@@ -37,9 +50,10 @@ namespace TNBCY
             }
             catch (System.Exception ex) { GD.PrintErr("New tracks wall: " + ex.Message); }
             try { NtBuffer(l4); NtBuffer(l5); } catch (System.Exception ex) { GD.PrintErr("New tracks buffer stops: " + ex.Message); }
-            try { NtRake(l4, NtIcf, 22f, 0x1d3f8c); } catch (System.Exception ex) { GD.PrintErr("New tracks ICF rake: " + ex.Message); }
-            try { NtRake(l5, NtLhb, 22.4f, 0xa3262b); } catch (System.Exception ex) { GD.PrintErr("New tracks LHB rake: " + ex.Message); }
-            GD.Print("New tracks: wall, buffer stops and two stabled rakes built");
+            var rk4 = l4; var rk5 = l5;
+            ntLater.Enqueue(() => { try { NtRake(rk4, NtIcf, 22f, 0x1d3f8c); } catch (System.Exception ex) { GD.PrintErr("New tracks ICF rake: " + ex.Message); } });
+            ntLater.Enqueue(() => { try { NtRake(rk5, NtLhb, 22.4f, 0xa3262b); } catch (System.Exception ex) { GD.PrintErr("New tracks LHB rake: " + ex.Message); } });
+            GD.Print("New tracks: wall and buffer stops built, two stabled rakes follow one per tick");
         }
 
         // a row of cement blocks 4 m long, 1.5 m high, 0.35 m thick, standing between the loop track and the first stabling track

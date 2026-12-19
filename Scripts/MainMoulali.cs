@@ -12,10 +12,12 @@ namespace TNBCY
     //  - a water tank on legs at the far end of platform 1.
     // v5.149: walls, tank and sheds are weathered (MainMoulaliLook.cs); two foot over bridges with real steps.
     // v5.159: the station building on the Up side and the town at both ends (roads, lamps, poles, walls, fences, houses): MainMoulaliTown.cs, built in five steps by MtTownStep.
+    // v5.169: the two stabled rakes are queued in mlyLater and built one per tick by NtTick (MainNewTracks.cs), not together with the walls in one frame.
     // Built once, twice a second tick (MlyTick is called from NtTick). Everything is inside try / catch, so a fault here can never stop the game.
     public partial class Main
     {
         object mlyGraph; bool mlyBuilt; readonly List<TrainVis> mlyRakes = new List<TrainVis>();
+        readonly Queue<System.Action> mlyLater = new Queue<System.Action>();      // v5.169: rakes still to be built
         const float MlyZ0 = -7012f, MlyZ1 = -7682f;            // both platforms stand between these two z values
         static readonly Color MlyCement = new Color(.60f, .59f, .56f);
 
@@ -24,7 +26,7 @@ namespace TNBCY
             try
             {
                 if (sc == null || sc.Graph == null) return;
-                if (!ReferenceEquals(mlyGraph, sc.Graph)) { mlyGraph = sc.Graph; mlyRakes.Clear(); mlyBuilt = false; mtEnabled = false; mtStage = 0; }
+                if (!ReferenceEquals(mlyGraph, sc.Graph)) { mlyGraph = sc.Graph; mlyRakes.Clear(); mlyLater.Clear(); mlyBuilt = false; mtEnabled = false; mtStage = 0; }
                 if (!mlyBuilt) { mlyBuilt = true; MlyBuild(); return; }      // one try only
                 MtTownStep();                                                // one step of the town per tick (the building, then the roads and houses of each side)
                 foreach (var v in mlyRakes) UpdateTrain(v, false, 1f);       // keeps the coach wheels placed when the camera comes near
@@ -55,9 +57,10 @@ namespace TNBCY
                 if (sc.Graph.Edges.TryGetValue(MoulaliStation.EdgeT4, out t4)) NtBuffer(t4);      // rail end of the Up tail
             }
             catch (System.Exception ex) { GD.PrintErr("Moula Ali tail buffer stops: " + ex.Message); }
-            try { MlyRake(y1, NtIcf, 22f, 0x1d3f8c); } catch (System.Exception ex) { GD.PrintErr("Moula Ali ICF rake: " + ex.Message); }
-            try { MlyRake(y2, NtLhb, 22.4f, 0xa3262b); } catch (System.Exception ex) { GD.PrintErr("Moula Ali LHB rake: " + ex.Message); }
-            GD.Print("Moula Ali: walls, foot over bridge, sheds, water tank, rail ends and two stabled rakes built");
+            var rk1 = y1; var rk2 = y2;
+            mlyLater.Enqueue(() => { try { MlyRake(rk1, NtIcf, 22f, 0x1d3f8c); } catch (System.Exception ex) { GD.PrintErr("Moula Ali ICF rake: " + ex.Message); } });
+            mlyLater.Enqueue(() => { try { MlyRake(rk2, NtLhb, 22.4f, 0xa3262b); } catch (System.Exception ex) { GD.PrintErr("Moula Ali LHB rake: " + ex.Message); } });
+            GD.Print("Moula Ali: walls, foot over bridge, sheds, water tank and rail ends built, two stabled rakes follow one per tick");
         }
 
         // one box standing on the ground (y = 0), axis-aligned; tiltX turns it about the X axis (stairs)
