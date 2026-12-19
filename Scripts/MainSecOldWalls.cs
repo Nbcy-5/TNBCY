@@ -14,14 +14,24 @@ namespace TNBCY
     //  - Road: a 6 m asphalt service road with kerbs and worn white lines runs outside the wall, with a street lamp every 30 m (v5.154: the lamps glow at night, see ScnSpawnLamps).
     //  - All of it is instanced (MultiMesh) with a visibility range, so it costs very little. Every step is inside try / catch: if something fails, the earlier scene stays.
     // Started by BushAuto (SecOldTick, twice a second) once the boundary walls and their trees exist.
+    //
+    // v5.163 / APK 207: the road no longer shimmers. Before, the white lines lay 1.2 cm above the asphalt and the asphalt 4 cm above the ground; far away the depth buffer cannot tell such layers apart
+    // and they flickered. Now the road is ONE layer of flat strips that never overlap (the asphalt is cut round every line and dash), 7 cm above the ground, and the strips also give it a real look:
+    // dusty sandy edges, darker worn wheel tracks in both lanes, lighter between them. The positions of the walls and of the road are kept in soWallPts / soRoadPts, so that the fences
+    // of MainSecFences.cs do not stand inside them.
     public partial class Main
     {
         const float SoBesideTrack = 60f;
+        const float SoRoadY = .07f, SoKerbY = .16f;
         static readonly float[] SoBrokenH = { 2.30f, 2.30f, 2.02f, 1.34f, .72f, .95f, 1.58f, 2.12f, 2.30f, 2.30f };
+        // lateral edges of the 14 strips of the road, from the wall side (metres from the wall foot line xb) and how dark each one is (wheel tracks .80)
+        static readonly float[] SoBandO = { 3.20f, 3.55f, 3.70f, 3.90f, 4.50f, 5.00f, 5.60f, 6.12f, 6.28f, 6.90f, 7.50f, 7.90f, 8.50f, 8.70f, 8.85f, 9.20f };
+        static readonly float[] SoBandK = { 1f, 1f, 1f, .80f, 1f, .80f, 1f, 1f, 1f, .80f, 1f, .80f, 1f, 1f, 1f };
         bool soDone; object soGraph; int soWait;
         ArrayMesh soWallMesh, soBrokenMesh, soTuftMesh;
         StandardMaterial3D soWallMat, soRoadMat, soGrassMat;
         readonly List<Node> soNodes = new List<Node>();
+        readonly List<Vector3> soWallPts = new List<Vector3>(), soRoadPts = new List<Vector3>();
 
         internal void SecOldTick()
         {
@@ -37,7 +47,7 @@ namespace TNBCY
         void SoClear()
         {
             foreach (var n in soNodes) if (n != null && GodotObject.IsInstanceValid(n)) n.QueueFree();
-            soNodes.Clear(); scnLampsSo.Clear();
+            soNodes.Clear(); scnLampsSo.Clear(); soWallPts.Clear(); soRoadPts.Clear();
         }
 
         // ------------------------------------------------------------------ meshes
@@ -123,21 +133,36 @@ namespace TNBCY
             SoQuad(st, SoPt(q0, b0, o0, y), SoPt(q0, b0, o1, y), SoPt(q1, b1, o1, y), SoPt(q1, b1, o0, y), Vector3.Up, col);
         }
 
+        // one piece of road. Every strip lies in the same plane (SoRoadY) and none overlaps another, so nothing can flicker. Band 1 and 13 are the edge lines, band 7 the dashed centre line.
         void SoRoadSeg(SurfaceTool st, Vector3 p0, Vector3 a0, Vector3 p1, Vector3 a1, float xb, RandomNumberGenerator rng)
         {
-            float g = rng.RandfRange(.12f, .16f);
-            SoStrip(st, p0, a0, p1, a1, xb + 3.2f, xb + 9.2f, .04f, new Color(g, g, g * 1.03f, 1f), 0f, 1f);                       // asphalt
-            Color line = new Color(.78f, .78f, .72f, 1f);
-            if (rng.Randf() > .2f) SoStrip(st, p0, a0, p1, a1, xb + 3.55f, xb + 3.70f, .052f, line, 0f, 1f);                       // worn edge lines
-            if (rng.Randf() > .2f) SoStrip(st, p0, a0, p1, a1, xb + 8.70f, xb + 8.85f, .052f, line, 0f, 1f);
-            if (rng.Randf() > .15f) SoStrip(st, p0, a0, p1, a1, xb + 6.12f, xb + 6.28f, .052f, line, .05f, .35f);                  // dashed centre line
-            if (rng.Randf() > .15f) SoStrip(st, p0, a0, p1, a1, xb + 6.12f, xb + 6.28f, .052f, line, .55f, .85f);
+            float g = rng.RandfRange(.125f, .15f);
+            Color asp = new Color(g, g, g * 1.03f, 1f), sand = new Color(.36f, .33f, .28f, 1f), line = new Color(.78f, .78f, .72f, 1f);
+            bool lineL = rng.Randf() > .2f, lineR = rng.Randf() > .2f, dash1 = rng.Randf() > .15f, dash2 = rng.Randf() > .15f;
+            for (int b = 0; b + 1 < SoBandO.Length; b++)
+            {
+                float o0 = xb + SoBandO[b], o1 = xb + SoBandO[b + 1], k = SoBandK[b];
+                Color c = new Color(asp.R * k, asp.G * k, asp.B * k, 1f);
+                if (b == 0 || b == 14) c = asp.Lerp(sand, .55f);                                              // dusty edges
+                if (b == 1) c = lineL ? line : asp;
+                if (b == 13) c = lineR ? line : asp;
+                if (b == 7)
+                {
+                    SoStrip(st, p0, a0, p1, a1, o0, o1, SoRoadY, asp, 0f, .05f);
+                    SoStrip(st, p0, a0, p1, a1, o0, o1, SoRoadY, dash1 ? line : asp, .05f, .35f);
+                    SoStrip(st, p0, a0, p1, a1, o0, o1, SoRoadY, asp, .35f, .55f);
+                    SoStrip(st, p0, a0, p1, a1, o0, o1, SoRoadY, dash2 ? line : asp, .55f, .85f);
+                    SoStrip(st, p0, a0, p1, a1, o0, o1, SoRoadY, asp, .85f, 1f);
+                    continue;
+                }
+                SoStrip(st, p0, a0, p1, a1, o0, o1, SoRoadY, c, 0f, 1f);
+            }
             Color kc = SoShade(new Color(.58f, .56f, .52f), rng.RandfRange(.85f, 1.1f));
             Vector3 an = (a0 + a1).Normalized();
-            SoStrip(st, p0, a0, p1, a1, xb + 2.95f, xb + 3.2f, .16f, kc, 0f, 1f);                                                    // kerbs
-            SoQuad(st, SoPt(p0, a0, xb + 3.2f, .04f), SoPt(p0, a0, xb + 3.2f, .16f), SoPt(p1, a1, xb + 3.2f, .16f), SoPt(p1, a1, xb + 3.2f, .04f), an, kc);
-            SoStrip(st, p0, a0, p1, a1, xb + 9.2f, xb + 9.45f, .16f, kc, 0f, 1f);
-            SoQuad(st, SoPt(p0, a0, xb + 9.2f, .04f), SoPt(p0, a0, xb + 9.2f, .16f), SoPt(p1, a1, xb + 9.2f, .16f), SoPt(p1, a1, xb + 9.2f, .04f), -an, kc);
+            SoStrip(st, p0, a0, p1, a1, xb + 2.95f, xb + 3.2f, SoKerbY, kc, 0f, 1f);                                                 // kerbs
+            SoQuad(st, SoPt(p0, a0, xb + 3.2f, SoRoadY), SoPt(p0, a0, xb + 3.2f, SoKerbY), SoPt(p1, a1, xb + 3.2f, SoKerbY), SoPt(p1, a1, xb + 3.2f, SoRoadY), an, kc);
+            SoStrip(st, p0, a0, p1, a1, xb + 9.2f, xb + 9.45f, SoKerbY, kc, 0f, 1f);
+            SoQuad(st, SoPt(p0, a0, xb + 9.2f, SoRoadY), SoPt(p0, a0, xb + 9.2f, SoKerbY), SoPt(p1, a1, xb + 9.2f, SoKerbY), SoPt(p1, a1, xb + 9.2f, SoRoadY), -an, kc);
         }
 
         void SoFlushRoad(SurfaceTool st)
@@ -227,6 +252,7 @@ namespace TNBCY
             var full = new List<Transform3D>(); var fullC = new List<Color>(); var brk = new List<Transform3D>(); var brkC = new List<Color>(); var lamps = new List<Transform3D>();
             var tufts = new Dictionary<long, List<ScInst>>();
             int walls = 0, roadSegs = 0, before = GetChildCount();
+            soWallPts.Clear(); soRoadPts.Clear();
 
             foreach (var run in runs)
             {
@@ -244,10 +270,12 @@ namespace TNBCY
                         Color tint = new Color(k, k * rng.RandfRange(.96f, 1.02f), k * rng.RandfRange(.92f, 1.0f), 1f);
                         if (broken) { brk.Add(new Transform3D(bs, w0)); brkC.Add(tint); } else { full.Add(new Transform3D(bs, w0)); fullC.Add(tint); }
                         SoWallTufts(tufts, bs, w0, broken, rng);
+                        soWallPts.Add(w0);
                         walls++;
                     }
                     Vector3 rc = q.P + bs.X * (xb + 6.2f); rc.Y = 0f;
                     rOk[i] = SoFree(rc, 7f, 9f, 30f, near, xings, bs.X, bs.Z);
+                    if (rOk[i]) soRoadPts.Add(rc);
                     if (rOk[i] && i % 3 == 0) lamps.Add(new Transform3D(bs, new Vector3(q.P.X + bs.X.X * (xb + 2.6f), 0f, q.P.Z + bs.X.Z * (xb + 2.6f))));
                 }
                 SurfaceTool rst = null; int rseg = 0;
