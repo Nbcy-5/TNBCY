@@ -17,6 +17,9 @@ namespace TNBCY
     //    The route tiles (MainTiles.cs) take far pieces out of the scene, so the pieces held by the tiles are sunk too (they are found through tlsTiles).
     // v5.149: the first stretch now starts where the Secunderabad yard and its old walls and road end (EmbYardExit: the platform end + 1000 m) and runs to km 5.0,
     //    so the line from the yard to km 3 (and on) stands on the embankment too. If the yard end is not found, it starts at km 2.6 as before.
+    // v5.168: faster start. The sideways extent of the tracks (the lo0 / hi0 loop in EmbBuildPart) used to test EVERY track point for EVERY 2 m sample (several seconds in one frame).
+    //    The track points are now sorted by Z once and only the points within 60 m in Z of the sample are tested (the same points as before, so the same result).
+    //    StartTimerAuto lines "emb: ..." show the seconds of the extent loop, the meshes, NtTick and the sinking (they change nothing else).
     // Started from BushTick (the tiny autoload BushAuto calls it twice a second). Every step is inside try / catch: if anything fails, the ground stays as it was.
     public partial class Main
     {
@@ -130,8 +133,10 @@ namespace TNBCY
         // ------------------------------------------------------------------ tick (called from BushTick, twice a second)
         internal void EmbTick()
         {
+            ulong tNt = Time.GetTicksUsec();
             try { NtTick(); }      // DRAFT: the new tracks' wall, buffer stops and stabled coaches (MainNewTracks.cs)
             catch (System.Exception ex) { GD.PrintErr("New tracks scenery: " + ex.Message); }
+            StartTimerAuto.Acc("emb: NtTick", tNt);      // v5.168: timer line (only while the start-up timer is running)
             if (embGiveUp || sc == null || sc.Graph == null) return;
             if (embGraph != null && !ReferenceEquals(embGraph, sc.Graph)) { EmbReset(); }
             if (embGraph == null)
@@ -152,7 +157,9 @@ namespace TNBCY
                 if (EmbApply())
                 {
                     embReady = true; embLast = Time.GetTicksMsec(); embPasses = 0;
+                    ulong tSk = Time.GetTicksUsec();
                     EmbSink(); embPasses = 1;
+                    StartTimerAuto.Acc("emb: sink", tSk);      // v5.168: timer line (only while the start-up timer is running)
                     foreach (var e in embParts) GD.Print("Embankment km " + ((e.sa - EmbDatum) / 1000f).ToString("0.00") + " to " + ((e.sb - EmbDatum) / 1000f).ToString("0.00") + " ready");
                 }
                 else if (++embWait > 240) { GD.PrintErr("Embankment: ground not found"); embGiveUp = true; EmbDropMesh(); }
@@ -160,7 +167,13 @@ namespace TNBCY
             }
             EmbApply();                       // the weather build replaces the ground material once: follow it
             ulong now = Time.GetTicksMsec();
-            if (embPasses < 30 && now - embLast > 4000UL) { embLast = now; embPasses++; EmbSink(); }
+            if (embPasses < 30 && now - embLast > 4000UL)
+            {
+                embLast = now; embPasses++;
+                ulong tSk = Time.GetTicksUsec();
+                EmbSink();
+                StartTimerAuto.Acc("emb: sink", tSk);      // v5.168: timer line (only while the start-up timer is running)
+            }
         }
 
         void EmbDropMesh()
@@ -226,6 +239,7 @@ namespace TNBCY
             var rc = new RouteCentre(sc.Graph);
             var allPts = new List<Vector3>();
             foreach (var ed in sc.Graph.Edges.Values) { if (ed == null || ed.Virtual) continue; allPts.AddRange(ed.Pts); }
+            allPts.Sort((a, b) => a.Z.CompareTo(b.Z));      // v5.168: sorted by Z once, so EmbBuildPart only looks at the points near a sample
             foreach (var (sa, sb) in EmbPlan(rc))
             {
                 if (embParts.Count >= EmbMaxParts) break;
@@ -233,6 +247,14 @@ namespace TNBCY
                 if (e != null) embParts.Add(e);
             }
             if (embParts.Count == 0) embGiveUp = true;
+        }
+
+        // v5.168: index of the first point of the Z-sorted list whose Z is at least z
+        static int EmbFirstAtZ(List<Vector3> pts, float z)
+        {
+            int lo = 0, hi = pts.Count;
+            while (lo < hi) { int mid = (lo + hi) / 2; if (pts[mid].Z < z) lo = mid + 1; else hi = mid; }
+            return lo;
         }
 
         EmbPart EmbBuildPart(RouteCentre rc, List<Vector3> allPts, float sa, float sb)
@@ -249,12 +271,14 @@ namespace TNBCY
             }
 
             // sideways extent of the tracks at every sample (the other main line is about 4.5 m away, the new tracks up to 26.5 m on the other side), then the level shoulder beyond it
+            ulong tEx = Time.GetTicksUsec();
             var lo0 = new float[n]; var hi0 = new float[n];
             for (int k = 0; k < n; k++)
             {
                 float lmin = 0f, lmax = 0f; Vector3 p0 = e.pos[k], d0 = e.dir[k], r0 = e.rgt[k];
-                for (int j = 0; j < allPts.Count; j++)
+                for (int j = EmbFirstAtZ(allPts, p0.Z - 61f); j < allPts.Count; j++)      // v5.168: only the points within 60 m in Z (allPts is sorted by Z)
                 {
+                    if (allPts[j].Z > p0.Z + 61f) break;
                     if (Mathf.Abs(allPts[j].Z - p0.Z) > 60f) continue;
                     float vx = allPts[j].X - p0.X, vz = allPts[j].Z - p0.Z;
                     float al = vx * d0.X + vz * d0.Z; if (al < -8f || al > 8f) continue;
@@ -271,6 +295,7 @@ namespace TNBCY
                 for (int w = Mathf.Max(0, k - 5); w <= Mathf.Min(n - 1, k + 5); w++) { if (lo0[w] < lmin) lmin = lo0[w]; if (hi0[w] > lmax) lmax = hi0[w]; }
                 e.lo[k] = lmin - EmbTop; e.hi[k] = lmax + EmbTop;
             }
+            StartTimerAuto.Acc("emb: extents", tEx);      // v5.168: timer line (only while the start-up timer is running)
 
             // box of the mask texture in metres; 1 m per texel, coarser only if a long stretch would not fit in 4096 texels
             float minX = 1e9f, minZ = 1e9f, maxX = -1e9f, maxZ = -1e9f;
@@ -285,7 +310,9 @@ namespace TNBCY
             if (e.w < 8 || e.h < 8) return null;
             e.box = new Vector4(minX - EmbMargin, minZ - EmbMargin, e.w * e.cellX, e.h * e.cellZ);
 
+            ulong tMs = Time.GetTicksUsec();
             for (int k0 = 0; k0 + 1 < n; k0 += 250) EmbBuildMesh(e, k0, Mathf.Min(n - 1, k0 + 250));    // 500 m pieces, so those out of view are not drawn
+            StartTimerAuto.Acc("emb: meshes", tMs);      // v5.168: timer line (only while the start-up timer is running)
 
             e.task = Task.Run(() => EmbMask(e));
             return e;
