@@ -13,6 +13,7 @@ namespace TNBCY
     // v5.162: also calls OtTick (MainOuterTracks.cs): buffer stops and stabled rakes on the two outer sidings.
     // v5.164: also calls CorTick (MainSecCorridor.cs): service road and street lamps from km 2.5 to the road tunnel.
     // v5.166: also calls CutTick (MainCutting.cs): the rail cutting on the approach to Moula Ali.
+    // v5.169: also calls LmkTick (MainSecLandmarks.cs): factory, party office, memorial hall and 4-5 storey blocks from Secunderabad to the road tunnel.
     public partial class BushAuto : Node
     {
         double acc;
@@ -29,7 +30,7 @@ namespace TNBCY
                 var m = tree.CurrentScene as Main;
                 if (m == null && tree.Root != null)
                     foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
-                if (m != null) { m.BushTick(); m.TsbTick(); m.EmbLook2Tick(); m.EmbExtraTick(); m.SecOldTick(); m.SecFenceTick(); m.ScnTick(); m.CorTick(); m.KmMarkTick(); m.UtTick(); m.OtTick(); m.CutTick(); }
+                if (m != null) { m.BushTick(); m.TsbTick(); m.EmbLook2Tick(); m.EmbExtraTick(); m.SecOldTick(); m.SecFenceTick(); m.ScnTick(); m.CorTick(); m.KmMarkTick(); m.UtTick(); m.OtTick(); m.CutTick(); m.LmkTick(); }
             }
             catch (System.Exception ex) { GD.PrintErr("BushAuto: " + ex.Message); }
         }
