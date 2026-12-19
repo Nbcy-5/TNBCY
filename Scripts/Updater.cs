@@ -10,7 +10,7 @@ namespace TNBCY
     //  * v5.107: every extra download (HD models and any later pack) is listed on the DOWNLOADS screen of the home menu, see PackStore.cs; this class only passes version.json on to it.
     public partial class Updater : Node
     {
-        public const int ApkVersion = 214;   // v5.170: scenery steps run on their own, scenery status line on screen   // keep equal to version/code in the Android export preset
+        public const int ApkVersion = 215;   // v5.171: the four stabled coach rakes are built one per tick, not all in one frame   // keep equal to version/code in the Android export preset
         const int ContentScale = 100;      // content version = app version * 100 + patch number (content_patch.txt)
         static int BuiltInContent { get { return ApkVersion * ContentScale; } }
         const string CfgPath = "user://update.cfg", PackFile = "content.pck", PackPath = "user://content.pck";
