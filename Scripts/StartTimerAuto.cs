@@ -16,7 +16,9 @@ namespace TNBCY
     //     (2) the jobs that run right after the build (StrmOnFrame > HitchTime) are now named by the method they call.
     //     (3) the frame lengths now come from the phone's clock (v3 used the engine's frame time, which the engine cuts short).
     // v5: the list is shorter at the top (6 parts, 2 waits) so that 12 track build steps fit on the screen.
-    // The result is shown once on the drive screen. To remove: delete this file and its line in project.godot (and the Mark / Acc lines in MainTrackLazy.cs).
+    // v6 (v5.164): two lines about the lazy track after the build (LzUpdate in MainTrackLazy.cs): LazyTick(ms, pieces, left) is called once per tick that builds
+    //     something, LazyPiece(kind, ms) once per piece built. Only 9 track build steps are listed now, to keep the room.
+    // The result is shown once on the drive screen. To remove: delete this file and its line in project.godot (and the Mark / Acc / Lazy lines in MainTrackLazy.cs).
     public partial class StartTimerAuto : Node
     {
         static StartTimerAuto inst;
@@ -24,6 +26,10 @@ namespace TNBCY
         readonly Dictionary<string, double> steps = new Dictionary<string, double>();                // v4: seconds per named step inside a build part
         readonly List<KeyValuePair<double, string>> gaps = new List<KeyValuePair<double, string>>();   // (seconds, text) of the long waits
         readonly List<double> frameMs = new List<double>();                                            // length of each frame while timing
+        readonly Dictionary<string, double> lazyMs = new Dictionary<string, double>();               // v6: milliseconds spent building lazy pieces, per kind
+        readonly Dictionary<string, int> lazyN = new Dictionary<string, int>();                      // v6: number of lazy pieces built, per kind
+        int lzTicks, lzFirstPcs, lzLastLeft;                                                           // v6: ticks that built something, pieces of the first one, pieces still waiting after the last one
+        double lzFirstMs, lzMaxMs;                                                                     // v6: length of the first such tick and of the longest
         string prevKey = "start of build";                                                             // the part that was noted before
         Node mainNode;                 // the Main node of this run (menu and drive live in it)
         FrontEnd front;                // its menu
@@ -69,6 +75,27 @@ namespace TNBCY
             t.prevMark = now;
         }
 
+        // v6: one lazy piece was built (kind = sleep, rail, form, gap, wire, mast, grass); ms = how long it took.
+        public static void LazyPiece(string kind, double ms)
+        {
+            var t = inst;
+            if (t == null || !t.timing) return;
+            if (kind == null) kind = "other";
+            t.lazyMs.TryGetValue(kind, out double oldMs); t.lazyMs[kind] = oldMs + ms;
+            t.lazyN.TryGetValue(kind, out int oldN); t.lazyN[kind] = oldN + 1;
+        }
+
+        // v6: one LzUpdate tick that built something: its length in ms, the pieces it built, the pieces that were wanted but still waiting.
+        public static void LazyTick(double ms, int pieces, int left)
+        {
+            var t = inst;
+            if (t == null || !t.timing) return;
+            if (t.lzTicks == 0) { t.lzFirstMs = ms; t.lzFirstPcs = pieces; }
+            t.lzTicks++;
+            if (ms > t.lzMaxMs) t.lzMaxMs = ms;
+            t.lzLastLeft = left;
+        }
+
         void AddStep(string key, double seconds)
         {
             steps.TryGetValue(key, out double old);
@@ -112,6 +139,7 @@ namespace TNBCY
             Close();
             timing = true; homeSeen = false;
             parts.Clear(); steps.Clear(); gaps.Clear(); frameMs.Clear(); prevKey = "start of build";
+            lazyMs.Clear(); lazyN.Clear(); lzTicks = 0; lzFirstPcs = 0; lzLastLeft = 0; lzFirstMs = 0; lzMaxMs = 0;
             frames = 0; state = "timing";
             begin = last = prevMark = prevFrame = Time.GetTicksUsec();
         }
@@ -202,8 +230,23 @@ namespace TNBCY
             srows.Sort((a, b) => b.Value.CompareTo(a.Value));
             text.Append("\nTrack build steps (seconds):");
             if (srows.Count == 0) text.Append("\n(none seen)");
-            for (int i = 0; i < srows.Count && i < 12; i++)
+            for (int i = 0; i < srows.Count && i < 9; i++)
                 text.Append("\n").Append(srows[i].Value.ToString("0.0")).Append("   ").Append(srows[i].Key);
+
+            // v6: what the lazy track did after the build
+            text.Append("\nLazy ticks: ").Append(lzTicks.ToString())
+                .Append(", first ").Append(lzFirstMs.ToString("0")).Append(" ms (").Append(lzFirstPcs.ToString()).Append(" pcs), longest ")
+                .Append(lzMaxMs.ToString("0")).Append(" ms, left ").Append(lzLastLeft.ToString());
+            var lrows = new List<KeyValuePair<string, double>>(lazyMs);
+            lrows.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var lk = new System.Text.StringBuilder("Lazy ms/pieces:");
+            if (lrows.Count == 0) lk.Append(" (none)");
+            for (int i = 0; i < lrows.Count && i < 7; i++)
+            {
+                lazyN.TryGetValue(lrows[i].Key, out int cnt);
+                lk.Append(" ").Append(lrows[i].Key).Append(" ").Append(((int)lrows[i].Value).ToString()).Append("/").Append(cnt.ToString());
+            }
+            text.Append("\n").Append(lk.ToString());
 
             gaps.Sort((a, b) => b.Key.CompareTo(a.Key));
             text.Append("\nBiggest waits (seconds):");
