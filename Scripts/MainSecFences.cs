@@ -11,6 +11,12 @@ namespace TNBCY
     // never the empty ground. It keeps away from level crossings, platforms, the footbridge and the walls that are already there (the platform side up to 820 m past the platform end is left to the cream and brick walls).
     // The wire panels are flat quads that the shader draws as wire (hexagons, welded squares, razor coils), so a 10 m piece is only a few hundred triangles.
     // Started by BushAuto (SecFenceTick, twice a second) after the old brick walls. Every step is inside try / catch.
+    //
+    // v5.163 / APK 207:
+    //  - STEADY WIRE: the old shader threw pixels away with no smoothing, so far wire (thinner than a pixel) crawled while the train moved. The wire is now never thinner than about one pixel
+    //    (derivative width), and once a mesh cell is smaller than a pixel the panel turns into a fixed screen dither of the average wire cover, which does not move with the camera.
+    //  - The fences run on past the km 3 post as far as the road tunnel (Data/tunnel_crossing.json, 24 m short of its centre). Without a tunnel they still stop at km 3.
+    //  - They keep clear of the old brick walls and the service road (soWallPts, soRoadPts of MainSecOldWalls.cs), so two kinds of wall never stand inside each other.
     public partial class Main
     {
         const int SfStyles = 9;
@@ -19,34 +25,45 @@ namespace TNBCY
         readonly List<Node> sfNodes = new List<Node>();
 
         // vertex colour alpha tells the kind of surface: 1 solid, .75 hexagonal wire, .5 welded wire, .25 razor wire coils. UV is in metres.
+        // px = the size of one screen pixel on the panel in metres. The wire is never thinner than about one pixel, and when one mesh cell is smaller than a pixel the pattern is replaced
+        // by a dither of the average cover (the noise is fixed to the screen, so nothing crawls).
         const string SfShader = @"
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
-varying float vd;
-void vertex() { vd = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz); }
 float hexd(vec2 p) { p = abs(p); return max(dot(p, vec2(0.5, 0.8660254)), p.x); }
 void fragment() {
     float a = COLOR.a;
-    float wdt = 0.012 + 0.035 * smoothstep(12.0, 140.0, vd);
     if (a < 0.9) {
         vec2 q = UV;
+        float px = max(fwidth(q.x) + fwidth(q.y), 0.0005);
         float keep = 0.0;
+        float avg = 0.3;
+        float cs = 0.075;
         if (a > 0.6) {
+            float hw = max(0.0075, px * 0.7);
             vec2 g = q / 0.075;
             vec2 s = vec2(1.0, 1.7320508);
             vec4 hc = floor(vec4(g, g - vec2(1.0, 0.5)) / s.xyxy) + 0.5;
             vec4 h = vec4(g - hc.xy * s, g - (hc.zw + 0.5) * s);
             vec2 hh = dot(h.xy, h.xy) < dot(h.zw, h.zw) ? h.xy : h.zw;
-            keep = step(abs(hexd(hh) - 0.5), wdt / 0.075);
+            keep = step(abs(hexd(hh) - 0.5), hw / 0.075);
+            avg = 0.40; cs = 0.075;
         } else if (a > 0.4) {
+            float hw = max(0.0055, px * 0.7);
             float vx = abs(fract(q.x / 0.075 + 0.5) - 0.5) * 0.075;
             float hy = abs(fract(q.y / 0.2 + 0.5) - 0.5) * 0.2;
-            keep = max(step(vx, wdt * 0.5), step(hy, wdt * 0.7));
+            keep = max(step(vx, hw), step(hy, hw * 1.3));
+            avg = 0.26; cs = 0.075;
         } else {
+            float hw = max(0.007, px * 0.9);
             vec2 c1 = vec2((fract(q.x / 0.42 + 0.5) - 0.5) * 0.42, q.y);
             vec2 c2 = vec2((fract(q.x / 0.42) - 0.5) * 0.42, q.y);
-            keep = max(step(abs(length(c1) - 0.19), wdt * 1.2), step(abs(length(c2) - 0.19), wdt * 1.2));
+            keep = max(step(abs(length(c1) - 0.19), hw * 1.2), step(abs(length(c2) - 0.19), hw * 1.2));
+            avg = 0.30; cs = 0.42;
         }
+        float fade = smoothstep(cs * 0.3, cs * 0.8, px);
+        float n = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+        keep = mix(keep, step(n, avg), fade);
         if (keep < 0.5) { discard; }
     }
     ALBEDO = COLOR.rgb;
@@ -257,10 +274,29 @@ void fragment() {
             return bs;
         }
 
+        // v5.163: where the road tunnel crosses the line (Data/tunnel_crossing.json, the same file MainTunnelCrossing.cs reads): the distance along the Down main, or -1 when there is no tunnel
+        float SfTunnelS(RouteCentre rc)
+        {
+            try
+            {
+                float km = 3.9f;
+                if (Godot.FileAccess.FileExists("res://Data/tunnel_crossing.json"))
+                {
+                    var c = LoadJson<TcxCfg>("res://Data/tunnel_crossing.json");
+                    if (c != null) { if (!c.enabled) return -1f; km = c.km; }
+                }
+                float s = km * 1000f + EmbDatum;
+                if (s < 50f || s > rc.Total - 50f) return -1f;
+                return s;
+            }
+            catch (System.Exception ex) { GD.PrintErr("Fences tunnel: " + ex.Message); return -1f; }
+        }
+
         bool SfFree(Vector3 p, List<Vector3> xings)
         {
             p.Y = 0f;
             if (BushNear(bwlWallPts, p, 9f) || BushNear(xings, p, 28f)) return false;
+            if (BushNear(soWallPts, p, 7f) || BushNear(soRoadPts, p, 9f)) return false;      // v5.163: not inside the old brick walls or the service road
             if (PfFobZone(p)) return false;
             foreach (var f in fxPlat) { float ex = f.X - p.X, ez = f.Z - p.Z; if (ex * ex + ez * ez < 64f) return false; }
             if (EmbDepthAt(p) > .003f) return false;
@@ -277,7 +313,9 @@ void fragment() {
             TEdge e = stn.Edge; float sm0 = stn.Side == "L" ? -1f : 1f;
             var rc = new RouteCentre(sc.Graph);
             float sB1 = SfRouteS(rc, e.PosAt(Mathf.Min(b1, e.Length)));
-            float len = EmbDatum + 3000f - sB1 - 20f;          // up to the km 3 post
+            float tunS = SfTunnelS(rc);
+            float endS = tunS > 0f ? tunS - 24f : EmbDatum + 3000f;      // up to the road tunnel (24 m short of its centre), else up to the km 3 post
+            float len = endS - sB1 - 20f;
             if (len < 100f) return;
             var path = BwlWalk(e, Mathf.Min(b1 + 20f, e.Length), len, true);
             if (path.Count == 0) return;
@@ -360,7 +398,7 @@ void fragment() {
                 }
             for (int i = before; i < GetChildCount(); i++) sfNodes.Add(GetChild(i));
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Fence anchors: " + ex.Message); }
-            GD.Print("Fences: " + placed + " wall and fence pieces from the platform end to the km 3 post");
+            GD.Print("Fences: " + placed + " wall and fence pieces from the platform end to " + (tunS > 0f ? "the road tunnel" : "the km 3 post"));
         }
     }
 }
