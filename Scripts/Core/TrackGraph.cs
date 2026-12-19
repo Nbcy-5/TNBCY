@@ -30,6 +30,7 @@ namespace TNBCY
         public List<float> Cum = new List<float>();
         public List<Vector3> Tan = new List<Vector3>();
         public float Length, Gradient, CurveR, LimitKmh;   // Gradient in permil
+        public float MaxY;                                   // DRAFT (raised track): the highest point of the edge above the ground (0 = flat on the ground, as every old edge is)
         public bool Turnout;                                 // loop line that diverges from / merges into a main line
         public float SkipStart, SkipEnd;                     // metres where the loop's inner rail would cross the main line (frog)
         public int InnerStart = 1, InnerEnd = 1;             // which rail of a turnout track is the inner one at the points / at the frog: +1 right, -1 left (+1 = loop on the left)
@@ -169,9 +170,11 @@ namespace TNBCY
                 var e = new TEdge { Turnout = !string.IsNullOrEmpty(es.turnout), Id = es.id, From = g.Nodes[es.fromNode], To = g.Nodes[es.toNode], Gradient = es.gradientPermil, CurveR = es.curveRadiusM, LimitKmh = es.speedLimitKmh,
                     Virtual = es.virt, Crossover = es.crossover, BaseId = string.IsNullOrEmpty(es.baseId) ? es.id : es.baseId, BaseStart = es.baseStart };
                 var pts = new List<Vector3> { e.From.Pos };
-                if (es.via != null) foreach (var v in es.via) pts.Add(new Vector3(v[0], 0f, v[1]));
+                // DRAFT (raised track): a via point may carry a third number, its height above the ground in metres: [x, z, y]. Old via points have two numbers = height 0.
+                if (es.via != null) foreach (var v in es.via) pts.Add(new Vector3(v[0], v.Count > 2 ? v[2] : 0f, v[1]));
                 pts.Add(e.To.Pos);
                 e.Pts = Smooth(pts); e.Finish();
+                foreach (var q in e.Pts) if (q.Y > e.MaxY) e.MaxY = q.Y;
                 e.Dir = DirOf(es, e);
                 e.From.Outs.Add(e); g.AllEdges.Add(e); g.ById[es.id] = e;
                 if (!e.Virtual) g.Edges[es.id] = e;
