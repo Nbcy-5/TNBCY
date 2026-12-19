@@ -1,2 +1,2 @@
-TNBCY v5.171 / APK 215
-Smoother start: the four stabled coach rakes (two on the new stabling tracks, two in the Moula Ali yard) used to be built together in one frame, a freeze of about 2.5 seconds just after the drive starts. They are now built one at a time, twice a second, so there are four short frames instead of one long one. The rakes stand in the same places and look the same; they appear a few seconds into the drive. The walls, sheds, buffer stops and everything else are unchanged.
+TNBCY v5.172 / APK 216
+Test build: the Start-up box now lists every tick of the lazy track that builds something (the frame it happened in, the milliseconds and the pieces built), to find out why the start sometimes has two long ticks of 1.8 seconds. The track build steps list is cut to 8 rows to make room. Nothing changes in the game itself: the track, signals, trains and scenery are exactly as in 5.171.
