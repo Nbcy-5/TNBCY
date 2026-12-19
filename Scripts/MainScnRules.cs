@@ -12,6 +12,9 @@ namespace TNBCY
     //     within 70 m of the train) light the road. The lamps are placed by SecOldBuild and by the streets below, through ScnSpawnLamps.
     // SCENERY RULE (SCENERY_RULES.txt): only beside the tracks and in the building areas along them, never over the empty ground.
     // Started by BushAuto (ScnTick, twice a second). Every step is inside try / catch.
+    //
+    // v5.163 / APK 207: the streets use the same flat, non-overlapping road strips as the old service road (SoBandO / SoBandK / SoRoadY of MainSecOldWalls.cs): the lines are no longer laid on top of the
+    // asphalt (they flickered far away), the road lies 7 cm above the ground, and it has dusty edges and worn wheel tracks.
     public partial class Main
     {
         Dictionary<long, List<Vector3>> scnGrid; object scnGridGraph;
@@ -186,21 +189,36 @@ namespace TNBCY
             SoQuad(st, BsPt(this, q0, b0, s0 + oa, y), BsPt(this, q0, b0, s0 + ob, y), BsPt(this, q1, b1, s1 + ob, y), BsPt(this, q1, b1, s1 + oa, y), Vector3.Up, col);
         }
 
+        // v5.163: the same flat strips as SoRoadSeg (MainSecOldWalls.cs): one layer, nothing overlaps, dusty edges, worn wheel tracks, dashed centre line
         void BsRoadSeg(SurfaceTool st, Vector3 p0, Vector3 a0, float r0, Vector3 p1, Vector3 a1, float r1, RandomNumberGenerator rng)
         {
-            float g = rng.RandfRange(.12f, .16f);
-            BsStrip(st, p0, a0, r0, p1, a1, r1, 3.2f, 9.2f, .04f, new Color(g, g, g * 1.03f, 1f), 0f, 1f);
-            Color line = new Color(.78f, .78f, .72f, 1f);
-            if (rng.Randf() > .2f) BsStrip(st, p0, a0, r0, p1, a1, r1, 3.55f, 3.70f, .052f, line, 0f, 1f);
-            if (rng.Randf() > .2f) BsStrip(st, p0, a0, r0, p1, a1, r1, 8.70f, 8.85f, .052f, line, 0f, 1f);
-            if (rng.Randf() > .15f) BsStrip(st, p0, a0, r0, p1, a1, r1, 6.12f, 6.28f, .052f, line, .05f, .35f);
-            if (rng.Randf() > .15f) BsStrip(st, p0, a0, r0, p1, a1, r1, 6.12f, 6.28f, .052f, line, .55f, .85f);
+            float g = rng.RandfRange(.125f, .15f);
+            Color asp = new Color(g, g, g * 1.03f, 1f), sand = new Color(.36f, .33f, .28f, 1f), line = new Color(.78f, .78f, .72f, 1f);
+            bool lineL = rng.Randf() > .2f, lineR = rng.Randf() > .2f, dash1 = rng.Randf() > .15f, dash2 = rng.Randf() > .15f;
+            for (int b = 0; b + 1 < SoBandO.Length; b++)
+            {
+                float oa = SoBandO[b], ob = SoBandO[b + 1], k = SoBandK[b];
+                Color c = new Color(asp.R * k, asp.G * k, asp.B * k, 1f);
+                if (b == 0 || b == 14) c = asp.Lerp(sand, .55f);
+                if (b == 1) c = lineL ? line : asp;
+                if (b == 13) c = lineR ? line : asp;
+                if (b == 7)
+                {
+                    BsStrip(st, p0, a0, r0, p1, a1, r1, oa, ob, SoRoadY, asp, 0f, .05f);
+                    BsStrip(st, p0, a0, r0, p1, a1, r1, oa, ob, SoRoadY, dash1 ? line : asp, .05f, .35f);
+                    BsStrip(st, p0, a0, r0, p1, a1, r1, oa, ob, SoRoadY, asp, .35f, .55f);
+                    BsStrip(st, p0, a0, r0, p1, a1, r1, oa, ob, SoRoadY, dash2 ? line : asp, .55f, .85f);
+                    BsStrip(st, p0, a0, r0, p1, a1, r1, oa, ob, SoRoadY, asp, .85f, 1f);
+                    continue;
+                }
+                BsStrip(st, p0, a0, r0, p1, a1, r1, oa, ob, SoRoadY, c, 0f, 1f);
+            }
             Color kc = SoShade(new Color(.58f, .56f, .52f), rng.RandfRange(.85f, 1.1f));
             Vector3 an = (a0 + a1).Normalized();
-            BsStrip(st, p0, a0, r0, p1, a1, r1, 2.95f, 3.2f, .16f, kc, 0f, 1f);
-            SoQuad(st, BsPt(this, p0, a0, r0 + 3.2f, .04f), BsPt(this, p0, a0, r0 + 3.2f, .16f), BsPt(this, p1, a1, r1 + 3.2f, .16f), BsPt(this, p1, a1, r1 + 3.2f, .04f), an, kc);
-            BsStrip(st, p0, a0, r0, p1, a1, r1, 9.2f, 9.45f, .16f, kc, 0f, 1f);
-            SoQuad(st, BsPt(this, p0, a0, r0 + 9.2f, .04f), BsPt(this, p0, a0, r0 + 9.2f, .16f), BsPt(this, p1, a1, r1 + 9.2f, .16f), BsPt(this, p1, a1, r1 + 9.2f, .04f), -an, kc);
+            BsStrip(st, p0, a0, r0, p1, a1, r1, 2.95f, 3.2f, SoKerbY, kc, 0f, 1f);
+            SoQuad(st, BsPt(this, p0, a0, r0 + 3.2f, SoRoadY), BsPt(this, p0, a0, r0 + 3.2f, SoKerbY), BsPt(this, p1, a1, r1 + 3.2f, SoKerbY), BsPt(this, p1, a1, r1 + 3.2f, SoRoadY), an, kc);
+            BsStrip(st, p0, a0, r0, p1, a1, r1, 9.2f, 9.45f, SoKerbY, kc, 0f, 1f);
+            SoQuad(st, BsPt(this, p0, a0, r0 + 9.2f, SoRoadY), BsPt(this, p0, a0, r0 + 9.2f, SoKerbY), BsPt(this, p1, a1, r1 + 9.2f, SoKerbY), BsPt(this, p1, a1, r1 + 9.2f, SoRoadY), -an, kc);
         }
 
         void BsFlush(SurfaceTool st)
@@ -304,11 +322,11 @@ namespace TNBCY
                         }
                         if (pts.Count < 3 || !BsBuildingNear(pts[pts.Count - 1], ax, 30f)) continue;
                         var lst = new SurfaceTool(); lst.Begin(Mesh.PrimitiveType.Triangles);
-                        Vector3 pd = path[k].D * 2f; float g = rng.RandfRange(.12f, .16f); Color col = new Color(g, g, g * 1.03f, 1f);
+                        Vector3 pd = path[k].D * 2f; float g = rng.RandfRange(.125f, .15f); Color col = new Color(g, g, g * 1.03f, 1f);
                         for (int j = 0; j + 1 < pts.Count; j++)
                         {
                             Vector3 a = pts[j] + pd, b = pts[j] - pd, c2 = pts[j + 1] - pd, d2 = pts[j + 1] + pd;
-                            a.Y = .04f - EmbDepthAt(a); b.Y = .04f - EmbDepthAt(b); c2.Y = .04f - EmbDepthAt(c2); d2.Y = .04f - EmbDepthAt(d2);
+                            a.Y = SoRoadY - EmbDepthAt(a); b.Y = SoRoadY - EmbDepthAt(b); c2.Y = SoRoadY - EmbDepthAt(c2); d2.Y = SoRoadY - EmbDepthAt(d2);
                             SoQuad(lst, a, b, c2, d2, Vector3.Up, col);
                         }
                         BsFlush(lst); lanes++;
