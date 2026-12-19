@@ -13,6 +13,12 @@ namespace TNBCY
     // SCENERY RULES (SCENERY_RULES.txt): only beside the tracks (every row is within 60 m of a track), never between tracks (ScnBetweenTracks on every fence piece and house),
     // on the ground (EmbDepthAt), small groups with a visibility range, built over several ticks (MlyTick -> MtTownStep) so there is no hitch.
     // v5.161: build fix (the Godot C# property is VertexColorIsSrgb, not VertexColorIsSRGB).
+    // v5.165 / APK 209: the town looks more real.
+    //  - ROADS: built from flat strips that never overlap (no shimmer far away: the old centre line lay 1.5 cm above the asphalt and the pieces overlapped), with dusty edges, darker worn wheel tracks,
+    //    edge lines, a dashed centre line, and a zebra crossing in front of the station entrance.
+    //  - HOUSES: a weathering shader (MtHouseShader): every house has its own tint, damp and moss at the foot, rain streaks, dirty roofs. Side windows, air conditioner boxes and roof dishes on the houses,
+    //    and signboards with text on the shops (Label3D, visible up to 110 m).
+    //  - Trees, parked autos and bikes and a row of autos on the station forecourt: MainMoulaliLife.cs (stage 6 of MtTownStep).
     // Everything is inside try / catch.
     public partial class Main
     {
@@ -20,12 +26,52 @@ namespace TNBCY
 
         bool mtEnabled; int mtStage;
         List<MtZone> mtZones;
-        ArrayMesh[] mtHouseMesh, mtFenceMesh; StandardMaterial3D mtMat; ShaderMaterial mtFenceMat;
+        ArrayMesh[] mtHouseMesh, mtFenceMesh; StandardMaterial3D mtMat, mtRoadMat; ShaderMaterial mtFenceMat, mtHouseMat;
+
+        // lateral edges of the 13 strips of the road (metres from the near edge) and how dark each one is: 0 and 12 dusty edges, 1 and 11 edge lines, 6 the dashed centre line, 3 and 9 worn wheel tracks
+        static readonly float[] MtBandO = { 0f, .35f, .5f, .9f, 1.5f, 2.2f, 2.92f, 3.08f, 3.8f, 4.5f, 5.1f, 5.5f, 5.65f, 6f };
+        static readonly float[] MtBandK = { 1f, 1f, 1f, .8f, 1f, 1f, 1f, 1f, 1f, .8f, 1f, 1f, 1f };
+        const float MtZebraA = -7261f, MtZebraB = -7264f;       // the zebra crossing in front of the station entrance (zone 0 only)
+
+        // weathered houses: vertex colour (sRGB) plus per-house tint, damp and moss at the foot, rain streaks, dirty roofs
+        const string MtHouseShader = @"
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+varying vec3 wp;
+varying vec3 wn;
+varying float seed;
+void vertex() {
+    wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+    seed = fract(sin(dot(MODEL_MATRIX[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+}
+float hs(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }
+void fragment() {
+    vec3 c0 = COLOR.rgb;
+    vec3 lin = mix(pow((c0 + 0.055) / 1.055, vec3(2.4)), c0 / 12.92, step(c0, vec3(0.04045)));
+    float up = step(0.7, abs(wn.y));
+    float vert = 1.0 - up;
+    float u = abs(wn.x) > abs(wn.z) ? wp.z : wp.x;
+    float y = wp.y;
+    float n1 = vn(vec2(u * 1.7, y * 1.7));
+    vec3 c = lin * (0.88 + 0.22 * seed) * (0.92 + 0.16 * n1);
+    float st = vn(vec2(u * 4.0, y * 0.18 + seed * 10.0));
+    c = mix(c, c * vec3(0.62, 0.60, 0.56), smoothstep(0.55, 0.85, st) * 0.55 * vert);
+    float damp = (1.0 - smoothstep(0.0, 1.1 + seed * 0.6, y)) * vert;
+    c = mix(c, c * vec3(0.52, 0.56, 0.46), damp * 0.7);
+    float moss = (1.0 - smoothstep(0.2, 0.8, y)) * smoothstep(0.45, 0.7, vn(vec2(u * 5.0, y * 4.0))) * vert;
+    c = mix(c, vec3(0.10, 0.20, 0.06), moss * 0.6);
+    c = mix(c, c * vec3(0.70, 0.68, 0.62), up * 0.55 * vn(wp.xz * 0.6));
+    ALBEDO = c;
+    ROUGHNESS = 0.95;
+}";
 
         // ------------------------------------------------------------------ tick
         void MtTownStep()
         {
-            if (!mtEnabled || mtStage >= 5) return;
+            if (!mtEnabled || mtStage >= 6) return;
             int s = mtStage++;
             try
             {
@@ -34,8 +80,9 @@ namespace TNBCY
                 else if (s == 2) MtZoneHouses(mtZones[0]);
                 else if (s == 3) { MtZoneBuild(mtZones[1]); MtZoneHouses(mtZones[1]); }
                 else if (s == 4) { MtZoneBuild(mtZones[2]); MtZoneHouses(mtZones[2]); }
+                else if (s == 5) MtLife();
                 try { RefreshVisibilityAnchors(); } catch (System.Exception) { }
-                if (s == 4) GD.Print("Moula Ali town built: station building, roads, lamps, poles, fences, houses at both ends");
+                if (s == 5) GD.Print("Moula Ali town built: station building, roads, lamps, poles, fences, houses, trees and vehicles at both ends");
             }
             catch (System.Exception ex) { GD.PrintErr("Moula Ali town step " + s + ": " + ex.Message); }
         }
@@ -43,6 +90,8 @@ namespace TNBCY
         void MtInit()
         {
             mtMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = .92f };
+            mtRoadMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = .93f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            mtHouseMat = new ShaderMaterial { Shader = new Shader { Code = MtHouseShader } };
             mtFenceMat = new ShaderMaterial { Shader = new Shader { Code = SfShader } };
             mtFenceMesh = new ArrayMesh[SfStyles];
             for (int i = 0; i < SfStyles; i++) mtFenceMesh[i] = SfMake(i);
@@ -86,6 +135,22 @@ namespace TNBCY
             MtB(st, x, x + .22f, y - h * .5f - .13f, y - h * .5f - .05f, z - w * .5f - .12f, z + w * .5f + .12f, frame);
         }
 
+        // v5.165: a window on a side face that looks towards sgn * z (the face plane is at z), at x
+        static void MtSideWin(SurfaceTool st, float x, float y, float z, float w, float h, float sgn, Color dark, Color frame)
+        {
+            float a = z, b = z + sgn * .08f, c2 = z + sgn * .10f, d = z + sgn * .22f;
+            MtB(st, x - w * .5f - .07f, x + w * .5f + .07f, y - h * .5f - .07f, y + h * .5f + .07f, Mathf.Min(a, b), Mathf.Max(a, b), frame);
+            MtB(st, x - w * .5f, x + w * .5f, y - h * .5f, y + h * .5f, Mathf.Min(b, c2), Mathf.Max(b, c2), dark);
+            MtB(st, x - w * .5f - .12f, x + w * .5f + .12f, y - h * .5f - .13f, y - h * .5f - .05f, Mathf.Min(a, d), Mathf.Max(a, d), frame);
+        }
+
+        // v5.165: a satellite dish on a short pole on the roof
+        static void MtDish(SurfaceTool st, float x, float y, float z, Color pole, Color dish)
+        {
+            MtB(st, x - .05f, x + .05f, y, y + 1.1f, z - .05f, z + .05f, pole);
+            MlyAddBox(st, new Vector3(x, y + 1.25f, z), new Vector3(.1f, .9f, .9f), new Basis(Vector3.Back, .5f), dish);
+        }
+
         // parapet round a flat roof (top of the roof slab at y)
         static void MtParapet(SurfaceTool st, float x0, float x1, float y, float z0, float z1, Color c)
         {
@@ -115,7 +180,7 @@ namespace TNBCY
         {
             var st = MlyStart(); var r = new System.Random(seed);
             Color dark = new Color(.14f, .17f, .21f), frame = new Color(.86f, .85f, .82f), door = new Color(.32f, .20f, .12f), tank = new Color(.07f, .08f, .09f),
-                  slab = new Color(.62f, .61f, .58f), grey = new Color(.55f, .57f, .60f), rust = new Color(.55f, .30f, .22f);
+                  slab = new Color(.62f, .61f, .58f), grey = new Color(.55f, .57f, .60f), rust = new Color(.55f, .30f, .22f), acBox = new Color(.86f, .86f, .84f), dishC = new Color(.88f, .88f, .86f);
             switch (type)
             {
                 case 0:       // one floor, flat roof, a water tank on top
@@ -128,9 +193,11 @@ namespace TNBCY
                     MtB(st, 0f, .08f, 0f, 2.15f, zd - .55f, zd + .55f, door);
                     MtB(st, 0f, .9f, 2.45f, 2.55f, zd - .85f, zd + .85f, acc);
                     MtWin(st, 0f, 1.75f, .6f, 1.2f, 1.1f, dark, frame); MtWin(st, 0f, 1.75f, 2.9f, 1.2f, 1.1f, dark, frame);
+                    foreach (float sg in new[] { -1f, 1f }) { MtSideWin(st, -2.6f, 1.75f, sg * W * .5f, 1.2f, 1.1f, sg, dark, frame); MtSideWin(st, -5.4f, 1.75f, sg * W * .5f, 1.2f, 1.1f, sg, dark, frame); }
                     MtB(st, -4.6f, -3.4f, H + .2f, H + 1.5f, 1f, 2.2f, tank);
                     MtB(st, -D + .4f, -D + 2.2f, H + .2f, H + 2.4f, W * .5f - 2.4f, W * .5f - .4f, wall);
                     MtB(st, -D + .3f, -D + 2.3f, H + 2.4f, H + 2.55f, W * .5f - 2.5f, W * .5f - .3f, slab);
+                    MtDish(st, -6.4f, H + .2f, -W * .5f + 1f, grey, dishC);
                     break;
                 }
                 case 1:       // two floors with a balcony
@@ -148,9 +215,13 @@ namespace TNBCY
                     MtB(st, 0f, 1.26f, 3.62f, 4.5f, .2f, .26f, acc); MtB(st, 0f, 1.26f, 3.62f, 4.5f, W * .5f - .36f, W * .5f - .3f, acc);
                     MtB(st, 0f, .08f, 3.62f, 5.7f, 1.2f, 2.5f, dark);                                                           // balcony door
                     MtWin(st, 0f, 5.1f, -2.4f, 1.2f, 1.1f, dark, frame); MtWin(st, 0f, 5.1f, -.4f, 1.2f, 1.1f, dark, frame);
+                    MtB(st, 0f, .42f, 4.55f, 4.95f, -4.0f, -3.4f, acBox); MtB(st, .42f, .45f, 4.6f, 4.9f, -3.95f, -3.45f, dark);      // air conditioner box with its grille
+                    foreach (float sg in new[] { -1f, 1f }) { MtSideWin(st, -2.6f, 1.75f, sg * W * .5f, 1.2f, 1.1f, sg, dark, frame); MtSideWin(st, -5.4f, 1.75f, sg * W * .5f, 1.2f, 1.1f, sg, dark, frame);
+                                                              MtSideWin(st, -2.6f, 5.1f, sg * W * .5f, 1.2f, 1.1f, sg, dark, frame); MtSideWin(st, -5.4f, 5.1f, sg * W * .5f, 1.2f, 1.1f, sg, dark, frame); }
                     MtB(st, -5f, -3.8f, H + .2f, H + 1.5f, -1.5f, -.3f, tank);
                     MtB(st, -D + .4f, -D + 2.2f, H + .2f, H + 2.4f, -W * .5f + .4f, -W * .5f + 2.2f, wall);
                     MtB(st, -D + .3f, -D + 2.3f, H + 2.4f, H + 2.55f, -W * .5f + .3f, -W * .5f + 2.3f, slab);
+                    MtDish(st, -6.6f, H + .2f, W * .5f - 1f, grey, dishC);
                     break;
                 }
                 case 2:       // a row of three shops with shutters, signboards and awnings
@@ -194,9 +265,12 @@ namespace TNBCY
                             }
                         }
                     }
+                    foreach (float sg in new[] { -1f, 1f })
+                        for (int f = 0; f < 4; f++) { MtSideWin(st, -3f, f * 3.1f + 1.9f, sg * W * .5f, 1.3f, 1.2f, sg, dark, frame); MtSideWin(st, -6f, f * 3.1f + 1.9f, sg * W * .5f, 1.3f, 1.2f, sg, dark, frame); }
                     MtB(st, 0f, .08f, 0f, 2.2f, -.65f, .65f, door);
                     MtB(st, -4.5f, -3.3f, H + .25f, H + 1.55f, -4f, -2.6f, tank); MtB(st, -4.5f, -3.3f, H + .25f, H + 1.55f, 2.6f, 4f, tank);
                     MtB(st, -D + .4f, -D + 2.6f, H + .25f, H + 2.6f, -1.2f, 1.2f, wall);
+                    MtDish(st, -6.5f, H + .25f, 6f, grey, dishC);
                     break;
                 }
                 case 4:       // a small house with a sheet roof
@@ -207,6 +281,7 @@ namespace TNBCY
                     MtB(st, 0f, .08f, 0f, 2.05f, zd - .5f, zd + .5f, door);
                     MtWin(st, 0f, 1.6f, 1.2f, 1.1f, 1.0f, dark, frame);
                     MtWin(st, 0f, 1.6f, 2.8f, 1.1f, 1.0f, dark, frame);
+                    foreach (float sg in new[] { -1f, 1f }) MtSideWin(st, -3f, 1.6f, sg * W * .5f, 1.1f, 1.0f, sg, dark, frame);
                     MtGable(st, D, W, H, .95f, r.Next(2) == 0 ? rust : grey, wall);
                     MtB(st, -D + .6f, -D + 1.1f, H + .3f, H + 1.7f, -W * .5f + 1f, -W * .5f + 1.5f, MtK(wall, .7f));      // chimney
                     break;
@@ -233,25 +308,72 @@ namespace TNBCY
             MtRoad(zn); MtLamps(zn); MtPoles(zn); MtFences(zn);
         }
 
+        static void MtStrip(SurfaceTool st, float x0, float x1, float za, float ya, float zb, float yb, Color c)
+        {
+            SoQuad(st, new Vector3(x0, ya, za), new Vector3(x1, ya, za), new Vector3(x1, yb, zb), new Vector3(x0, yb, zb), Vector3.Up, c);
+        }
+
+        // one run of road between za and zb (za > zb), top at ya and yb. Every strip lies in one plane and none overlaps another.
+        void MtRoadRun(SurfaceTool st, MtZone zn, float near, float za, float zb, float ya, float yb, System.Random rng, bool zebra)
+        {
+            float g = .17f + .035f * (float)rng.NextDouble();
+            Color asp = new Color(g, g, g * 1.03f, 1f), sand = new Color(.46f, .42f, .35f, 1f), line = new Color(.84f, .84f, .76f, 1f);
+            bool lineL = rng.NextDouble() > .15, lineR = rng.NextDouble() > .15, d1 = rng.NextDouble() > .1, d2 = rng.NextDouble() > .1;
+            if (zebra)
+            {
+                for (int q = 0; q < 12; q++)
+                    MtStrip(st, near + zn.D * q * .5f, near + zn.D * (q + 1) * .5f, za, ya, zb, yb, q % 2 == 0 ? line : asp);
+                return;
+            }
+            for (int b = 0; b + 1 < MtBandO.Length; b++)
+            {
+                float x0 = near + zn.D * MtBandO[b], x1 = near + zn.D * MtBandO[b + 1], k = MtBandK[b];
+                Color c = new Color(asp.R * k, asp.G * k, asp.B * k, 1f);
+                if (b == 0 || b == 12) c = asp.Lerp(sand, .55f);
+                if (b == 1) c = lineL ? line : asp;
+                if (b == 11) c = lineR ? line : asp;
+                if (b == 6)
+                {
+                    float[] f = { 0f, .1f, .4f, .6f, .9f, 1f };
+                    for (int s = 0; s < 5; s++)
+                    {
+                        bool on = (s == 1 && d1) || (s == 3 && d2);
+                        MtStrip(st, x0, x1, Mathf.Lerp(za, zb, f[s]), Mathf.Lerp(ya, yb, f[s]), Mathf.Lerp(za, zb, f[s + 1]), Mathf.Lerp(ya, yb, f[s + 1]), on ? line : asp);
+                    }
+                    continue;
+                }
+                MtStrip(st, x0, x1, za, ya, zb, yb, c);
+            }
+        }
+
         void MtRoad(MtZone zn)
         {
             float roadW = 6f, near = zn.Bx + zn.D * zn.Rn, cen = near + zn.D * roadW * .5f, far = near + zn.D * roadW, pieceL = 10f;
-            Color asph = new Color(.17f, .17f, .18f), kerb = new Color(.64f, .62f, .58f), foot = new Color(.55f, .53f, .50f), line = new Color(.84f, .84f, .76f);
+            Color kerb = new Color(.64f, .62f, .58f), foot = new Color(.55f, .53f, .50f);
             int n = Mathf.FloorToInt((zn.Z0 - zn.Z1) / pieceL), cnt = 0;
+            var rng = new System.Random(7000 + zn.Seed);
             SurfaceTool st = null;
             for (int i = 0; i < n; i++)
             {
-                float z = zn.Z0 - (i + .5f) * pieceL;
-                float gy = -EmbDepthAt(new Vector3(cen, 0f, z));
+                float za = zn.Z0 - i * pieceL, zb = za - pieceL, zm = (za + zb) * .5f;
+                float ga = -EmbDepthAt(new Vector3(cen, 0f, za)), gb = -EmbDepthAt(new Vector3(cen, 0f, zb)), gm = -EmbDepthAt(new Vector3(cen, 0f, zm));
+                float ya = ga + .07f, yb = gb + .07f;
                 if (st == null) { st = MlyStart(); cnt = 0; }
-                MlyAddBox(st, new Vector3(cen, gy + .05f, z), new Vector3(roadW, .1f, pieceL + .1f), asph);
-                MlyAddBox(st, new Vector3(near - zn.D * .125f, gy + .1f, z), new Vector3(.25f, .2f, pieceL + .1f), kerb);
-                MlyAddBox(st, new Vector3(far + zn.D * .125f, gy + .1f, z), new Vector3(.25f, .2f, pieceL + .1f), kerb);
-                MlyAddBox(st, new Vector3(far + zn.D * 1.35f, gy + .08f, z), new Vector3(2.2f, .16f, pieceL + .1f), foot);
-                if ((i & 1) == 0) MlyAddBox(st, new Vector3(cen, gy + .105f, z), new Vector3(.15f, .02f, 3.2f), line);
-                if (++cnt >= 12) { MlyCommit(st, mtMat, 900f); st = null; }
+                if (zn.D > 0f && za >= MtZebraA && zb <= MtZebraB)
+                {
+                    float t1 = (za - MtZebraA) / pieceL, t2 = (za - MtZebraB) / pieceL;
+                    float y1 = Mathf.Lerp(ya, yb, t1), y2 = Mathf.Lerp(ya, yb, t2);
+                    MtRoadRun(st, zn, near, za, MtZebraA, ya, y1, rng, false);
+                    MtRoadRun(st, zn, near, MtZebraA, MtZebraB, y1, y2, rng, true);
+                    MtRoadRun(st, zn, near, MtZebraB, zb, y2, yb, rng, false);
+                }
+                else MtRoadRun(st, zn, near, za, zb, ya, yb, rng, false);
+                MlyAddBox(st, new Vector3(near - zn.D * .125f, gm + .1f, zm), new Vector3(.25f, .2f, pieceL + .1f), kerb);
+                MlyAddBox(st, new Vector3(far + zn.D * .125f, gm + .1f, zm), new Vector3(.25f, .2f, pieceL + .1f), kerb);
+                MlyAddBox(st, new Vector3(far + zn.D * 1.35f, gm + .08f, zm), new Vector3(2.2f, .16f, pieceL + .1f), foot);
+                if (++cnt >= 12) { MlyCommit(st, mtRoadMat, 900f); st = null; }
             }
-            if (st != null) MlyCommit(st, mtMat, 900f);
+            if (st != null) MlyCommit(st, mtRoadMat, 900f);
         }
 
         void MtLamps(MtZone zn)
@@ -345,6 +467,19 @@ namespace TNBCY
             if (!float.IsNaN(zn.FrontB)) MtHouseRow(zn, zn.FrontB, zn.Seed * 7 + 2, true);
         }
 
+        static readonly string[] MtShopNames = { "KIRANA", "TEA STALL", "MEDICAL", "TAILOR", "SWEETS", "FANCY", "BAKERY", "HOTEL", "STORES", "SALON", "MOBILES", "PAN SHOP" };
+
+        // v5.165: the three shop signboards of a shop row get a name (the board is at local x = .14, y = 3.0 to 3.7, z = -3.2, 0, 3.2; dsg = D of the zone, so the text looks at the road)
+        void MtShopSigns(Transform3D tf, float dsg, System.Random rng)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 p = tf * new Vector3(.17f, 3.35f, -3.2f + k * 3.2f);
+                var l = new Label3D { Text = MtShopNames[rng.Next(MtShopNames.Length)], FontSize = 40, PixelSize = .0095f, Modulate = new Color(.98f, .96f, .88f), OutlineModulate = new Color(.05f, .05f, .06f), OutlineSize = 8, Shaded = false, DoubleSided = false };
+                AddChild(l); l.Position = p; l.RotationDegrees = new Vector3(0f, -90f * dsg, 0f); l.VisibilityRangeEnd = 110f;
+            }
+        }
+
         void MtHouseRow(MtZone zn, float front, int seed, bool rowB)
         {
             var rng = new System.Random(seed);
@@ -370,13 +505,14 @@ namespace TNBCY
                     var key = (ScKey(pos.X, pos.Z, 300f), type * 4 + v);
                     List<Transform3D> l; if (!cells.TryGetValue(key, out l)) { l = new List<Transform3D>(); cells[key] = l; }
                     l.Add(tf);
+                    if (type == 2) MtShopSigns(tf, zn.D, rng);
                 }
                 z -= wd + 3f + (float)rng.NextDouble() * 11f;
             }
             foreach (var kv in cells)
             {
                 var l = kv.Value;
-                var mm = MM(mtHouseMesh[kv.Key.Item2], mtMat, l.Count, 450f);
+                var mm = MM(mtHouseMesh[kv.Key.Item2], mtHouseMat, l.Count, 450f);
                 for (int i = 0; i < l.Count; i++) mm.SetInstanceTransform(i, l[i]);
             }
         }
