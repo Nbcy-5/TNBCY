@@ -9,11 +9,15 @@ namespace TNBCY
     //    The scan goes on all the time, so pieces that the game builds later (when the train comes near) are lowered as well.
     //  - Hedges and banana plants on the slope sink a little into it (the low side of a bush no longer hangs in the air).
     //  - The Charlapalli to Ghatkesar stretch gets its hedge belts, wild grass and banana groups, the same as the first stretch.
+    // v5.164 / APK 208: the slope of the first stretch (from the yard end to the road tunnel) is STONE PITCHED, as on a real city embankment: courses of dressed stone blocks with mortar joints,
+    //    each block a little different, moss at the foot, and a short apron of the same stone along the toe. It is drawn by the same shader as the earth (vertex colour blue = 1 on the slope, the UV carries
+    //    the distance along the line and down the slope), so it is no extra layer and cannot flicker; the joints are filtered by the pixel size and fade out with distance.
     // Every step is inside try / catch. If something fails, the earlier scene simply stays.
     public partial class Main
     {
         int embXLast, embXTick;
         bool embXFixDone, embXBushSeen, embXBushHadEmb;
+        float embXPitchEnd = -1f;
         ShaderMaterial embXMat;
         readonly HashSet<ulong> embXSeen = new HashSet<ulong>();
         readonly HashSet<EmbPart> embXLook = new HashSet<EmbPart>();
@@ -21,7 +25,7 @@ namespace TNBCY
         readonly HashSet<string> embXErrs = new HashSet<string>();
         readonly List<Node> embXNodes = new List<Node>();
 
-        // vertex colour: r = how far down the slope (0 top, 1 foot), g = 1 on the gravel shoulder
+        // vertex colour: r = how far down the slope (0 top, 1 foot), g = 1 on the gravel shoulder, b = 1 where the slope is stone pitched. UV = (metres along the line, metres down the slope)
         const string EmbXShader = @"
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
@@ -42,6 +46,23 @@ void fragment() {
     vec3 col = mix(earth, grass, gr * 0.8);
     vec3 stone = vec3(0.34, 0.31, 0.27) * (0.5 + 1.1 * t1.r);
     col = mix(col, stone, sh);
+    float pit = smoothstep(0.45, 0.6, COLOR.b);
+    if (pit > 0.001) {
+        vec2 g = UV / vec2(0.62, 0.30);
+        float row = floor(g.y);
+        g.x += fract(sin(row * 12.9898) * 43758.5453) + row * 0.5;
+        vec2 cell = floor(g);
+        vec2 f = fract(g);
+        float hsh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        vec2 w = fwidth(g);
+        float lx = 1.0 - smoothstep(0.035, 0.035 + w.x * 1.2 + 0.02, min(f.x, 1.0 - f.x));
+        float ly = 1.0 - smoothstep(0.05, 0.05 + w.y * 1.2 + 0.02, min(f.y, 1.0 - f.y));
+        float ln = max(lx, ly) * (1.0 - smoothstep(0.6, 1.4, max(w.x, w.y)));
+        vec3 stn = mix(vec3(0.40, 0.36, 0.31), vec3(0.60, 0.56, 0.50), hsh) * (0.85 + 0.3 * t2.r);
+        stn = mix(stn, vec3(0.13, 0.22, 0.07), smoothstep(0.3, 0.5, fr) * 0.55 * hsh);
+        vec3 mor = vec3(0.50, 0.49, 0.46);
+        col = mix(col, mix(stn, mor, ln), pit);
+    }
     ALBEDO = col;
     ROUGHNESS = 0.97;
 }";
@@ -66,7 +87,19 @@ void fragment() {
         {
             foreach (var n in embXNodes) if (n != null && GodotObject.IsInstanceValid(n)) n.QueueFree();
             embXNodes.Clear(); embXSeen.Clear(); embXLook.Clear(); embXVeg.Clear();
-            embXLast = 0; embXTick = 0; embXFixDone = false;
+            embXLast = 0; embXTick = 0; embXFixDone = false; embXPitchEnd = -1f;
+        }
+
+        // v5.164: how far along the line the stone pitching goes: up to 20 m past the road tunnel, or up to the km 3 post when there is no tunnel
+        float EmbXPitchEndS()
+        {
+            try
+            {
+                var rc = new RouteCentre(sc.Graph);
+                float t = SfTunnelS(rc);
+                return t > 0f ? t + 20f : EmbDatum + 3000f;
+            }
+            catch (System.Exception ex) { EmbXErr("pitch end", ex); return EmbDatum + 3000f; }
         }
 
         // ------------------------------------------------------------------ earth slope and gravel shoulder
@@ -96,18 +129,30 @@ void fragment() {
             st.SetColor(cc); st.SetNormal(nc); st.AddVertex(c);
         }
 
+        // v5.164: the same with a UV for every corner (the stone pitching uses it)
+        static void EmbXTriUv(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, Color ca, Color cb, Color cc, Vector2 ua, Vector2 ub, Vector2 uc)
+        {
+            float cy = (b.Z - a.Z) * (c.X - b.X) - (b.X - a.X) * (c.Z - b.Z);
+            if (cy > 0f) { Vector3 tp = b; b = c; c = tp; Vector3 tn = nb; nb = nc; nc = tn; Color tc = cb; cb = cc; cc = tc; Vector2 tu = ub; ub = uc; uc = tu; }
+            st.SetColor(ca); st.SetNormal(na); st.SetUV(ua); st.AddVertex(a);
+            st.SetColor(cb); st.SetNormal(nb); st.SetUV(ub); st.AddVertex(b);
+            st.SetColor(cc); st.SetNormal(nc); st.SetUV(uc); st.AddVertex(c);
+        }
+
         void EmbXBuildLook(EmbPart e)
         {
+            if (embXPitchEnd < 0f) embXPitchEnd = EmbXPitchEndS();
             float[] us = { -2.6f, -.6f, 0f, EmbSlope * .5f, EmbSlope, EmbSlope + 1.4f, EmbSlope + 2.6f };
             int m = us.Length; float uMax = us[m - 1];
             for (int first = 0; first + 1 < e.n; first += 250)
             {
                 int last = Mathf.Min(e.n - 1, first + 250), cnt = last - first + 1;
+                float sBase = e.s0 + first * EmbStep;
                 var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
                 bool any = false;
                 for (int side = 0; side < 2; side++)
                 {
-                    var pts = new Vector3[cnt * m]; var nor = new Vector3[cnt * m]; var col = new Color[cnt * m]; var ok = new bool[cnt];
+                    var pts = new Vector3[cnt * m]; var nor = new Vector3[cnt * m]; var col = new Color[cnt * m]; var uvs = new Vector2[cnt * m]; var ok = new bool[cnt];
                     for (int k = 0; k < cnt; k++)
                     {
                         int i = first + k; float s = e.s0 + i * EmbStep, f = EmbFS(s, e.sa, e.sb);
@@ -121,7 +166,9 @@ void fragment() {
                             Vector3 p = e.pos[i] + e.rgt[i] * lat; p.Y = u <= 0f ? .012f : -.005f - dep;
                             Vector3 nn = (side == 0 ? e.rgt[i] : -e.rgt[i]) * ddu + Vector3.Up;
                             float gv = u <= -.6f ? 1f : (u >= 0f ? 0f : -u / .6f);
-                            pts[k * m + j] = p; nor[k * m + j] = nn.Normalized(); col[k * m + j] = new Color(Mathf.Clamp(u / uMax, 0f, 1f), gv, 0f, 1f);
+                            float pb = (u >= 0f && u <= EmbSlope + .001f && f > .6f && s <= embXPitchEnd) ? 1f : 0f;
+                            pts[k * m + j] = p; nor[k * m + j] = nn.Normalized(); col[k * m + j] = new Color(Mathf.Clamp(u / uMax, 0f, 1f), gv, pb, 1f);
+                            uvs[k * m + j] = new Vector2(s - sBase, u);
                         }
                     }
                     for (int k = 0; k + 1 < cnt; k++)
@@ -130,8 +177,8 @@ void fragment() {
                         for (int j = 0; j + 1 < m; j++)
                         {
                             int a = k * m + j, b = k * m + j + 1, c = (k + 1) * m + j + 1, d = (k + 1) * m + j;
-                            EmbXTri(st, pts[a], pts[b], pts[c], nor[a], nor[b], nor[c], col[a], col[b], col[c]);
-                            EmbXTri(st, pts[a], pts[c], pts[d], nor[a], nor[c], nor[d], col[a], col[c], col[d]);
+                            EmbXTriUv(st, pts[a], pts[b], pts[c], nor[a], nor[b], nor[c], col[a], col[b], col[c], uvs[a], uvs[b], uvs[c]);
+                            EmbXTriUv(st, pts[a], pts[c], pts[d], nor[a], nor[c], nor[d], col[a], col[c], col[d], uvs[a], uvs[c], uvs[d]);
                             any = true;
                         }
                     }
