@@ -20,6 +20,7 @@ namespace TNBCY
                 h.Add(Mathf.RoundToInt(Bar.SpeedKmh * 10f)); h.Add(Mathf.RoundToInt(Bar.SpeedKmh));
                 h.Add(Bar.SpeedKmh > Bar.LimitKmh + 3f); h.Add(Bar.Clock);
                 h.Add(Bar.StopShow); h.Add(Mathf.RoundToInt(Bar.StopDist * 10f)); h.Add(Bar.StopDist < -0.5f);
+                h.Add(Bar.HeadingOk); h.Add(Mathf.RoundToInt(Bar.Heading));      // v5.176: compass chip
                 int k = h.ToHashCode();
                 if (k != barKey) { barKey = k; Bar.QueueRedraw(); }
             }

@@ -7,13 +7,17 @@ namespace TNBCY
     // v5.34: the speed limit and next stop chips were removed; the Train Information panel already shows them.
     // v5.81: a third chip shows the distance from the front of the train to the platform stop mark ahead (StopShow / StopDist), to help stop accurately.
     // v5.95: the stop mark chip now starts after the CAM button (it used to sit underneath it).
+    // v5.176: a compass chip after the CAM button shows which way the front of the train heads (Heading, filled by CompassUpdate in MainCompass.cs).
     public partial class HudBar : Control
     {
         public float SpeedKmh, LimitKmh;
         public string NextName = "", NextDist = "", Clock = "";      // NextName / NextDist are still filled by Main but no longer drawn
         public bool StopShow;            // v5.81: show the stop mark chip
         public float StopDist;           // metres from the front of the train to the stop mark; negative = the train is past it
+        public float Heading;            // v5.176: bearing in degrees clockwise from north (the route Secunderabad -> Ghatkesar runs east = 90)
+        public bool HeadingOk;           // v5.176: show the compass chip
         static StyleBoxFlat chipStyle;
+        static readonly string[] CompassNames = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
         float U { get { return Mathf.Clamp(Mathf.Min(Size.X / 1000f, Size.Y / 600f), .72f, 1.45f); } }
 
@@ -74,8 +78,27 @@ namespace TNBCY
             Txt(Clock, new Vector2(x + 29f * u, y + h * .76f), fs, Colors.White);
             x += wTime + gap;
 
-            // v5.95: the CAM button (TouchControls.cs) sits here, 72 wide, right after the clock; the stop mark chip starts after it
+            // v5.95: the CAM button (TouchControls.cs) sits here, 72 wide, right after the clock; the chips after it start behind it
             x += 72f * u + gap;
+
+            // ---- v5.176: compass. The small ring turns so that its red tip points to north; the text gives the heading of the front of the train.
+            if (HeadingOk)
+            {
+                float wComp = 104f * u;
+                r = new Rect2(x, y, wComp, h); Chip(r);
+                var cm = new Vector2(x + 16f * u, y + h * .5f); float cr = 11f * u;
+                DrawArc(cm, cr, 0f, Mathf.Tau, 28, new Color(1f, 1f, 1f, .30f), 1.8f * u, true);
+                float nAng = Mathf.DegToRad(-Heading);
+                var nv = new Vector2(Mathf.Sin(nAng), -Mathf.Cos(nAng));      // screen up = the way the train heads, so north is at -Heading
+                DrawLine(cm, cm - nv * (cr - 5f * u), Colors.White, 1.8f * u, true);
+                DrawLine(cm, cm + nv * (cr - 1.5f * u), new Color(1f, .35f, .30f), 2.6f * u, true);
+                DrawCircle(cm, 2.2f * u, Ui.Gold);
+                int deg = Mathf.RoundToInt(Heading) % 360;
+                string nm = CompassNames[((int)Mathf.Round(Heading / 45f)) % 8];
+                Txt("HEADING", new Vector2(x + 33f * u, y + h * .38f), 7.5f * u, Ui.Dim, false);
+                Txt(nm + " " + deg + "\u00B0", new Vector2(x + 33f * u, y + h * .78f), 14f * u, Colors.White);
+                x += wComp + gap;
+            }
 
             // ---- v5.81: distance to the platform stop mark (green inside 12 m, amber inside 100 m, red once the mark is passed)
             if (StopShow)
