@@ -35,6 +35,9 @@ namespace TNBCY
     // The longest build of the last 4 seconds is shown as "Bld" in the read-out (MainLazyStats.cs).
     // v5.174 (test): lzFirst is now a property; every time it is set to true StartTimerAuto.Note records which methods called (LzWho), so the Start-up box shows
     //   who gives the long first-tick time and in which frame. Nothing else changes.
+    // v5.177: LzUpdate lets the background-track (LzBgAuto.cs: LzBgAdopt / FgAdopt) and sleeper-reuse (SleeperPoolAuto.cs: SpTick) features take over their pieces
+    //   BEFORE the first piece is built. They used to do it one tick later, freed the rail and sleeper pieces the first long tick had just built and switched the long
+    //   tick on again, so the nearest rails and sleepers were built twice.
     //
     // Switch off: set LzEnabled to false. Every piece is then built straight away, as before (and MainFarFix.cs runs as before).
     public partial class Main
@@ -227,6 +230,8 @@ namespace TNBCY
         void LzUpdate()
         {
             if (!lzReady || cam == null || lzPieces.Count == 0) return;
+            // v5.177: the background-track and sleeper-reuse features take over their pieces now, before anything is built (see the header)
+            if ((LzBgEnabled && !lzBgAdopted) || (SpEnabled && !spAdopted)) { LzBgTick(); SpTick(); }
             Vector3 c = cam.GlobalPosition; int freed = 0;
             var want = new List<KeyValuePair<float, LzPiece>>();
             foreach (var j in lzPieces)
