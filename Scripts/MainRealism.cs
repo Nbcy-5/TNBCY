@@ -236,6 +236,7 @@ void fragment() {
             }
 
             RzLook(dt);
+            CompassUpdate();      // v5.176: heading for the HUD compass chip (MainCompass.cs)
             RzLights(dt);
 
             rzT4 += dt; if (rzT4 > .25f) { rzT4 = 0f; RzTryGround(); RzApplyWet(); RzNeutralCheck(); }
@@ -391,7 +392,9 @@ void fragment() {
 
             if (sun != null)
             {
-                float yawSun = -110f + 220f * sunT, yawMoon = 70f - 140f * u;
+                // v5.176: real directions. The route Secunderabad -> Ghatkesar runs along -Z = east, so +X is south. The light yaw 180 puts the sun in the east (-Z),
+                // 90 in the south (+X) and 0 in the west (+Z): the sun rises in the east, stands in the south at noon and sets in the west; the moon rises in the east at dusk.
+                float yawSun = 180f - 180f * sunT, yawMoon = 180f - 180f * u;
                 sun.RotationDegrees = new Vector3(-(Mathf.Max(elev, 3f) * dayK + 42f * nightK), yawSun * dayK + yawMoon * nightK, 0f);
                 float sunE = 1.15f * dayK * (1f - .78f * cl) * (1f - .25f * rn) * (1f - .5f * fg), moonE = .14f * nightK * (1f - .7f * cl);
                 sun.LightEnergy = sunE + moonE + rzFlash * 2.2f;
