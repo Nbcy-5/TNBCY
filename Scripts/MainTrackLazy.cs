@@ -33,6 +33,8 @@ namespace TNBCY
     // Time: building is limited to LzTickMs milliseconds per tick (4 ticks a second), nearest piece first, so there is no long frame.
     // The first tick after loading may take up to LzFirstMs to fill the area around the start (the briefing card is on screen then).
     // The longest build of the last 4 seconds is shown as "Bld" in the read-out (MainLazyStats.cs).
+    // v5.174 (test): lzFirst is now a property; every time it is set to true StartTimerAuto.Note records which methods called (LzWho), so the Start-up box shows
+    //   who gives the long first-tick time and in which frame. Nothing else changes.
     //
     // Switch off: set LzEnabled to false. Every piece is then built straight away, as before (and MainFarFix.cs runs as before).
     public partial class Main
@@ -54,8 +56,33 @@ namespace TNBCY
             public string Kind;                                // v5.167 (start-up timer only): sleep, rail, form, gap, wire, mast or grass
         }
         readonly List<LzPiece> lzPieces = new List<LzPiece>();
-        bool lzReady, lzFirst = true;
+        bool lzReady, lzFirstV = true;
         ulong lzPeakMs, lzPeakAt;                              // longest build time of one tick in the last 4 seconds (for the read-out)
+
+        // v5.174 (test): lzFirst = true gives the next tick the long build time. Every time it is set to true, the start-up timer is told who did it.
+        bool lzFirst
+        {
+            get { return lzFirstV; }
+            set { lzFirstV = value; if (value) StartTimerAuto.Note("long budget on by " + LzWho()); }
+        }
+
+        static string LzWho()
+        {
+            var sb = new System.Text.StringBuilder(); int n = 0;
+            try
+            {
+                var tr = new System.Diagnostics.StackTrace(2, false);     // skips LzWho and the property setter
+                for (int i = 0; i < tr.FrameCount && n < 4; i++)
+                {
+                    var m = tr.GetFrame(i)?.GetMethod(); if (m == null) continue;
+                    if (m.Name.StartsWith("InvokeGodot")) continue;
+                    if (sb.Length > 0) sb.Append(" < ");
+                    sb.Append(m.DeclaringType != null ? m.DeclaringType.Name : "?").Append(".").Append(m.Name); n++;
+                }
+            }
+            catch (System.Exception) { }
+            return sb.ToString();
+        }
 
         void LzAddJob(LzPiece j) { if (LzEnabled) lzPieces.Add(j); else LzBuild(j); }
 
