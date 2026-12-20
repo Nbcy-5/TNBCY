@@ -18,6 +18,7 @@ namespace TNBCY
     // v5.170: every step now runs on its own (Step): before, all the calls were in one try block, so ONE step that threw an error every tick stopped every step after it, for ever.
     //         The first error of each step is written to the log and shown on the screen, together with a scenery status line (ScnStatusText, MainScnStatus.cs).
     // v5.173: the status line stays on the screen all the time (it used to hide 30 s after every step was ok, so a screenshot taken later showed nothing), with the build number and the landmark note.
+    // v5.175: also calls MfoTick (MainMetroFlyover.cs): metro flyover with a steel span over the tracks at km 0, a metro station on the left and a viaduct on pillars on the right.
     public partial class BushAuto : Node
     {
         double acc, seenAt = -1, clock;
@@ -91,6 +92,7 @@ namespace TNBCY
                 Step("Outer sidings", () => m.OtTick());
                 Step("Cutting", () => m.CutTick());
                 Step("Landmarks", () => m.LmkTick());
+                Step("Metro flyover", () => m.MfoTick());
             }
             ShowStatus(main);
         }
