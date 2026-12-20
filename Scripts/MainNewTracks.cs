@@ -24,6 +24,7 @@ namespace TNBCY
         {
             if (sc == null || sc.Graph == null) return;
             MlyTick();                                                  // DRAFT: Moula Ali sketch rebuild scenery (Scripts/MainMoulali.cs); never throws
+            try { MjTick(); } catch (System.Exception ex) { GD.PrintErr("Raised track: " + ex.Message); }      // DRAFT (raised track): embankment and bridge under raised edges (Scripts/MainMalkajgiri.cs); builds nothing while every edge is flat
             if (!ReferenceEquals(ntGraph, sc.Graph)) { ntGraph = sc.Graph; ntRakes.Clear(); ntLater.Clear(); ntBuilt = false; }
             if (!ntBuilt) { ntBuilt = true; NtBuild(); return; }      // one try only
             if (mlyLater.Count > 0) { NtRunLater(mlyLater.Dequeue()); return; }      // v5.171: one stabled rake per tick
