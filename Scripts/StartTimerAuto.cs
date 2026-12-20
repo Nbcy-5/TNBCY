@@ -20,7 +20,9 @@ namespace TNBCY
     //     something, LazyPiece(kind, ms) once per piece built. Only 9 track build steps are listed now, to keep the room.
     // v7 (v5.172): a third lazy line lists every tick that built something as frame:ms/pieces (the frame counted from the start of the timer), up to 8 ticks.
     //     Only 8 track build steps are listed now. A tick of about 1800 ms is a tick that got the long first-tick time (LzFirstMs).
-    // The result is shown once on the drive screen. To remove: delete this file and its line in project.godot (and the Mark / Acc / Lazy lines in MainTrackLazy.cs).
+    // v8 (v5.174): Note(text) adds a line to the box (up to 4, each with the frame it was noted in). MainTrackLazy.cs uses it to say who switched on the long
+    //     first-tick time (lzFirst = true) and in which frame. Only 7 track build steps are listed now.
+    // The result is shown once on the drive screen. To remove: delete this file and its line in project.godot (and the Mark / Acc / Lazy / Note lines in MainTrackLazy.cs).
     public partial class StartTimerAuto : Node
     {
         static StartTimerAuto inst;
@@ -31,6 +33,7 @@ namespace TNBCY
         readonly Dictionary<string, double> lazyMs = new Dictionary<string, double>();               // v6: milliseconds spent building lazy pieces, per kind
         readonly Dictionary<string, int> lazyN = new Dictionary<string, int>();                      // v6: number of lazy pieces built, per kind
         readonly List<string> lzTickList = new List<string>();                                         // v7: frame:ms/pieces of every tick that built something
+        readonly List<string> notes = new List<string>();                                              // v8: lines added by Note()
         int lzTicks, lzFirstPcs, lzLastLeft;                                                           // v6: ticks that built something, pieces of the first one, pieces still waiting after the last one
         double lzFirstMs, lzMaxMs;                                                                     // v6: length of the first such tick and of the longest
         string prevKey = "start of build";                                                             // the part that was noted before
@@ -76,6 +79,14 @@ namespace TNBCY
             ulong now = Time.GetTicksUsec();
             t.AddStep(name, (now - t0) / 1e6);
             t.prevMark = now;
+        }
+
+        // v8: a free line for the box (only while the timer is running; at most 4 lines, each marked with the frame it was noted in).
+        public static void Note(string text)
+        {
+            var t = inst;
+            if (t == null || !t.timing) return;
+            if (t.notes.Count < 4) t.notes.Add("f" + t.frames.ToString() + " " + text);
         }
 
         // v6: one lazy piece was built (kind = sleep, rail, form, gap, wire, mast, grass); ms = how long it took.
@@ -144,7 +155,7 @@ namespace TNBCY
             Close();
             timing = true; homeSeen = false;
             parts.Clear(); steps.Clear(); gaps.Clear(); frameMs.Clear(); prevKey = "start of build";
-            lazyMs.Clear(); lazyN.Clear(); lzTickList.Clear(); lzTicks = 0; lzFirstPcs = 0; lzLastLeft = 0; lzFirstMs = 0; lzMaxMs = 0;
+            lazyMs.Clear(); lazyN.Clear(); lzTickList.Clear(); notes.Clear(); lzTicks = 0; lzFirstPcs = 0; lzLastLeft = 0; lzFirstMs = 0; lzMaxMs = 0;
             frames = 0; state = "timing";
             begin = last = prevMark = prevFrame = Time.GetTicksUsec();
         }
@@ -235,7 +246,7 @@ namespace TNBCY
             srows.Sort((a, b) => b.Value.CompareTo(a.Value));
             text.Append("\nTrack build steps (seconds):");
             if (srows.Count == 0) text.Append("\n(none seen)");
-            for (int i = 0; i < srows.Count && i < 8; i++)
+            for (int i = 0; i < srows.Count && i < 7; i++)
                 text.Append("\n").Append(srows[i].Value.ToString("0.0")).Append("   ").Append(srows[i].Key);
 
             // v6: what the lazy track did after the build
@@ -258,6 +269,9 @@ namespace TNBCY
             if (lzTickList.Count == 0) tk.Append(" (none)");
             for (int i = 0; i < lzTickList.Count; i++) tk.Append(" ").Append(lzTickList[i]);
             text.Append("\n").Append(tk.ToString());
+
+            // v8: lines added by Note()
+            for (int i = 0; i < notes.Count; i++) text.Append("\n").Append(notes[i]);
 
             gaps.Sort((a, b) => b.Key.CompareTo(a.Key));
             text.Append("\nBiggest waits (seconds):");

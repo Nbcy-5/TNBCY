@@ -1,2 +1,2 @@
-TNBCY v5.173 / APK 217
-Landmark diagnosis. The status line at the top of the game screen now stays on all the time and starts with the build number, and a new line says what the factory, memorial hall, party office and the 4-5 storey blocks did: placed, or refused and which rule refused them how many times. The rules for a free spot are a little looser (ground may differ 1.2 m under a plot, 20 m from a track, 6 m from another building, and the search goes further along the line and further out). Nothing changes for the track, the signals or the trains.
+TNBCY v5.174 / APK 218
+Test build: the Start-up box now also shows which part of the game switches on the long first-tick build time of the lazy track (and in which frame), to find out why the start has two long ticks of 1.8 seconds. The track build steps list is cut to 7 rows to make room. Nothing changes in the game itself: the track, signals, trains and scenery are exactly as in 5.173.
