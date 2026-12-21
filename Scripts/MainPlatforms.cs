@@ -67,13 +67,13 @@ namespace TNBCY
             return 0;
         }
 
-        // v5.75: Platforms 6, 7 and 10 are shorter, so they stay clear of the points where the new tracks branch off (the others keep the full length).
+        // Every Secunderabad platform is full length so all ten end on the same line (the throat in SecunderabadSketchStation.cs is clear of them).
+        // v5.75 used shorter Platforms 6, 7 and 10 to stay clear of the old yard junctions; the sketch throat does not need that, and the odd lengths made the platforms look misaligned.
         // DRAFT: the Moula Ali platform lines (d7 and u10) get the length of the 670 m platform model (only when the Moula Ali rebuild is in this route).
         static float PfPlatLen(string id, float full)
         {
             if (MoulaliStation.Applied && (id == "d7" || id == "u10")) return MoulaliStation.PlatLen;
-            int n = PfNo(id);
-            return n == 6 ? 420f : (n == 7 ? 400f : (n == 10 ? 540f : full));
+            return full;
         }
 
         // v5.76: Charlapalli platform numbers, west to east: 1 and 2 are the new tracks, 3 the Down loop, 4 the Down main, 5 the Up main, 6 the Up loop.
