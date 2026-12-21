@@ -22,6 +22,8 @@ namespace TNBCY
                 hudBar.HeadingOk = true;
             }
             catch (System.Exception ex) { GD.PrintErr("Compass v5.176: " + ex.Message); }
+            // v5.179: this runs every frame of a drive, so it also starts the railway flyover (MainRailFlyover.cs) once the scenery is ready; it only checks a flag after that
+            try { RfoTick(); } catch (System.Exception ex) { GD.PrintErr("Rail flyover tick: " + ex.Message); }
         }
     }
 }
