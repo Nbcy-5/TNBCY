@@ -10,7 +10,7 @@ namespace TNBCY
     //  * v5.107: every extra download (HD models and any later pack) is listed on the DOWNLOADS screen of the home menu, see PackStore.cs; this class only passes version.json on to it.
     public partial class Updater : Node
     {
-        public const int ApkVersion = 221;   // v5.177: the background-track and sleeper-reuse features take over their pieces before the first build tick (no double build at the start)   // keep equal to version/code in the Android export preset
+        public const int ApkVersion = 222;   // v5.178: the lazy track is built 40 ms per tick (not 10) while the train stands or crawls, so the track fills in faster at the start   // keep equal to version/code in the Android export preset
         const int ContentScale = 100;      // content version = app version * 100 + patch number (content_patch.txt)
         static int BuiltInContent { get { return ApkVersion * ContentScale; } }
         const string CfgPath = "user://update.cfg", PackFile = "content.pck", PackPath = "user://content.pck";
