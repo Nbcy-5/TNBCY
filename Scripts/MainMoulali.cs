@@ -13,6 +13,7 @@ namespace TNBCY
     // v5.149: walls, tank and sheds are weathered (MainMoulaliLook.cs); two foot over bridges with real steps.
     // v5.159: the station building on the Up side and the town at both ends (roads, lamps, poles, walls, fences, houses): MainMoulaliTown.cs, built in five steps by MtTownStep.
     // v5.171: the two stabled rakes are queued in mlyLater and built one per tick by NtTick (MainNewTracks.cs), not together with the walls in one frame.
+    // FIX: MtTreeTick (MainMoulaliLife.cs) plants the street trees as real Forest HD trees and takes plants off the town roads.
     // Built once, twice a second tick (MlyTick is called from NtTick). Everything is inside try / catch, so a fault here can never stop the game.
     public partial class Main
     {
@@ -26,9 +27,10 @@ namespace TNBCY
             try
             {
                 if (sc == null || sc.Graph == null) return;
-                if (!ReferenceEquals(mlyGraph, sc.Graph)) { mlyGraph = sc.Graph; mlyRakes.Clear(); mlyLater.Clear(); mlyBuilt = false; mtEnabled = false; mtStage = 0; }
+                if (!ReferenceEquals(mlyGraph, sc.Graph)) { mlyGraph = sc.Graph; mlyRakes.Clear(); mlyLater.Clear(); mlyBuilt = false; mtEnabled = false; mtStage = 0; mtTreePts = null; mtTreesDone = false; mtTreeWait = 0; mtClean = 0; }
                 if (!mlyBuilt) { mlyBuilt = true; MlyBuild(); return; }      // one try only
                 MtTownStep();                                                // one step of the town per tick (the building, then the roads and houses of each side)
+                try { MtTreeTick(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali trees tick: " + ex.Message); }
                 foreach (var v in mlyRakes) UpdateTrain(v, false, 1f);       // keeps the coach wheels placed when the camera comes near
             }
             catch (System.Exception ex) { GD.PrintErr("Moula Ali scenery: " + ex.Message); }

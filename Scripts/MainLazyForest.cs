@@ -5,7 +5,7 @@ namespace TNBCY
 {
     // Lazy Forest HD patches: the trees, shrubs, weeds and grass of the Forest HD pack (MainForestHD.cs) are made as MultiMeshes per 450 m patch.
     // Before, every patch of the whole route was a node in the scene from the moment it was planted, tens of thousands of instances for the whole route.
-    // Now FstSpawnSliced only keeps the numbers of each patch (positions, sizes, tints: the same lists it always made) and the nodes of a patch are made
+    // Now FstSpawnSliced only keeps the numbers of each patch (positions, sizes, tints: the same lists it always made) and the nodes of a patch are only made
     // when the camera is near enough to see the patch, and freed again when the camera has left:
     //   build when the patch centre is within (view distance of its plants x graphics scale + 350 m) of the camera, at most 2.7 km
     //   free  when it is 400 m beyond that
@@ -15,6 +15,9 @@ namespace TNBCY
     // Not changed: which trees are planted, where, their size and tint (all decided by the Forest HD code).
     // The new-object checks of MainFeed.cs see every patch as it is built (ChildEnteredTree), so far-patch thinning (MainSmooth.cs) still applies to it.
     // The 2 km tiles (MainTiles.cs, TlsRescan) are told to leave these nodes alone (tlsKnown), because they are already made and freed here.
+    //
+    // FIX (Moula Ali): LfAdd drops every plant that stands on a Moula Ali road (MtOnRoad, MainMoulaliLife.cs), so no bush, grass or tree grows on the asphalt or the footpath.
+    // The street trees of the town itself are planted with mtTreeBypass set, so they are kept.
     //
     // Switch off: set LfEnabled to false. Every patch is then a node from the start, as before (and TlsRescan puts them into the 2 km tiles).
     public partial class Main
@@ -39,6 +42,12 @@ namespace TNBCY
         // Called by FstSpawnSliced for each patch (all the models of one 450 m patch, one list of plants per model).
         void LfAdd(List<FstG>[] arr, List<FstModel> models, float range)
         {
+            if (!mtTreeBypass && MoulaliStation.Applied)
+                for (int m = 0; m < arr.Length; m++)
+                {
+                    var rl = arr[m];
+                    if (rl != null && rl.Count > 0) rl.RemoveAll(g => MtOnRoad(g.T.Origin.X, g.T.Origin.Z));      // nothing grows on the Moula Ali roads
+                }
             Vector3 sum = Vector3.Zero; int cnt = 0;
             for (int m = 0; m < arr.Length && m < models.Count; m++)
             {
