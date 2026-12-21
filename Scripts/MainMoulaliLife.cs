@@ -4,11 +4,45 @@ using System.Collections.Generic;
 namespace TNBCY
 {
     // v5.165 / APK 209: life in the Moula Ali town (stage 6 of MtTownStep, MainMoulaliTown.cs).
-    //  - Trees along the footpath of every road, two between every two electric poles (a short trunk and three green crowns, all instanced), some missing.
+    //  - Trees along the footpath of every road, two between every two electric poles, some missing.
     //  - Parked auto rickshaws (yellow, green, blue) and motorbikes (black, red, silver) along the roads, and a row of autos and bikes on the paved forecourt of the station.
     // SCENERY RULES: only beside the tracks (the roads of the zones), on the ground (EmbDepthAt), small groups with a visibility range (450 m cells). Everything is inside try / catch.
+    //
+    // FIX (trees): the street trees were three plain green spheres on a stick, so they looked nothing like the real trees of the rest of the route. They are now planted
+    // with the Forest HD models (the same real trees as everywhere else, the smaller varieties so they suit a street). They are planted when the Forest HD models are loaded
+    // (MtTreeTick, called from MlyTick); the plain spheres are only a fallback when the model files are missing.
+    // FIX (plants on the road): the Forest HD scenery (trees, shrubs, hedges, weeds, grass) and the old palms knew nothing about the Moula Ali roads, so bushes and grass could
+    // stand on the asphalt and the footpath. MtOnRoad() says where the roads are; MainLazyForest.cs (LfAdd) drops every Forest HD plant on a road, and MtClearJob removes
+    // the palms and any old plants there.
     public partial class Main
     {
+        // the three road zones of MainMoulaliTown.cs (MtInit): wall x, side (+1 east, -1 west), road distance from the wall, z from, z to
+        static readonly float[][] MtRoadZones =
+        {
+            new[] { -221.2f, 1f, 9.5f, -6330f, -9380f },
+            new[] { -322f, -1f, 7.3f, -6330f, -7530f },
+            new[] { -268.5f, -1f, 7.3f, -7545f, -9380f }
+        };
+        const float MtRoadW = 6f, MtRoadMargin = 4.0f;      // road width, and how far the footpath and a safety margin reach beyond the far kerb
+
+        List<Vector3> mtTreePts; bool mtTreesDone, mtTreeBypass; int mtTreeWait, mtClean;
+
+        // true when (x, z) is on a Moula Ali road, its kerbs, its footpath or just beside them (nothing may grow there)
+        internal static bool MtOnRoad(float x, float z)
+        {
+            if (!MoulaliStation.Applied) return false;
+            foreach (var q in MtRoadZones)
+            {
+                if (z > q[3] + 4f || z < q[4] - 4f) continue;
+                float near = q[0] + q[1] * q[2], far = near + q[1] * MtRoadW;
+                float lo, hi;
+                if (q[1] > 0f) { lo = near - 1.5f; hi = far + MtRoadMargin; }
+                else { lo = far - MtRoadMargin; hi = near + 1.5f; }
+                if (x >= lo && x <= hi) return true;
+            }
+            return false;
+        }
+
         // an auto rickshaw: forward = +x, width along z. body = the colour of the lower body
         static ArrayMesh MtAutoMesh(Color body)
         {
@@ -50,6 +84,7 @@ namespace TNBCY
             return a;
         }
 
+        // the old plain tree (only used when the Forest HD model files are missing)
         void MtTreeAdd(Dictionary<long, List<Transform3D>> tc, Dictionary<long, List<KeyValuePair<Transform3D, Color>>> lc, Vector3 p, RandomNumberGenerator rng)
         {
             float h = rng.RandfRange(3.0f, 4.2f), r = rng.RandfRange(1.9f, 2.6f), t = rng.Randf();
@@ -68,10 +103,11 @@ namespace TNBCY
             }
         }
 
+        // works out where the street trees stand (two between every two poles, some missing). They are planted later by MtTreeTick.
         void MtTrees()
         {
             var rng = new RandomNumberGenerator { Seed = 6165 };
-            var tc = new Dictionary<long, List<Transform3D>>(); var lc = new Dictionary<long, List<KeyValuePair<Transform3D, Color>>>();
+            var pts = new List<Vector3>();
             foreach (var zn in mtZones)
             {
                 float xT = zn.Bx + zn.D * (zn.Rn + 7.3f);
@@ -85,26 +121,105 @@ namespace TNBCY
                         var p = new Vector3(xT, 0f, z);
                         if (EmbDepthAt(p) > 1.5f) continue;
                         p.Y = -EmbDepthAt(p);
-                        MtTreeAdd(tc, lc, p, rng);
+                        pts.Add(p);
                     }
             }
+            mtTreePts = pts; mtTreesDone = false; mtTreeWait = 0;
+            GD.Print("Moula Ali: " + pts.Count + " street trees planned (real Forest HD trees once the models are loaded)");
+        }
+
+        // fallback: the plain trees of v5.165 (no Forest HD model files)
+        void MtTreesPlain()
+        {
+            if (mtTreePts == null) return;
+            var rng = new RandomNumberGenerator { Seed = 6166 };
+            var tc = new Dictionary<long, List<Transform3D>>(); var lc = new Dictionary<long, List<KeyValuePair<Transform3D, Color>>>();
+            foreach (var p in mtTreePts) MtTreeAdd(tc, lc, p, rng);
             var trunkMesh = MtToArray(new CylinderMesh { TopRadius = .12f, BottomRadius = .2f, Height = 1f, RadialSegments = 8 });
             var leafMesh = MtToArray(new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 10, Rings = 6 });
             var trunkMat = new StandardMaterial3D { AlbedoColor = new Color(.30f, .20f, .12f), Roughness = 1f };
             var leafMat = new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = 1f };
-            int trees = 0;
             foreach (var kv in tc)
             {
                 var l = kv.Value; var mm = MM(trunkMesh, trunkMat, l.Count, 400f);
                 for (int i = 0; i < l.Count; i++) mm.SetInstanceTransform(i, l[i]);
-                trees += l.Count;
             }
             foreach (var kv in lc)
             {
                 var l = kv.Value; var mm = MM(leafMesh, leafMat, l.Count, 400f, true);
                 for (int i = 0; i < l.Count; i++) { mm.SetInstanceTransform(i, l[i].Key); mm.SetInstanceColor(i, l[i].Value); }
             }
-            GD.Print("Moula Ali: " + trees + " trees along the roads");
+            GD.Print("Moula Ali: " + mtTreePts.Count + " plain trees along the roads (Forest HD models not available)");
+        }
+
+        // the street trees as real Forest HD trees (the smaller varieties), planted as a sliced job like the rest of the Forest HD scenery
+        IEnumerable<int> MtRealTrees()
+        {
+            var cands = new List<int>();
+            for (int i = 0; i < fstTree.Count; i++) if (fstTree[i].D.H1 <= 14f) cands.Add(i);
+            if (cands.Count == 0) for (int i = 0; i < fstTree.Count; i++) cands.Add(i);
+            var cells = new Dictionary<long, List<FstG>[]>(); int n = 0;
+            foreach (var p in mtTreePts)
+            {
+                float h1 = FstH(p, 5.3f, 401), h2 = FstH(p, 3.1f, 402), h3 = FstH(p, 7.9f, 403), h4 = FstH(p, 9.7f, 405);
+                int mi = cands[Mathf.Min(cands.Count - 1, (int)(h1 * cands.Count))];
+                FstModel m = fstTree[mi];
+                float s = Mathf.Lerp(m.D.H0, m.D.H1, h2) / m.H;
+                float maxS = 5.5f / (m.HalfW * .92f);                  // a street tree: its crown is not wider than about 11 m
+                if (s > maxS) s = maxS;
+                float wd = .92f + .16f * h4;
+                var bs = new Basis(Vector3.Up, Mathf.Tau * h4) * Basis.FromScale(new Vector3(s * wd, s * (.94f + .14f * h1), s * wd));
+                FstPut(cells, fstTree.Count, ScKey(p.X, p.Z, 450f), mi, new Transform3D(bs, new Vector3(p.X, p.Y - .1f, p.Z)), FstTint(h3, h1, .86f, 1.06f));
+                n++;
+                if ((n & 31) == 0) yield return 0;
+            }
+            mtTreeBypass = true;          // these trees stand on the footpath on purpose: MainLazyForest.cs must not drop them as road plants
+            try { foreach (var step in FstSpawnSliced(cells, fstTree, FstTreeRange, null)) yield return step; }
+            finally { mtTreeBypass = false; }
+            GD.Print("Moula Ali: " + n + " real street trees planted");
+        }
+
+        // takes the palms and any other old plant (the ones the Forest HD swap has not replaced) off the roads, by shrinking them to nothing (the same mark the swap already skips)
+        IEnumerable<int> MtClearJob()
+        {
+            var meshes = new List<Mesh>();
+            if (scTree != null) foreach (var m in scTree) meshes.Add(m);
+            if (scBush != null) foreach (var m in scBush) meshes.Add(m);
+            if (natMesh != null) foreach (var m in natMesh) meshes.Add(m);
+            if (bshMesh != null) foreach (var m in bshMesh) meshes.Add(m);
+            var kids = GetChildren(); int step = 0, gone = 0;
+            for (int k = 0; k < kids.Count; k++)
+            {
+                var mi = kids[k] as MultiMeshInstance3D;
+                if (mi == null || !GodotObject.IsInstanceValid(mi) || mi.Multimesh == null || mi.Multimesh.Mesh == null) continue;
+                if (!meshes.Contains(mi.Multimesh.Mesh)) continue;
+                var mm = mi.Multimesh; if (mm.TransformFormat != MultiMesh.TransformFormatEnum.Transform3D) continue;
+                int cnt = mm.InstanceCount;
+                for (int i = 0; i < cnt; i++)
+                {
+                    Transform3D t = mm.GetInstanceTransform(i);
+                    if (t.Basis.Y.LengthSquared() < .0001f) continue;
+                    Vector3 o = t.Origin;
+                    if (MtOnRoad(o.X, o.Z)) { mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.Zero), o)); gone++; }
+                    if ((++step & 1023) == 0) yield return 0;
+                    if (!GodotObject.IsInstanceValid(mi)) break;
+                }
+            }
+            if (gone > 0) GD.Print("Moula Ali: " + gone + " plants taken off the roads");
+        }
+
+        // called twice a second from MlyTick
+        internal void MtTreeTick()
+        {
+            if (!MoulaliStation.Applied) return;
+            mtClean++;
+            if (mtTreePts != null && !mtTreesDone)
+            {
+                mtTreeWait++;
+                if (fstReady && fstTree.Count > 0) { if (fstQueue.Count == 0) { mtTreesDone = true; FstEnqueue(MtRealTrees()); } }
+                else if ((fstDone && fstTree.Count == 0) || mtTreeWait > 900) { mtTreesDone = true; MtTreesPlain(); }
+            }
+            if (mtClean == 40 || mtClean == 140 || mtClean == 360 || mtClean == 800) FstEnqueue(MtClearJob());
         }
 
         void MtVehicles()
