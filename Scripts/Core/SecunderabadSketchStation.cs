@@ -21,6 +21,11 @@ namespace TNBCY
     //  - Every track has a hidden reverse twin (r~id) so trains run both ways, as in LimitBuilder. Each crossover has its twin and guard signals.
     //  - Platform stop marks stay where they were (Up mark z = -675, Down mark so that the platform is the same box), starter signals stand at the vertical line.
     //
+    // FIX (Platforms 6, 7, 8): a crossover only leads FORWARD (towards the platforms) for a train of its own direction. In the sketch strokes P5 -> P6 and P6 -> P7 leave
+    // their track BEFORE the point where the P4 -> P5 stroke lands, and nothing at all led into P8 for an Up train, so a train coming from Moula Ali on the Up main (P4)
+    // could never reach Platforms 6, 7 and 8 and the platform popup did not offer them. Two crossovers were added (xo_SK_p4_p6 and xo_SK_p4_p8) so that P4 reaches P6 directly
+    // (and P7 through P6 -> P7) and P8 directly. FIX (alignment): all ten platforms are now 620 m long and end on the same line; the Down stop mark is on the same box as the Up one.
+    //
     // Safe: if anything in the structure fails the route data is put back exactly as it was and the old station runs. Enabled = false switches it off.
     // NOT built or run yet (no Godot in the chat). Look at the throat in the game before merging.
     public static class SecunderabadSketchStation
@@ -53,17 +58,19 @@ namespace TNBCY
                 new Trk { No = 1,  X = -2.25f, Px = new[] { 612f },                          EndZ = Z(1215f), Plat = "d0",  Side = "L", PlatLen = 620f },
                 new Trk { No = 2,  X = 2.25f,  Px = new[] { 720f, 820f },                    EndZ = Z(1120f), Plat = "u17", Side = "L", PlatLen = 620f },
                 new Trk { No = 3,  X = 12.65f, Px = new[] { 765f, 1000f, 1075f, 1340f },     EndZ = MainFarZ, Plat = "sc_yard_a_exit_seg1", Side = "R", PlatLen = 620f },
-                new Trk { No = 4,  X = 17.15f, Px = new[] { 620f, 875f, 930f, 1140f, 1250f, 1290f }, EndZ = MainFarZ, Plat = "sc_yard_b_seg4", Side = "L", PlatLen = 620f },
+                // 982 and 1058 are the new departure points of xo_SK_p4_p6 and xo_SK_p4_p8 (z -1735 and -1800)
+                new Trk { No = 4,  X = 17.15f, Px = new[] { 620f, 875f, 930f, 982f, 1058f, 1140f, 1250f, 1290f }, EndZ = MainFarZ, Plat = "sc_yard_b_seg4", Side = "L", PlatLen = 620f },
                 new Trk { No = 5,  X = 27.55f, Px = new[] { 710f, 945f },                    EndZ = Z(1310f), Plat = "sc_yard_c_exit_seg2", Side = "R", PlatLen = 620f },
-                new Trk { No = 6,  X = 32.05f, Px = new[] { 735f, 810f },                    EndZ = Z(1305f), Plat = "sc_yard_d_seg2", Side = "L", PlatLen = 420f },
-                new Trk { No = 7,  X = 42.45f, Px = new[] { 605f },                          EndZ = Z(1300f), Plat = "sc_yard_e_seg2", Side = "R", PlatLen = 400f },
-                new Trk { No = 8,  X = 46.95f, Px = new[] { 1320f },                         EndZ = MainFarZ, Plat = "sc_yard_f_seg2", Side = "L", PlatLen = 620f },
+                new Trk { No = 6,  X = 32.05f, Px = new[] { 735f, 810f },                    EndZ = Z(1305f), Plat = "sc_yard_d_seg2", Side = "L", PlatLen = 620f },
+                new Trk { No = 7,  X = 42.45f, Px = new[] { 605f },                          EndZ = Z(1300f), Plat = "sc_yard_e_seg2", Side = "R", PlatLen = 620f },
+                // 564 is the new landing point of xo_SK_p4_p8 (z -1380)
+                new Trk { No = 8,  X = 46.95f, Px = new[] { 564f, 1320f },                   EndZ = MainFarZ, Plat = "sc_yard_f_seg2", Side = "L", PlatLen = 620f },
                 new Trk { No = 9,  X = 57.35f, Px = new[] { 580f, 1085f, 1140f },            EndZ = MainFarZ, Plat = "sc_yard_g_seg2", Side = "R", PlatLen = 620f },
-                new Trk { No = 10, X = 61.85f, Px = new[] { 735f, 825f },                    EndZ = MainFarZ, Plat = "sc_yard_h_seg2", Side = "L", PlatLen = 540f },
+                new Trk { No = 10, X = 61.85f, Px = new[] { 735f, 825f },                    EndZ = MainFarZ, Plat = "sc_yard_h_seg2", Side = "L", PlatLen = 620f },
             };
         }
 
-        // The 13 slanting strokes of the sketch. From = the end nearer the main lines (right in the photo), To = the end nearer the platforms (left).
+        // The 13 slanting strokes of the sketch (+ 2 added). From = the end nearer the main lines (right in the photo), To = the end nearer the platforms (left).
         sealed class Xo { public string Id; public int FromT; public float FromPx; public int ToT; public float ToPx; }
         static Xo[] MakeCrossovers()
         {
@@ -82,6 +89,9 @@ namespace TNBCY
                 new Xo { Id = "xo_SK_p4_p10",  FromT = 4,  FromPx = 1290f, ToT = 10, ToPx = 735f },    // P10 -> P4 (long diagonal)
                 new Xo { Id = "xo_SK_p9_p10",  FromT = 9,  FromPx = 1085f, ToT = 10, ToPx = 825f },    // P10 -> P9
                 new Xo { Id = "xo_SK_p8_p9",   FromT = 8,  FromPx = 1320f, ToT = 9,  ToPx = 1140f },   // P9 -> P8
+                // ADDED: an Up train on P4 (coming from Moula Ali) must be able to reach Platforms 6, 7 and 8 (see the FIX note at the top)
+                new Xo { Id = "xo_SK_p4_p6",   FromT = 4,  FromPx = 982f,  ToT = 6,  ToPx = 735f },    // P4 -> P6 (P7 follows through xo_SK_p6_p7)
+                new Xo { Id = "xo_SK_p4_p8",   FromT = 4,  FromPx = 1058f, ToT = 8,  ToPx = 564f },    // P4 -> P8
             };
         }
 
@@ -178,7 +188,7 @@ namespace TNBCY
                     AddTwin(net, e);
                 }
                 float zA = zs[zs.Count - 2];                                        // the platform piece starts here, well before the platform
-                float zd = UpMarkZ - t.PlatLen + 10f;                               // Down stop mark: the platform built from it is the same box as the Up one
+                float zd = UpMarkZ - t.PlatLen + 20f;                               // Down stop mark: the platform built from it is exactly the same box as the Up one (was +10: shifted 10 m)
                 float dw = t.No <= 6 ? 30f : 20f;
                 net.stations.Add(new NetStationSpec { name = baseName + " Platform " + t.No, edge = t.Plat, offsetM = UpMarkZ - zA, stop = true, side = t.Side, dwellS = dw });
                 net.stations.Add(new NetStationSpec { name = baseName + " Platform " + t.No, edge = "r~" + t.Plat, offsetM = BufferZ - zd, stop = true, side = t.Side, dwellS = dw });
