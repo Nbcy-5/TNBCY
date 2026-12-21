@@ -38,6 +38,8 @@ namespace TNBCY
     // v5.177: LzUpdate lets the background-track (LzBgAuto.cs: LzBgAdopt / FgAdopt) and sleeper-reuse (SleeperPoolAuto.cs: SpTick) features take over their pieces
     //   BEFORE the first piece is built. They used to do it one tick later, freed the rail and sleeper pieces the first long tick had just built and switched the long
     //   tick on again, so the nearest rails and sleepers were built twice.
+    // v5.178: while the camera stands still or crawls (moves less than LzSlowSpeed metres per second between two ticks) a tick may build for LzSlowMs (40 ms)
+    //   instead of LzTickMs (10 ms), so the pieces that are still waiting after the first big build are filled in about four times faster. At speed nothing changes.
     //
     // Switch off: set LzEnabled to false. Every piece is then built straight away, as before (and MainFarFix.cs runs as before).
     public partial class Main
@@ -46,6 +48,8 @@ namespace TNBCY
         const float LzIn = 2700f, LzHyst = 400f;               // longest build distance (the farthest sleeper tier and ballast end at 2600 m) / how far beyond it a piece is freed
         const int LzMaxFree = 200;                             // pieces freed per tick
         const ulong LzTickMs = 10, LzFirstMs = 1800;           // build time allowed per tick; the first tick may be longer
+        const ulong LzSlowMs = 40;                             // v5.178: build time per tick while the camera stands still or crawls
+        const float LzSlowSpeed = 1.4f;                        // v5.178: metres per second (about 5 km/h): below this the camera counts as standing or crawling
 
         sealed class LzPiece
         {
@@ -61,6 +65,7 @@ namespace TNBCY
         readonly List<LzPiece> lzPieces = new List<LzPiece>();
         bool lzReady, lzFirstV = true;
         ulong lzPeakMs, lzPeakAt;                              // longest build time of one tick in the last 4 seconds (for the read-out)
+        Vector3 lzLastCam; ulong lzLastCamMs; bool lzCamSet;   // v5.178: where the camera was at the last LzUpdate, and when
 
         // v5.174 (test): lzFirst = true gives the next tick the long build time. Every time it is set to true, the start-up timer is told who did it.
         bool lzFirst
@@ -233,6 +238,10 @@ namespace TNBCY
             // v5.177: the background-track and sleeper-reuse features take over their pieces now, before anything is built (see the header)
             if ((LzBgEnabled && !lzBgAdopted) || (SpEnabled && !spAdopted)) { LzBgTick(); SpTick(); }
             Vector3 c = cam.GlobalPosition; int freed = 0;
+            // v5.178: is the camera standing or crawling? (moved less than LzSlowSpeed metres per second since the last tick)
+            ulong lzNowMs = Time.GetTicksMsec();
+            bool lzSlow = !lzCamSet || c.DistanceTo(lzLastCam) <= LzSlowSpeed * Mathf.Max((lzNowMs - lzLastCamMs) / 1000f, .05f);
+            lzLastCam = c; lzLastCamMs = lzNowMs; lzCamSet = true;
             var want = new List<KeyValuePair<float, LzPiece>>();
             foreach (var j in lzPieces)
             {
@@ -244,7 +253,7 @@ namespace TNBCY
             if (now - lzPeakAt > 4000UL) { lzPeakMs = 0; lzPeakAt = now; }
             if (want.Count == 0) return;
             want.Sort((a, b) => a.Key.CompareTo(b.Key));                 // nearest first: the track under the train comes before the far track
-            ulong limit = lzFirst ? LzFirstMs : LzTickMs; lzFirst = false;
+            ulong limit = lzFirst ? LzFirstMs : (lzSlow ? LzSlowMs : LzTickMs); lzFirst = false;
             ulong t0 = Time.GetTicksMsec();
             ulong tb = Time.GetTicksUsec();
             int built = 0;                                               // v5.167 (start-up timer only): pieces built in this tick
