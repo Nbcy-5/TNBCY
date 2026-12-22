@@ -15,6 +15,7 @@ namespace TNBCY
     //    loop lines included), laid just under the formation strips, so the ground beside the ballast is dark and not grass or red soil.
     // Nothing is replaced if it is not found, and every step is wrapped in try / catch: if anything fails, the earlier look simply stays.
     // Called from NatureInit (MainNature.cs), after the game build and the photo surroundings are finished.
+    // v5.180 (test): StartTimerAuto.Acc lines ("dark: shader swap", "dark: stones loop", "dark: yard apron", "dark: ballast texture") time the steps; they change nothing else.
     public partial class Main
     {
         static Task<RTTex> rtDarkBallastJob;
@@ -156,17 +157,21 @@ void fragment() {
         void RTDarkBallastTexture(RTTex pb)
         {
             if (pb == null) return;
+            ulong tTx = Time.GetTicksUsec();
             matGravel.AlbedoTexture = RTTexture(pb.Albedo, pb.Size, false);
             matGravel.NormalEnabled = true;
             matGravel.NormalTexture = RTTexture(pb.Normal, pb.Size, true);
+            StartTimerAuto.Acc("dark: ballast texture", tTx);      // v5.180: timer line (only while the start-up timer is running)
         }
 
         void RTDarkGround()
         {
             // 1) formation under and beside ballast, shoulders, crossovers and station yards: shared mid-tone grey-brown gravel shader
+            ulong tDk = Time.GetTicksUsec();
             var oldMud = rtMudMat.GetShaderParameter("mud_tex"); var oldMacro = rtMudMat.GetShaderParameter("macro_tex");
             rtMudMat.Shader = new Shader { Code = RTDarkFormationShader };
             rtMudMat.SetShaderParameter("mud_tex", oldMud); rtMudMat.SetShaderParameter("macro_tex", oldMacro);
+            StartTimerAuto.Acc("dark: shader swap", tDk); tDk = Time.GetTicksUsec();      // v5.180: timer line
 
             // 2) loose stones: restrained medium-grey tint matching the balanced granite ballast bed.
             rtChipMat.AlbedoColor = RTDarkStoneTint;
@@ -181,9 +186,11 @@ void fragment() {
                 Color ac = bm.AlbedoColor;
                 if (ac.R > .99f && ac.G > .99f && ac.B > .99f) bm.AlbedoColor = RTDarkStoneTint;
             }
+            StartTimerAuto.Acc("dark: stones loop", tDk); tDk = Time.GetTicksUsec();      // v5.180: timer line
 
             // 3) dark apron along every track around the stations
             try { RTDarkYardApron(); } catch (System.Exception ex) { GD.PrintErr("Station formation apron v5.121: " + ex.Message); }
+            StartTimerAuto.Acc("dark: yard apron", tDk);      // v5.180: timer line
         }
 
         static bool RTYardNear(Dictionary<long, List<Vector2>> cells, Vector3 p, float cell, float reach)
