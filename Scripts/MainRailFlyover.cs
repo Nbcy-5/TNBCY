@@ -3,12 +3,14 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // v5.179 / APK 223: a railway flyover for the future Malkajgiri line, for scenery only (trains do not run on it yet).
+    // v5.179 / APK 223: a railway flyover for the Malkajgiri line.
     //  It carries a Down and an Up track (4.5 m apart) from km 3.0 (south of the mains) to km 3.3 (north of the mains) and crosses OVER the Down and Up mains.
     //  Measured along the mains it covers 300 m (RfoKm0 .. RfoKm1); the start is RfoSide metres south of the mains and the end RfoSide metres north of them, so it heads north-east.
     //  Over all the tracks a steel truss span (its pillars stand 11.5 m outside the outermost track), on both sides a concrete viaduct on round flared pillars every 30 m.
-    //  The deck is level, its underside RfoUnder (9.5 m) above the rails, clear of the 25 kV messenger wire (7.15 m). Both ends stop at abutment walls: earth ramps and the link to the Malkajgiri line come later.
+    //  The deck is level, its underside RfoUnder (9.5 m) above the rails, clear of the 25 kV messenger wire (7.15 m).
     //  Geography: the route Secunderabad -> Ghatkesar runs along -Z = east, so +X is south (see MainCompass.cs).
+    // v5.180: when the Malkajgiri line exists (MalkajgiriLine.Ready) the tracks on the flyover are real raised edges (mk_d_run, mk_u_run); the game builds their rails, ballast and deck (MainMalkajgiri.cs),
+    //  so this file then builds only the truss, the pillars and the cross beams, on the exact axis of the tracks (MalkajgiriLine.FlyA / FlyB). Without the line it builds the whole scenery as in 5.179 (deck, rails, abutment walls).
     // SCENERY RULES (SCENERY_RULES.txt): every pillar goes through ScnBetweenTracks, keeps clear of level crossings, the foot-over-bridge, platforms and building zones. A pillar that fails a rule is left out (the deck spans the gap).
     // Started by RfoTick (called from CompassUpdate, MainCompass.cs) once the metro flyover step (MainMetroFlyover.cs) has run. Every step is inside try / catch, so a fault leaves the old scene as it was.
     public partial class Main
@@ -61,6 +63,8 @@ namespace TNBCY
             Vector3 r0 = Right(d0), r1 = Right(d1), rm = Right(dm);
             float sg = rm.X >= 0f ? 1f : -1f;                     // +X is south: sg * Right points south
             Vector3 A = p0 + r0 * sg * RfoSide, B = p1 - r1 * sg * RfoSide;
+            bool real = MalkajgiriLine.Ready;
+            if (real) { A = MalkajgiriLine.FlyA; B = MalkajgiriLine.FlyB; }      // the exact axis of the real tracks
             Vector3 ab = B - A; ab.Y = 0f; float len = ab.Length();
             if (len < 100f) { rfoNote = "flyover too short"; return; }
             Vector3 a = ab / len;
@@ -88,7 +92,7 @@ namespace TNBCY
             Vector3 xv = Vector3.Up.Cross(a).Normalized();
             var root = new Node3D(); AddChild(root); rfoNodes.Add(root);
             root.Transform = new Transform3D(new Basis(xv, Vector3.Up, a), new Vector3(A.X, railY, A.Z));
-            var mi = new MeshInstance3D { Mesh = RfoMesh(len, ta, tb, piers, RfoBase(A, railY), RfoBase(B, railY)), VisibilityRangeEnd = 1300f };
+            var mi = new MeshInstance3D { Mesh = RfoMesh(len, ta, tb, piers, RfoBase(A, railY), RfoBase(B, railY), !real), VisibilityRangeEnd = 1300f };
             root.AddChild(mi);
 
             // building zones: trees, bushes and houses keep away from the footprint
@@ -97,12 +101,13 @@ namespace TNBCY
             hrdSeen.Clear();
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Rail flyover anchors: " + ex.Message); }
 
-            rfoNote = "placed km 3.0 to 3.3, " + (int)len + " m long, steel truss " + (int)(tb - ta) + " m, " + piers.Count + " pillars" + (refused > 0 ? " (" + refused + " pillars left out by the scenery rules)" : "");
+            rfoNote = (real ? "truss and pillars for the real tracks, " : "scenery only, ") + "km 3.0 to 3.3, " + (int)len + " m long, steel truss " + (int)(tb - ta) + " m, " + piers.Count + " pillars" + (refused > 0 ? " (" + refused + " pillars left out by the scenery rules)" : "");
             GD.Print("Rail flyover: " + rfoNote);
         }
 
-        // ------------------------------------------------------------------ the mesh (local: x across the bridge, y up with 0 = rail level, z along the bridge from the south end)
-        static ArrayMesh RfoMesh(float len, float ta, float tb, List<Vector2> piers, float baseA, float baseB)
+        // ------------------------------------------------------------------ the mesh (local: x across the bridge, y up with 0 = rail level of the mains, z along the bridge from the south end)
+        // full = false: the real tracks bring their own deck, rails and ballast, so only the pillars and the truss are built
+        static ArrayMesh RfoMesh(float len, float ta, float tb, List<Vector2> piers, float baseA, float baseB, bool full)
         {
             var k = new LmkKit();
             Material conc = LmkFlat(new Color(.66f, .65f, .62f), .9f), concD = LmkFlat(new Color(.52f, .51f, .49f), .9f),
@@ -111,18 +116,21 @@ namespace TNBCY
             const float yU = RfoUnder, gd = 1.2f, W = 10.4f, TH = 5.0f;
             float yD = yU + gd, yTop = yD + TH;
 
-            // deck, ballast, sleepers, rails (Down and Up track 4.5 m apart), parapet walls
-            k.Box(conc, 0f, yU, len * .5f, W, gd, len);
-            k.Box(bed, 0f, yD, len * .5f, 8.2f, .35f, len);
-            for (float z = .5f; z < len - .3f; z += .8f)
-                for (int tr = -1; tr <= 1; tr += 2) k.Box(slp, tr * 2.25f, yD + .35f, z, 2.6f, .2f, .26f);
-            for (int tr = -1; tr <= 1; tr += 2)
-                for (int rl = -1; rl <= 1; rl += 2) k.Box(rail, tr * 2.25f + rl * .72f, yD + .55f, len * .5f, .07f, .17f, len);
-            for (int sd = -1; sd <= 1; sd += 2) k.Box(conc, sd * (W * .5f - .15f), yD, len * .5f, .3f, 1.0f, len);
+            if (full)
+            {
+                // deck, ballast, sleepers, rails (Down and Up track 4.5 m apart), parapet walls
+                k.Box(conc, 0f, yU, len * .5f, W, gd, len);
+                k.Box(bed, 0f, yD, len * .5f, 8.2f, .35f, len);
+                for (float z = .5f; z < len - .3f; z += .8f)
+                    for (int tr = -1; tr <= 1; tr += 2) k.Box(slp, tr * 2.25f, yD + .35f, z, 2.6f, .2f, .26f);
+                for (int tr = -1; tr <= 1; tr += 2)
+                    for (int rl = -1; rl <= 1; rl += 2) k.Box(rail, tr * 2.25f + rl * .72f, yD + .55f, len * .5f, .07f, .17f, len);
+                for (int sd = -1; sd <= 1; sd += 2) k.Box(conc, sd * (W * .5f - .15f), yD, len * .5f, .3f, 1.0f, len);
 
-            // abutment walls at both ends
-            k.Box(concD, 0f, baseA, 1.2f, W + .4f, yD - baseA, 2.4f);
-            k.Box(concD, 0f, baseB, len - 1.2f, W + .4f, yD - baseB, 2.4f);
+                // abutment walls at both ends
+                k.Box(concD, 0f, baseA, 1.2f, W + .4f, yD - baseA, 2.4f);
+                k.Box(concD, 0f, baseB, len - 1.2f, W + .4f, yD - baseB, 2.4f);
+            }
 
             // round pillars flared to a hammer head under the deck
             foreach (var pv in piers)
