@@ -11,6 +11,7 @@ namespace TNBCY
     //    so the line the bridge crosses stays free);
     //  - where the two meet, a cap closes the open end of the embankment.
     // Old edges are all flat (MaxY = 0), so nothing is built for them. Started from NtTick (twice a second), built once per track graph, inside try / catch.
+    // v5.180: on the Malkajgiri flyover (edges mk_*, MalkajgiriLine.InFlyover) the generic piers are left out: the flyover has its own pillars and truss (MainRailFlyover.cs).
     public partial class Main
     {
         object mjGraph;
@@ -68,10 +69,12 @@ namespace TNBCY
 
             // piers under the bridge deck
             var concrete = Mat(new Color(.58f, .57f, .54f));
+            bool mk = e.Id.StartsWith("mk_");
             for (float s = MjPierEvery * .5f; s < e.Length; s += MjPierEvery)
             {
                 Vector3 p = e.PosAt(s);
                 if (p.Y <= MjBridgeMinY) continue;
+                if (mk && MalkajgiriLine.InFlyover(p)) continue;       // the flyover has its own pillars
                 Vector3 d = e.DirAt(s);
                 bool free = true;
                 foreach (var o in sc.Graph.Edges.Values)

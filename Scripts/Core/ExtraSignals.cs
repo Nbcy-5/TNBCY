@@ -12,6 +12,7 @@ namespace TNBCY
     // DRAFT: the Moula Ali sketch rebuild (Scripts/Core/MoulaliStation.cs) runs just before them, so the new tracks follow its curves. MoulaliStation.Enabled = false switches it off.
     // DRAFT: the loop line and siding beside the Up main (Scripts/Core/UpTracks.cs) are added right after the Down side ones. UpTracks.Enabled = false switches them off.
     // DRAFT: the outer loops and sidings on both sides (Scripts/Core/OuterTracks.cs) come last, because they branch off the tracks above. OuterTracks.Enabled = false switches them off.
+    // v5.180: the Malkajgiri line (Scripts/Core/MalkajgiriLine.cs) is added after all of them, so it can check that it does not clash with any of them. MalkajgiriLine.Enabled = false switches it off.
     public static class ExtraSignals
     {
         public static bool Enabled = true;
@@ -37,6 +38,8 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("Up tracks skipped: " + ex.Message); }
             try { OuterTracks.Add(net); }      // never throws; logs and leaves the route as it was on any fault
             catch (System.Exception ex) { GD.PrintErr("Outer tracks skipped: " + ex.Message); }
+            try { MalkajgiriLine.Add(net); }      // never throws; logs and leaves the route as it was on any fault
+            catch (System.Exception ex) { MalkajgiriLine.Ready = false; GD.PrintErr("Malkajgiri line skipped: " + ex.Message); }
             try
             {
                 if (!Enabled || net == null || net.signals == null || net.edges == null) return 0;
