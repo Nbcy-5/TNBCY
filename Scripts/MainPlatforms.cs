@@ -14,6 +14,7 @@ namespace TNBCY
     //    1.70 m from each track centre (Indian BG standard), with a finished edge (coping, red line, tactile band) on BOTH faces and no fence on the track side.
     //  - A platform with no track on its far side is a normal side platform, 7 m wide, with a safety railing at the back.
     //  - Width is measured from the real track geometry, so there are no gaps and no overlaps whatever the track spacing is.
+    // v5.185 (test): StartTimerAuto.Acc lines ("pf: ...") time the parts of the station build; they change nothing else.
     public partial class Main
     {
         const float PfMaxGap = 16f;     // look for a neighbouring track up to this far from the track centre
@@ -148,7 +149,7 @@ namespace TNBCY
             else { rA = xe + 2.45f; rB = xf - .4f; }
             float rW = rB - rA, rC = (rA + rB) * .5f;
 
-            if (shdOn) ShdRoof(e, s0, e1, sm, w, far);      // v5.24: the new blue shed (roof, columns and lights of every 10 m bay)
+            if (shdOn) { ulong tShd = Time.GetTicksUsec(); ShdRoof(e, s0, e1, sm, w, far); StartTimerAuto.Acc("pf: shed roofs", tShd); }      // v5.24: the new blue shed (roof, columns and lights of every 10 m bay)
             else
             {
                 for (float u = s0 + 3f; u < e1; u += 6f)
@@ -190,6 +191,7 @@ namespace TNBCY
             }
             if (label != null && secIdx % 2 == 0)
             {
+                ulong tTx = Time.GetTicksUsec();
                 Vector3 bp = pp + rr * xc + up * 4.2f;
                 secSign.Add(Xf(qq, bp, new Vector3(Mathf.Min(2.6f, w - 1.0f), 1.0f, .08f)));
                 FxInit();
@@ -198,6 +200,7 @@ namespace TNBCY
                 float em1 = label.Length > 12 ? .34f : .5f, em2 = otherFace.Length > 12 ? .34f : .5f;
                 Far(FxText(r1, label, Vector3.Zero, em1, Colors.White), 160f);
                 Far(FxText(r2, otherFace, Vector3.Zero, em2, Colors.White), 160f);
+                StartTimerAuto.Acc("pf: text boards", tTx);      // v5.185: timer line
             }
         }
 
@@ -225,13 +228,14 @@ namespace TNBCY
             int strmFirst = GetChildCount();      // v5.91: first child added by the station build (station streaming, scenery upgrade)
             fxPlat.Clear();
             var built = new HashSet<string>();
+            ulong tPf = Time.GetTicksUsec();      // v5.185: timer line (whole station build)
             foreach (var st in sc.Graph.Stations)
             {
                 try
                 {
                     bool sec = RTIsSec(st); float w0 = SecW;
                     shdSec = sec; shdOn = sec || st.Name.StartsWith("Char");                    // v5.24: new sheds at Secunderabad and Charlapalli
-                    if (shdOn) ShdCollectMasts();
+                    if (shdOn) { ulong tMk = Time.GetTicksUsec(); ShdCollectMasts(); StartTimerAuto.Acc("pf: shed masts", tMk); }
                     float bLo = 0f, bS0 = 0f, bS1 = 0f;
                     if (sec && st.Edge.Id == "d0") { SbmPlan(st, out bLo, out bS0, out bS1); sbmEdgeId = "d0"; sbmS0 = bLo; sbmS1 = bS1; }     // v5.24: the building and wall cover the whole of Platform 1
                     for (int pass = 0; pass < 1; pass++)       // v62: only the station's own side (a platform between two tracks is built once, from either track)
@@ -239,7 +243,7 @@ namespace TNBCY
                         float sm = (st.Side == "L" ? -1f : 1f) * (pass == 0 ? 1f : -1f);
                         float platLen = PfPlatLen(st.Edge.Id, PlatLen);
                         float midS = Mathf.Clamp(st.Offset - platLen * .5f, 1f, Mathf.Max(1f, st.Edge.Length - 1f));
-                        TEdge nb; float lat = PfNeighbour(st.Edge, midS, sm, out nb);
+                        ulong tNb = Time.GetTicksUsec(); TEdge nb; float lat = PfNeighbour(st.Edge, midS, sm, out nb); StartTimerAuto.Acc("pf: neighbour scan", tNb);
                         float w = SecW; bool far = false;
                         if (lat > 0f && nb != null && lat - 2f * SecEdge <= 12f)
                         {
@@ -260,11 +264,13 @@ namespace TNBCY
                         for (int guard = 0; remain > 1f && e != null && guard < 6; guard++)
                         {
                             float lo = Mathf.Max(0f, hi - remain);
+                            ulong tPc = Time.GetTicksUsec();
                             for (float s0 = lo; s0 < hi - 1f; s0 += Piece)
                             {
                                 float e1 = Mathf.Min(s0 + Piece, hi);
                                 PfPiece(e, s0, e1, sm, w, far, e1 >= hi - .5f || s0 <= lo + .5f, label, reverseLabel, sec ? st : null);
                             }
+                            StartTimerAuto.Acc("pf: pieces (all, incl. roofs and boards)", tPc);
                             if (guard == 0) PfRamp(e, hi, 1f, sm, w);
                             if (lo > 0f || remain - (hi - lo) <= 1f || PredOf(e) == null) PfRamp(e, lo, -1f, sm, w);
                             remain -= hi - lo;
@@ -275,16 +281,23 @@ namespace TNBCY
                     if (sec && st.Edge.Id == "d0")
                     {
                         // The main station building stands directly behind Platform 1, with a wall along the rest of it (MainSecBuilding.cs).
+                        ulong tBd = Time.GetTicksUsec();
                         float cs = (bS0 + bS1) * .5f, sm0 = st.Side == "L" ? -1f : 1f;
                         SbmBuild(st.Edge, cs, sm0, SecEdge + w0, bLo, bS0);
                         Tag(st.Name, st.Edge.PosAt(cs) + Right(st.Edge.DirAt(cs)) * sm0 * 3.5f + Vector3.Up * 8f, Colors.Yellow);
+                        StartTimerAuto.Acc("pf: station building", tBd);
                     }
                 }
                 catch (System.Exception ex) { GD.PrintErr("Platform build failed at " + st.Name + ": " + ex.Message); }
             }
+            StartTimerAuto.Acc("pf: all stations loop", tPf);
+            ulong tFin = Time.GetTicksUsec();
             ShdFinish();
+            StartTimerAuto.Acc("pf: shed finish", tFin); tFin = Time.GetTicksUsec();
             RTSecFinish();
+            StartTimerAuto.Acc("pf: Secunderabad finish", tFin); tFin = Time.GetTicksUsec();
             StrmScenery(strmFirst);               // v5.91: station streaming and the scenery upgrade (MainStreaming.cs, MainScenery2.cs)
+            StartTimerAuto.Acc("pf: station streaming", tFin);
         }
     }
 }
