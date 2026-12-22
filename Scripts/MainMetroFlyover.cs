@@ -9,12 +9,9 @@ namespace TNBCY
     //   - on the left side (the side of -Right of the line) a viaduct on a flared pillar leads to an elevated metro station: curved roof, concourse with a name board, two stair flights, columns,
     //   - on the right side the viaduct goes on on flared pillars (shape of the metro pillar in the reference photo: round shaft, widening to a hammer head).
     //  Everything is boxes, pipes and balls of one mesh (LmkKit of MainSecLandmarks.cs); the mesh is built in a local frame (x = across the railway, y up, z = along the railway) and placed once.
-    // v5.182 / APK 226:
-    //   - the viaduct is 100 m longer on BOTH sides (left: 84 m -> 184 m beyond the steel span, right: 102 m -> 202 m), with more pillars and an end wall at each end;
-    //   - the metro train is no longer standing on the span: a 3-car metro train MOVES over the viaduct (both tracks, either way) and appears at random:
-    //       * when a train of the game (yours or the computer's) comes near the flyover (within 450 m) it may cross the span at the moment that train goes under it;
-    //       * now and then, when the camera is near, one crosses on its own.
-    //     It enters at one end of the viaduct, runs over the span and leaves at the other end (MfoOnFrame, every frame; not while the game is paused).
+    // v5.182 / APK 226: the viaduct is 100 m longer on both sides (left 184 m beyond the steel span, right 202 m) and a 3-car metro train moves over it at random times.
+    // v5.183 / APK 227: the viaduct carries on in a curve on both sides, behind new buildings, to a new station at each end (MainMetroExtension.cs). The moving train follows the whole path
+    //   and stops at every station (MfoOnFrame / MfoTripStep in MainMetroExtension.cs). The end walls of the straight viaduct are only built on a side that has no extension.
     // SCENERY RULES (SCENERY_RULES.txt): every pillar goes through ScnBetweenTracks (never between tracks), keeps clear of level crossings, the foot-over-bridge, platforms and building zones.
     //  The spot is searched from km 0 up to 240 m either way along the line. If no spot passes all the rules, a second round keeps only the extent of the tracks (the status line says so).
     // Started by BushAuto (MfoTick, twice a second) once the walls, fences and the embankment have run. Every step is inside try / catch, so a fault leaves the old scene as it was.
@@ -27,9 +24,9 @@ namespace TNBCY
         static readonly string[] mfoWhyNames = { "between tracks", "crossing", "foot-over-bridge", "building", "platform", "too wide" };
         readonly List<Node> mfoNodes = new List<Node>();
 
-        // the moving metro train (v5.182)
-        const float MfoLeftExt = 184f, MfoRightExt = 202f, MfoTrainHalf = 28.5f, MfoTrainY = 14.04f, MfoTrackZ = 1.8f;      // viaduct reach beyond the steel span, half length of the train, height of its floor, track offset
-        bool mfoFrameArmed, mfoRun; int mfoDir; float mfoPos, mfoVel, mfoEval, mfoCool = 12f, mfoTrainZ; ulong mfoLastMs;
+        // the moving metro train
+        const float MfoLeftExt = 184f, MfoRightExt = 202f, MfoTrainY = 14.04f, MfoTrackZ = 1.8f;      // straight viaduct reach beyond the steel span, height of the train floor, track offset
+        bool mfoFrameArmed, mfoRun; float mfoEval, mfoCool = 12f; ulong mfoLastMs;
         Node3D mfoRoot, mfoTrain; Vector3 mfoPc; float mfoX0, mfoX1, mfoXc;
         readonly RandomNumberGenerator mfoRng = new RandomNumberGenerator();
 
@@ -50,6 +47,7 @@ namespace TNBCY
             foreach (var n in mfoNodes) if (n != null && GodotObject.IsInstanceValid(n)) n.QueueFree();
             mfoNodes.Clear(); mfoNote = "not run"; mfoDone = false; mfoGraph = null; mfoWait = 0; mfoIdle = 0;
             mfoRoot = null; mfoTrain = null; mfoRun = false; mfoCool = 12f;
+            mfoExtL = mfoExtR = 0f; mfoStaL = mfoStaR = false; mfoStops.Clear(); mfoState = 0;
         }
 
         bool MfoNo(int why) { mfoWhy[why]++; return false; }
@@ -109,11 +107,18 @@ namespace TNBCY
             for (int i = 0; i < mfoWhy.Length; i++) if (mfoWhy[i] > 0) why += (why.Length > 0 ? ", " : "") + mfoWhyNames[i] + " " + mfoWhy[i];
             if (!found) { mfoNote = "no spot found near km 0" + (why.Length > 0 ? " (refused: " + why + ")" : ""); GD.Print("Metro flyover: " + mfoNote); return; }
 
+            // where the straight viaduct ends, and how far the curved extensions of the two sides reach (v5.183)
+            mfoPc = pc; mfoX0 = xa - MfoLeftExt; mfoX1 = xb + MfoRightExt; mfoXc = (xa + xb) * .5f;
+            string extNote = "";
+            try { MfoExtPlan(pc, rv, dc, xa, xings); }
+            catch (System.Exception ex) { GD.PrintErr("Metro extension plan: " + ex.Message); mfoExtL = mfoExtR = 0f; mfoStaL = mfoStaR = false; extNote = ", extension ERROR " + ex.Message; }
+            MfoMakeStops(xa);
+
             float gy = -EmbDepthAt(pc);
             Vector3 xv = rv, zv = rv.Cross(Vector3.Up).Normalized();
             var root = new Node3D(); AddChild(root); mfoNodes.Add(root);
             root.Transform = new Transform3D(new Basis(xv, Vector3.Up, zv), new Vector3(pc.X, gy, pc.Z));
-            var mi = new MeshInstance3D { Mesh = MfoMesh(xa, xb), VisibilityRangeEnd = 1300f };
+            var mi = new MeshInstance3D { Mesh = MfoMesh(xa, xb, mfoExtL <= 0f, mfoExtR <= 0f), VisibilityRangeEnd = 1300f };
             root.AddChild(mi);
             for (int sd = -1; sd <= 1; sd += 2)
             {
@@ -126,11 +131,15 @@ namespace TNBCY
                 root.AddChild(lb);
             }
 
-            // the moving metro train (v5.182): hidden until it is sent over the viaduct by MfoOnFrame
+            // the curves, their stations and the buildings beside them
+            try { extNote += MfoExtBuild(root, pc, rv, dc, xings); }
+            catch (System.Exception ex) { GD.PrintErr("Metro extension: " + ex.Message); extNote += ", extension ERROR " + ex.Message; }
+
+            // the moving metro train: hidden until it is sent by MfoOnFrame (MainMetroExtension.cs)
             mfoTrain = new Node3D { Visible = false };
             root.AddChild(mfoTrain);
             mfoTrain.AddChild(new MeshInstance3D { Mesh = MfoTrainMesh(), VisibilityRangeEnd = 1300f });
-            mfoRoot = root; mfoPc = pc; mfoX0 = xa - MfoLeftExt; mfoX1 = xb + MfoRightExt; mfoXc = (xa + xb) * .5f;
+            mfoRoot = root;
             mfoRun = false; mfoCool = 12f; mfoEval = 0f; mfoLastMs = Time.GetTicksMsec();
             mfoRng.Randomize();
             if (!mfoFrameArmed)
@@ -144,74 +153,13 @@ namespace TNBCY
             hrdZones.Add(new HrdZone { C = pc + rv * sMid, Along = rv, Away = dc, HA = (xb - xa) * .5f + 2f, A0 = -6f, A1 = 6f });
             hrdZones.Add(new HrdZone { C = pc + rv * (xa - 56f), Along = rv, Away = dc, HA = 30f, A0 = -7f, A1 = 7f });
             hrdZones.Add(new HrdZone { C = pc + rv * (xb + 51f), Along = rv, Away = dc, HA = 53f, A0 = -6f, A1 = 6f });
-            hrdZones.Add(new HrdZone { C = pc + rv * (xa - 134f), Along = rv, Away = dc, HA = 52f, A0 = -6f, A1 = 6f });      // v5.182: the longer left viaduct
-            hrdZones.Add(new HrdZone { C = pc + rv * (xb + 153f), Along = rv, Away = dc, HA = 52f, A0 = -6f, A1 = 6f });      // v5.182: the longer right viaduct
+            hrdZones.Add(new HrdZone { C = pc + rv * (xa - 134f), Along = rv, Away = dc, HA = 52f, A0 = -6f, A1 = 6f });
+            hrdZones.Add(new HrdZone { C = pc + rv * (xb + 153f), Along = rv, Away = dc, HA = 52f, A0 = -6f, A1 = 6f });
             hrdSeen.Clear();
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Metro flyover anchors: " + ex.Message); }
 
-            mfoNote = "placed at km " + KmkFmt((sFound - EmbDatum) / 1000f) + ", steel span " + (int)(xb - xa) + " m, viaduct " + (int)(xb - xa + MfoLeftExt + MfoRightExt) + " m, moving metro" + (relaxed ? " (rules relaxed)" : "") + (why.Length > 0 ? " (refused first: " + why + ")" : "");
+            mfoNote = "placed at km " + KmkFmt((sFound - EmbDatum) / 1000f) + ", steel span " + (int)(xb - xa) + " m, straight viaduct " + (int)(xb - xa + MfoLeftExt + MfoRightExt) + " m" + extNote + ", moving metro" + (relaxed ? " (rules relaxed)" : "") + (why.Length > 0 ? " (refused first: " + why + ")" : "");
             GD.Print("Metro flyover: " + mfoNote);
-        }
-
-        // ------------------------------------------------------------------ the moving metro train
-        // every frame: moves the train, and decides (twice a second) whether to send one
-        void MfoOnFrame()
-        {
-            if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
-            ulong now = Time.GetTicksMsec();
-            float dt = Mathf.Min((now - mfoLastMs) / 1000f, .25f); mfoLastMs = now;
-            try
-            {
-                if (mfoRoot == null || !GodotObject.IsInstanceValid(mfoRoot) || mfoTrain == null || !GodotObject.IsInstanceValid(mfoTrain)) return;
-                var tree = GetTree(); if (tree == null || tree.Paused) return;
-                if (mfoRun)
-                {
-                    mfoPos += mfoVel * dt;
-                    mfoTrain.Position = new Vector3(mfoPos, MfoTrainY, mfoTrainZ);
-                    if ((mfoDir > 0 && mfoPos >= mfoX1 - MfoTrainHalf) || (mfoDir < 0 && mfoPos <= mfoX0 + MfoTrainHalf))
-                    {
-                        mfoRun = false; mfoTrain.Visible = false;
-                        mfoCool = mfoRng.RandfRange(30f, 80f);          // the next one is not sent for a while
-                    }
-                    return;
-                }
-                if (mfoCool > 0f) { mfoCool -= dt; return; }
-                mfoEval += dt; if (mfoEval < .5f) return;
-                mfoEval = 0f;
-                if (sc == null || sc.Graph == null || cam == null) return;
-
-                // the nearest train of the game to the flyover
-                float bestD = 1e9f, bestV = 0f;
-                foreach (var t in sc.ActiveTrains)
-                {
-                    if (t == null) continue;
-                    var e = t.FrontSeg.Edge; if (e == null) continue;
-                    Vector3 q = e.PosAt(Mathf.Clamp(t.FrontOffset, 0f, e.Length));
-                    float dx = q.X - mfoPc.X, dz = q.Z - mfoPc.Z, d = Mathf.Sqrt(dx * dx + dz * dz);
-                    if (d < bestD) { bestD = d; bestV = t.Speed; }
-                }
-                if (bestD < 450f)
-                {
-                    if (mfoRng.Randf() < .55f) MfoSend(Mathf.Clamp(bestD / Mathf.Max(bestV, 3f), 4f, 40f));      // it crosses the span when that train is under it
-                    else mfoCool = 20f;                                                                         // not this time: try again in 20 seconds
-                    return;
-                }
-                Vector3 cp = cam.GlobalPosition; float cx = cp.X - mfoPc.X, cz = cp.Z - mfoPc.Z;
-                if (cx * cx + cz * cz < 900f * 900f && mfoRng.Randf() < .012f) MfoSend(0f);                     // now and then on its own, when the camera is near
-            }
-            catch (System.Exception ex) { GD.PrintErr("Metro train: " + ex.Message); mfoRun = false; mfoCool = 60f; }
-        }
-
-        // sends one train over the viaduct from a random end. syncT > 0: it is timed to reach the middle of the span after about that many seconds (as far as its speed allows)
-        void MfoSend(float syncT)
-        {
-            mfoDir = mfoRng.Randf() < .5f ? 1 : -1;
-            float start = mfoDir > 0 ? mfoX0 + MfoTrainHalf : mfoX1 - MfoTrainHalf;
-            float dist = Mathf.Abs(mfoXc - start);
-            float speed = syncT > 0f ? Mathf.Clamp(dist / syncT, 9f, 24f) : mfoRng.RandfRange(13f, 19f);
-            mfoPos = start; mfoVel = speed * mfoDir; mfoTrainZ = mfoDir > 0 ? MfoTrackZ : -MfoTrackZ;       // one track each way
-            mfoTrain.Position = new Vector3(mfoPos, MfoTrainY, mfoTrainZ);
-            mfoTrain.Visible = true; mfoRun = true;
         }
 
         // ------------------------------------------------------------------ the mesh (local: x across the railway, +x = right of the line, y up, z along the railway)
@@ -239,7 +187,8 @@ namespace TNBCY
             return k.Done();
         }
 
-        static ArrayMesh MfoMesh(float xa, float xb)
+        // wallL / wallR: build the end wall of the straight viaduct on that side (only when no curved extension carries on from it)
+        static ArrayMesh MfoMesh(float xa, float xb, bool wallL, bool wallR)
         {
             var k = new LmkKit();
             Material conc = LmkFlat(new Color(.66f, .65f, .62f), .9f), concD = LmkFlat(new Color(.52f, .51f, .49f), .9f),
@@ -271,14 +220,14 @@ namespace TNBCY
                 k.Box(conc, pxx, yU - cap, 0f, 4.2f, cap, 7.2f);
             }
 
-            // decks (v5.182: 100 m longer on both sides)
+            // decks (the straight viaduct is 184 m / 202 m beyond the steel span; the curved extensions carry on from its ends)
             Deck(xa - 28f, xa, WD, true);
             Deck(xa, xb, WD, false);
             Deck(xb, xb + MfoRightExt, WD, true);
             Deck(xa - 84f, xa - 28f, WS, false);
             Deck(xa - MfoLeftExt, xa - 84f, WD, true);
-            k.Box(concD, xa - MfoLeftExt - .5f, yU, 0f, 1.0f, gd + 2.2f, WD + .4f);          // end walls of the two viaduct ends
-            k.Box(concD, xb + MfoRightExt + .5f, yU, 0f, 1.0f, gd + 2.2f, WD + .4f);
+            if (wallL) k.Box(concD, xa - MfoLeftExt - .5f, yU, 0f, 1.0f, gd + 2.2f, WD + .4f);          // end walls (only where nothing carries on)
+            if (wallR) k.Box(concD, xb + MfoRightExt + .5f, yU, 0f, 1.0f, gd + 2.2f, WD + .4f);
 
             // pillars: the two ends of the steel span, the left viaduct, the right viaduct
             Pier(xa); Pier(xb); Pier(xa - 28f);
@@ -308,8 +257,6 @@ namespace TNBCY
                 }
             }
             for (int i = 0; i <= N; i++) k.Box(steelD, xa + i * pw, yTop, 0f, .3f, .4f, 9.4f);
-
-            // (v5.182: the metro train that stood on the span is gone: a moving one is sent over the viaduct, see MfoOnFrame)
 
             // elevated station on the left: platforms, curved roof, concourse with name board, stairs
             float xc = xa - 56f, rx0 = xa - 82f, rx1 = xa - 30f, ry = yT + 3.2f;
