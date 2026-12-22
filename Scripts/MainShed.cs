@@ -9,6 +9,7 @@ namespace TNBCY
     //  - The sheet is drawn by a small shader (ribs along the slope), so no image files are needed.
     //  - A bay of roof is left out where the foot-over-bridge stairs come down or an overhead-line mast stands (Charlapalli).
     // The roof is built in 10 m bays from PfPiece (MainPlatforms.cs); ShdFinish turns the collected boxes into two MultiMeshes.
+    // v5.186: ShdCollectMasts uses LzMastPlace (MainTrackLazy.cs: the same mast spots as MastPlace, found much faster) instead of MastPlace; it took about 2.6 s.
     public partial class Main
     {
         bool shdOn, shdSec;                                                          // set for every station in PfBuildStations
@@ -46,7 +47,7 @@ void fragment() {
             foreach (var e2 in sc.Graph.Edges.Values)
                 for (int m = 0; (m + .5f) * MastSpacing < e2.Length; m++)
                 {
-                    float sp = MastPlace(e2, (m + .5f) * MastSpacing); if (sp < 0f) continue;
+                    float sp = LzMastPlace(e2, (m + .5f) * MastSpacing); if (sp < 0f) continue;
                     Vector3 pm = e2.PosAt(sp);
                     if (RTInPortalZone(pm)) continue;                                  // inside the station area the portals replace the single masts
                     Vector3 mp = pm - Right(e2.DirAt(sp)) * MastOffset;

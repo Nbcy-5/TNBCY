@@ -1,2 +1,2 @@
-TNBCY v5.185 / APK 229
-Test build: the Start-up box now also times the parts of the station build (the neighbour scan, the shed masts, the platform number boards, the shed roofs, the station building, and the steps at the end: shed finish, Secunderabad finish and station streaming), to find out where the 3 to 4 seconds of the station build go. Nothing changes in the game itself: the stations, platforms, tracks, signals and trains are exactly as in 5.184.
+TNBCY v5.186 / APK 230
+Faster start: the station build spent about 2.6 seconds finding where the overhead-line masts stand (so the platform sheds leave a gap round each mast), by checking every mast spot against every track point on the whole route. It now uses the faster mast finder that the lazy overhead line already uses (it skips tracks that are far away and gives exactly the same answers), so the start should be about 2 seconds shorter. The platform sheds, masts and gaps in the roofs stay exactly the same.
