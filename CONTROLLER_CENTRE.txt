@@ -39,6 +39,17 @@ The controller also reads:
 Put the consist in Data/consist_<name>.json and add it to export_files of the "Content" preset.
 Platform names shown in the popup come from Data/platforms.json (by track id).
 
+Malkajgiri (MJF) - the new line (v5.188)
+- The Malkajgiri line is built in code (Scripts/Core/MalkajgiriLine.cs), added to the route after the other new tracks. It leaves the Secunderabad
+  mains at D900 (Down to Down) and joins them at U900 (Up to Up), so a train from ANY Secunderabad platform can be sent onto it, and an Up train from
+  Malkajgiri can take any Secunderabad platform. Both switches default to the main lines.
+- Malkajgiri is a real station of the route, named "Malkajgiri (MJF)" in timetables (stops, finalStop): Platform 1 (Down line, track d_mk_p1),
+  Platform 2 (Up line, track u_mk_p2) and the Down loop line between them (dl_mk_loop). The loop line is found by itself and is offered as a loop platform,
+  like the other loop lines. The platforms are built by the game's platform builder; the yellow name boards by MainMalkajgiriStation.cs.
+- Signals on the line are all named MK-...: block signals on both raised tracks, MK-D-HOME before the points, starters MK-D-ST1 / MK-D-ST2 / MK-U-ST at the platform ends,
+  MK-D-JCT after the flat crossing at Secunderabad and MK-U-JOIN before the Up merge. The two guard signals in front of the flat crossing are named DX-... (made by the game).
+- The east end of the station still stops at buffers: there is no junction to Moula Ali yet, so a train must end its trip at Malkajgiri.
+
 Adding a new module later
 1. Write a class that extends ControllerModule (see Scripts/Controller/PlatformModule.cs).
 2. Register it in Main.InstallControllerCentre (Scripts/MainController.cs):
