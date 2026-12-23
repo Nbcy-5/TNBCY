@@ -5,6 +5,9 @@ namespace TNBCY
 {
     // v5.180 / APK 224: the Malkajgiri line from the hand-drawn sketch, first version = tracks and a plain station.
     // v5.183 / APK 227: the line is joined to the Secunderabad mains: Down to Down at node D900, Up to Up at node U900.
+    // v5.187 / APK 231: signals along the line and at the junction, and Malkajgiri (MJF) becomes a real station: two stopping places (Platform 1 on the Down line, Platform 2 on the Up line)
+    //   and the loop line between them, which the controller allots like any other loop platform (RailTools.BuildSlots finds it by itself). The game's own platform builder (MainPlatforms.cs) now builds
+    //   the two platforms, 620 m long, from these stations.
     //
     //   Secunderabad (west)                                                                                                                       Moula Ali (east)
     //   D900 / U900  >>  550 m connection (flat, crosses the Up main once)  >>  ramp ~1 km  >>  FLYOVER km 3.0 - 3.3 over the mains  >>  descent in an S-bend  >>  MALKAJGIRI station (about 600 m north of the mains)  >>  buffer
@@ -14,12 +17,14 @@ namespace TNBCY
     //  - The flyover axis is the same straight line as the scenery of MainRailFlyover.cs (truss, pillars): A = 90 m south of the mains at km 3.0, B = 90 m north at km 3.3, the rails 10.6 m above the ground
     //    (the deck underside is then 9.5 m above the rails of the mains, clear of the 25 kV wire at 7.15 m).
     //  - The connection to Secunderabad (v5.183): the Malkajgiri pair peels off the two mains as a pair. D900 (the end of the Secunderabad throat, where every platform track leaves towards Ghatkesar) gets a second route out,
-    //    mk_d_c1 (turnout R, 25 m) + mk_d_c2: the Down track swings south in an S-curve (smoothstep over ConnLen = 550 m) to the ramp start and crosses the Up main once, flat (the game finds that crossing by itself, see Diamonds.cs).
-    //    U900 (the start of the Up main P2 and of the yard entry to P3-P6) gets a second route in, mk_u_c (turnout L): so an Up train from Malkajgiri can take any platform exactly like a Ghatkesar train, and Down trains from every
-    //    platform reach the line through D900. Both switches default to MAIN (the old main edge is first out of D900; the main edge u16b is the one the turnout merges into), so nothing changes for the timetable trains.
-    //  - The station (heading east, like the mains): three tracks, Platform 1 = Down line (north side, 6 m left of the middle), Platform 2 = Up line (south side), and a loop line in the middle that the
-    //    Down line enters and leaves through points at both ends. First edge out of MK_D_S is the platform line (MAIN), the loop is the turnout. The east end still stops at buffers: the junction to Moula Ali, the Up crossovers
-    //    to the loop, signals and the station building come later.
+    //    mk_d_c1 (turnout R, 25 m) + mk_d_c2: the Down track swings south in an S-curve (smoothstep over ConnLen = 550 m) to the ramp start and crosses the Up main once, flat (the game finds that crossing by itself, see Diamonds.cs,
+    //    and Scenario.AddDiamondSignals puts the guard signals DX-... in front of it). U900 (the start of the Up main P2 and of the yard entry to P3-P6) gets a second route in, mk_u_c (turnout L): so an Up train from Malkajgiri can
+    //    take any platform exactly like a Ghatkesar train, and Down trains from every platform reach the line through D900. Both switches default to MAIN, so nothing changes for the timetable trains.
+    //  - The station (heading east, like the mains): three tracks, Platform 1 = Down line d_mk_p1 (north side, 6 m left of the middle), Platform 2 = Up line u_mk_p2 (south side), and the Down loop line dl_mk_loop in the middle,
+    //    which the Down line enters and leaves through points at both ends. First edge out of MK_D_S is the platform line (MAIN), the loop is the turnout. The edge ids start with d / u / dl like every other platform line,
+    //    because the controller screens read the first letter. The east end still stops at buffers: the junction to Moula Ali and the Up crossovers to the loop come later.
+    //  - Signals (v5.187): block signals about every 650 m on both raised tracks, a home signal before the points of each track, starters at the east end of Platform 1 and of the loop line and at the west end of Platform 2,
+    //    a signal after the diamond (MK-D-JCT) and a signal before the Up merge (MK-U-JOIN). All plain signals (not held, not guard): they show green / yellow / red from the block ahead, like the extra signals of ExtraSignals.cs.
     //  - Geography: -Z is east, +X is south (see MainCompass.cs); RouteCentre.Off(s, lat) puts lat metres to the RIGHT of the Down main = SOUTH of it.
     // Added to the plain route data by ExtraSignals.Add, after OuterTracks. Everything runs inside try / catch; when something does not fit or clashes with an existing track nothing is added, Ready stays false and a line is
     // written to the output. Enabled = false switches it off.
@@ -28,8 +33,9 @@ namespace TNBCY
         public static bool Enabled = true, Ready;
         public const float Km0 = 3000f, Km1 = 3300f, Side = 90f, DeckY = 10.6f, Half = 2.25f;
         const float RampLat = 147f, ConnLen = 550f, ConnX = 25f, JoinLen = 330f, Lead = 40f, AlphaDeg = 60f, R1 = 300f, R2 = 250f, EaseK = .12f;
-        const float SpreadLen = 120f, LoopLen = 130f, PlatLat = 6f, StraightLen = 330f, UE = 570f, UX = 650f;
-        public const float PlatU0 = 135f, PlatU1 = 435f, PlatEdge = 7.7f, PlatW = 8f, PlatH = 1.1f;
+        const float SpreadLen = 120f, LoopLen = 130f, PlatLat = 6f, StraightLen = 640f, UE = 880f, UX = 960f;      // UE = 2 * SpreadLen + StraightLen: the platform lines are straight from u = 120 to u = 760
+        public const float PlatEdge = 7.7f, PlatW = 8f, PlatH = 1.1f;
+        const float StopDown = 745f, StopUp = 740f;       // stop marks: the front of a train stops at the east end of Platform 1 / the west end of Platform 2 (the platform builder makes the 620 m platform behind them)
 
         public static Vector3 FlyA, FlyB, FlyDir, StO, StDir, StLeft;      // flyover start / end / direction, station origin / direction / left (north) side
         public static float FlyLen;
@@ -111,6 +117,16 @@ namespace TNBCY
             var L = new List<Vector3>(); int n = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(u1 - u0) / 10f));
             for (int i = 0; i <= n; i++) { float u = u0 + (u1 - u0) * i / n; L.Add(StPoint(u, v(u))); }
             return L;
+        }
+
+        static float PolyLen(List<Vector3> L) { float s = 0f; for (int i = 1; i < L.Count; i++) s += L[i].DistanceTo(L[i - 1]); return s; }
+
+        // a plain automatic signal; skipped when it would not fit on its edge
+        static void Sig(NetworkSpec net, string id, string edge, float off, float edgeLen, char dir)
+        {
+            off = Mathf.Min(off, edgeLen - 20f);
+            if (off < 8f || net.signals.Exists(s => s.id == id)) return;
+            net.signals.Add(new NetSignalSpec { id = id, edge = edge, offsetM = off, held = false, holdSeconds = 20f, dir = dir.ToString(), guard = false });
         }
 
         // the id of an existing track that comes closer than minDist to one of the points, or null
@@ -233,24 +249,54 @@ namespace TNBCY
                     Nd("MK_D_X2", StPoint(UX, Half), "buffer"), Nd("MK_U_X2", StPoint(UX, -Half), "buffer")
                 };
                 foreach (var nd in nodes) if (net.nodes.Exists(x => x.id == nd.id)) throw new System.Exception("node " + nd.id + " exists already");
+
+                var platD = Line(0f, UE, PlatV); var loopD = Line(0f, UE, LoopV); var outD = Line(UE, UX, u => Half);
+                var inU = Line(UX, UE, u => -Half); var platU = Line(UE, 0f, u => -PlatV(u));
                 // the order matters: the first edge out of MK_D_S (the platform line) is MAIN, the loop line is the turnout; D900 keeps d1 as its first (MAIN) route
                 var edges = new List<EdgeSpec>
                 {
                     Ed("mk_d_run", "MK_D_W", "MK_D_S", 'D', 45f, "", dn, true),
                     Ed("mk_u_run", "MK_U_S", "MK_U_W", 'U', 45f, "", up, true),
-                    Ed("mk_d_plat", "MK_D_S", "MK_D_E", 'D', 45f, "", Line(0f, UE, PlatV), false),
-                    Ed("mk_d_loop", "MK_D_S", "MK_D_E", 'D', 40f, "L", Line(0f, UE, LoopV), false),
-                    Ed("mk_d_out", "MK_D_E", "MK_D_X2", 'D', 40f, "", Line(UE, UX, u => Half), false),
-                    Ed("mk_u_in", "MK_U_X2", "MK_U_E", 'U', 40f, "", Line(UX, UE, u => -Half), false),
-                    Ed("mk_u_plat", "MK_U_E", "MK_U_S", 'U', 45f, "", Line(UE, 0f, u => -PlatV(u)), false),
+                    Ed("d_mk_p1", "MK_D_S", "MK_D_E", 'D', 45f, "", platD, false),
+                    Ed("dl_mk_loop", "MK_D_S", "MK_D_E", 'D', 40f, "L", loopD, false),
+                    Ed("mk_d_out", "MK_D_E", "MK_D_X2", 'D', 40f, "", outD, false),
+                    Ed("mk_u_in", "MK_U_X2", "MK_U_E", 'U', 40f, "", inU, false),
+                    Ed("u_mk_p2", "MK_U_E", "MK_U_S", 'U', 45f, "", platU, false),
                     Ed("mk_d_c1", "D900", "MK_D_X", 'D', 40f, "R", cd1, false),
                     Ed("mk_d_c2", "MK_D_X", "MK_D_W", 'D', 40f, "", cd2, false),
                     Ed("mk_u_c", "MK_U_W", "U900", 'U', 40f, "L", cu, false)
                 };
                 net.nodes.AddRange(nodes); net.edges.AddRange(edges);
 
+                // 6) Malkajgiri (MJF) as a station: the game builds the platforms from these two stops, the controller finds the loop line beside Platform 1 by itself
+                if (net.stations != null)
+                {
+                    float lPlatD = PolyLen(platD), lPlatU = PolyLen(platU);
+                    net.stations.Add(new NetStationSpec { name = "Malkajgiri (MJF) Platform 1", edge = "d_mk_p1", offsetM = Mathf.Min(StopDown, lPlatD - 20f), stop = true, side = "L", dwellS = 30f });
+                    net.stations.Add(new NetStationSpec { name = "Malkajgiri (MJF) Platform 2", edge = "u_mk_p2", offsetM = Mathf.Min(StopUp, lPlatU - 20f), stop = true, side = "L", dwellS = 30f });
+                }
+
+                // 7) signals: block signals along both raised tracks, a home signal before the points of each, starters at the platform ends, and the two junction signals
+                if (net.signals != null)
+                {
+                    float lrD = PolyLen(dn), lrU = PolyLen(up), lC2 = PolyLen(cd2), lCu = PolyLen(cu), lLoop = PolyLen(loopD), lIn = PolyLen(inU);
+                    float[] blocks = { 450f, 1100f, 1750f };
+                    for (int i = 0; i < blocks.Length; i++)
+                    {
+                        if (blocks[i] < lrD - 230f) Sig(net, "MK-D" + (i + 1), "mk_d_run", blocks[i], lrD, 'D');
+                        if (blocks[i] < lrU - 230f) Sig(net, "MK-U" + (i + 1), "mk_u_run", blocks[i] - 50f, lrU, 'U');
+                    }
+                    Sig(net, "MK-D-HOME", "mk_d_run", lrD - 70f, lrD, 'D');                 // home signal before the points of Platform 1 / the loop
+                    Sig(net, "MK-D-JCT", "mk_d_c2", 110f, lC2, 'D');                         // after the flat crossing, on the way out of Secunderabad
+                    Sig(net, "MK-U-JOIN", "mk_u_c", lCu - 70f, lCu, 'U');                   // before the Up track merges into the Up main at U900
+                    Sig(net, "MK-D-ST1", "d_mk_p1", PolyLen(platD) - 60f, PolyLen(platD), 'D');     // starter at the east end of Platform 1
+                    Sig(net, "MK-D-ST2", "dl_mk_loop", lLoop - 60f, lLoop, 'D');                   // starter at the east end of the loop line
+                    Sig(net, "MK-U-HOME", "mk_u_in", 30f, lIn, 'U');                         // home signal for Up trains that will come from the east
+                    Sig(net, "MK-U-ST", "u_mk_p2", PolyLen(platU) - 110f, PolyLen(platU), 'U');   // starter at the west end of Platform 2
+                }
+
                 FlyA = A; FlyB = B; FlyDir = a; FlyLen = flyLen; Ready = true;
-                GD.Print("Malkajgiri line added: connection at D900 / U900 + ramp + flyover km 3.0-3.3 + descent + station (" + Mathf.RoundToInt(dEnd) + " m of raised track, deck " + DeckY + " m)");
+                GD.Print("Malkajgiri line added: connection at D900 / U900 + ramp + flyover km 3.0-3.3 + descent + station (" + Mathf.RoundToInt(dEnd) + " m of raised track, deck " + DeckY + " m), station Malkajgiri (MJF) and signals");
             }
             catch (System.Exception ex) { Ready = false; GD.PrintErr("Malkajgiri line not added: " + ex.Message); }
         }
