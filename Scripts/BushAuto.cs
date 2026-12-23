@@ -19,6 +19,7 @@ namespace TNBCY
     //         The first error of each step is written to the log and shown on the screen, together with a scenery status line (ScnStatusText, MainScnStatus.cs).
     // v5.173: the status line stays on the screen all the time (it used to hide 30 s after every step was ok, so a screenshot taken later showed nothing), with the build number and the landmark note.
     // v5.175: also calls MfoTick (MainMetroFlyover.cs): metro flyover with a steel span over the tracks at km 0, a metro station on the left and a viaduct on pillars on the right.
+    // DRAFT: also calls SecWallBigTick (MainSecWallsBig.cs): taller walls and smooth fences at Secunderabad.
     public partial class BushAuto : Node
     {
         double acc, seenAt = -1, clock;
@@ -85,6 +86,7 @@ namespace TNBCY
                 Step("Embankment extras", () => m.EmbExtraTick());
                 Step("Old walls", () => m.SecOldTick());
                 Step("Fences", () => m.SecFenceTick());
+                Step("Taller walls", () => m.SecWallBigTick());
                 Step("Streets", () => m.ScnTick());
                 Step("Corridor road", () => m.CorTick());
                 Step("Km marks", () => m.KmMarkTick());
