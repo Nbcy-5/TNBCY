@@ -3,8 +3,9 @@ using Godot;
 
 namespace TNBCY
 {
-    // DRAFT: the Platform 1 and Platform 2 tracks of Secunderabad are carried on east and joined smoothly to the mains, before the Malkajgiri line splits off:
+    // DRAFT: the Platform 1, 2, 8 and 10 tracks of Secunderabad are joined smoothly to the mains, before the Malkajgiri line splits off:
     //  P1 -> Down main (P3 track) at z -2060, P2 -> Up main (P4 track) at z -2060, crossing the Down main flat on the way.
+    //  P8 and P10 -> Up main at node U900 (z -2250): they curve out from their old ends (z -2060). Tight bends (about 135 m and 100 m radius).
     // Added after SecunderabadSketchStation. If anything fails the route data is put back as it was. Enabled = false switches it off.
     // NOT built or run yet.
     public static class SecThroatJoins
@@ -16,25 +17,34 @@ namespace TNBCY
         {
             if (!Enabled || !SecunderabadSketchStation.Applied || net.edges.Exists(e => e.id == "xo_SK_join_p1")) return;
             var p1 = net.edges.Find(e => e.id == "sk_p1_t"); var p2 = net.edges.Find(e => e.id == "sk_p2_0");
+            var p8 = net.edges.Find(e => e.id == "sk_p8_0"); var p10 = net.edges.Find(e => e.id == "sk_p10_0");
             var down = net.edges.Find(e => e.id == "sk_down_link"); var up = net.edges.Find(e => e.id == "sk_up_link");
-            if (p1 == null || p2 == null || down == null || up == null) { GD.PrintErr("Secunderabad joins: tracks not found"); return; }
+            if (p1 == null || p2 == null || p8 == null || p10 == null || down == null || up == null) { GD.PrintErr("Secunderabad joins: tracks not found"); return; }
 
             var nodes0 = new List<NodeSpec>(net.nodes); var edges0 = new List<EdgeSpec>(net.edges); var signals0 = new List<NetSignalSpec>(net.signals);
-            var end1 = net.nodes.Find(n => n.id == p1.toNode); string type1 = end1 != null ? end1.type : null;
+            // the old dead ends become plain nodes; remember their types in case of a roll back
+            var ends = new List<NodeSpec>(); var types = new List<string>();
             try
             {
                 var twin1 = net.edges.Find(e => e.id == "r~sk_p1_t"); var twinDown = net.edges.Find(e => e.id == "r~sk_down_link");
-                if (end1 == null || twin1 == null || twinDown == null) throw new System.Exception("twin track or end node missing");
-                end1.type = "plain";
-                // Up-direction graph: from = the start of the main's straight track, to = the old end of the platform track
+                if (twin1 == null || twinDown == null) throw new System.Exception("twin track missing");
+                foreach (var id in new[] { p1.toNode, p8.fromNode, p10.fromNode })
+                {
+                    var nd = net.nodes.Find(n => n.id == id);
+                    if (nd == null) throw new System.Exception("end node missing: " + id);
+                    ends.Add(nd); types.Add(nd.type); nd.type = "plain";
+                }
+                // Up-direction graph: from = on the main, to = the old end of the platform track
                 Join(net, twinDown.toNode, twin1.fromNode, "xo_SK_join_p1");
                 Join(net, up.toNode, p2.fromNode, "xo_SK_join_p2");
-                GD.Print("Secunderabad joins added: P1 to the Down main, P2 to the Up main");
+                Join(net, up.fromNode, p8.fromNode, "xo_SK_join_p8");
+                Join(net, up.fromNode, p10.fromNode, "xo_SK_join_p10");
+                GD.Print("Secunderabad joins added: P1 to the Down main, P2, P8 and P10 to the Up main");
             }
             catch (System.Exception ex)
             {
                 net.nodes.Clear(); net.nodes.AddRange(nodes0); net.edges.Clear(); net.edges.AddRange(edges0); net.signals.Clear(); net.signals.AddRange(signals0);
-                if (end1 != null) end1.type = type1;
+                for (int i = 0; i < ends.Count; i++) ends[i].type = types[i];
                 GD.PrintErr("Secunderabad joins not added: " + ex.Message);
             }
         }
