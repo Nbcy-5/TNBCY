@@ -40,6 +40,9 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("Outer tracks skipped: " + ex.Message); }
             try { MalkajgiriLine.Add(net); }      // never throws; logs and leaves the route as it was on any fault
             catch (System.Exception ex) { MalkajgiriLine.Ready = false; GD.PrintErr("Malkajgiri line skipped: " + ex.Message); }
+            // DRAFT: the sketch station is built here (LimitBuilder's later call then finds it done), so the P1 / P2 joins can be added to it
+            try { SecunderabadSketchStation.Apply(net); SecThroatJoins.Add(net); }
+            catch (System.Exception ex) { GD.PrintErr("Secunderabad joins skipped: " + ex.Message); }
             try
             {
                 if (!Enabled || net == null || net.signals == null || net.edges == null) return 0;
