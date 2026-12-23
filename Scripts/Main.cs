@@ -5,6 +5,7 @@ using System.Text.Json;
 namespace TNBCY
 {
     // Game screen: train menu, loading, driver controls, HUD and the frame loop. World / train / camera code is in the other Main*.cs files.
+    // v5.189 (test): StartGame times each big step with StartTimerAuto.Acc ("main: ..." lines in the Start-up box); Tm() wraps one step. They change nothing else.
     public partial class Main : Node3D
     {
         public static readonly string Version = "v" + Updater.ApkVersion;     // v5.47: follows Updater.ApkVersion, so a version bump no longer needs an edit here
@@ -35,6 +36,9 @@ namespace TNBCY
         static StandardMaterial3D Mat(Color c) => new StandardMaterial3D { AlbedoColor = c, Roughness = 0.9f };
         static Transform3D Xf(Basis b, Vector3 p, Vector3 s) => new Transform3D(new Basis(b.X * s.X, b.Y * s.Y, b.Z * s.Z), p);
         static Vector3 Right(Vector3 d) => new Vector3(-d.Z, 0f, d.X);
+
+        // v5.189 (test): runs one start-up step and gives its time to the Start-up box
+        static void Tm(string name, System.Action a) { ulong t = Time.GetTicksUsec(); a(); StartTimerAuto.Acc(name, t); }
 
         MeshInstance3D Box(Node parent, Vector3 pos, Basis rot, Vector3 size, Material m)
         {
@@ -125,13 +129,16 @@ namespace TNBCY
             {
                 frontEnd.Visible = false; loadL.Text = "Loading..."; loadL.Visible = true;
                 curRoute = route.id; curConsist = train.file; curConsistName = train.name; curRouteName = route.name;
+                ulong tG = Time.GetTicksUsec();                                   // v5.189 (test): start-up step timers
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                StartTimerAuto.Acc("main: first frame wait", tG); tG = Time.GetTicksUsec();
                 var net = LoadJson<NetworkSpec>("res://Data/" + route.network + ".json");
                 var consist = LoadJson<ConsistSpec>("res://Data/" + train.file + ".json");
                 LoadLocoCatalog();
                 // The selected train is the player's manual-drive service.
                 PrepareRandomElectricLoco(consist);
                 CoachCatalog.Apply(consist, train.coachSet, train.coachLivery);      // v5.93: coach set of the train (e.g. LHB Rajdhani coaches)
+                StartTimerAuto.Acc("main: network JSON + own train + loco catalog", tG); tG = Time.GetTicksUsec();
 
                 // The other train in Play > Route > Train Names becomes the opposing AI service.
                 // Keep the legacy AI consist only as a safe fallback if the catalogue has no second train.
@@ -188,25 +195,33 @@ namespace TNBCY
                     }
                     catch (System.Exception ex) { GD.PrintErr("Extra AI service load failed (" + opt.file + "): " + ex.Message); }
                 }
+                StartTimerAuto.Acc("main: AI and extra train JSONs", tG); tG = Time.GetTicksUsec();
 
                 sc = new Scenario(net, consist, aiConsist, extraSpecs) { OnEvent = (m, k) => { Toast(m, k == "ok"); RefreshSwitchTags(); } };
+                StartTimerAuto.Acc("main: Scenario build (track graph)", tG); tG = Time.GetTicksUsec();
                 HudSetupRoute(route);                      // route map: stations of this run in travel order
+                StartTimerAuto.Acc("main: route map panel", tG);
 
-                BuildSky();
+                Tm("main: BuildSky", () => BuildSky());
                 cam = new Camera3D { Near = .5f, Far = 2600f, Fov = 72f }; AddChild(cam); cam.MakeCurrent();
                 matGravel = TexMat(ProcTex.Gravel()); matConcrete = TexMat(ProcTex.Concrete());
                 matConcrete.VertexColorUseAsAlbedo = true;   // sleepers get a slightly different shade each
                 matSteel = Solid(new Color(.34f, .27f, .23f), .55f, .45f);
                 matRail = IronMat(.20f, .62f); matFit = IronMat(.15f, .65f); matFit.VertexColorUseAsAlbedo = true;
                 matWire = Solid(new Color(.18f, .18f, .2f), .4f, .5f); matMast = Solid(new Color(.55f, .57f, .6f), .3f, .6f);
-                BuildRealTrackTiled(); BuildPhotoSurroundings(); BuildScenery(); PfBuildStations(); BuildSignals(); BuildIndianRailwayObjects(); BuildLineSigns(); BuildWaterPipes(); BuildSwitchTags();
+                Tm("main: BuildRealTrackTiled (whole)", () => BuildRealTrackTiled()); Tm("main: BuildPhotoSurroundings", () => BuildPhotoSurroundings()); Tm("main: BuildScenery", () => BuildScenery());
+                Tm("main: PfBuildStations (whole)", () => PfBuildStations()); Tm("main: BuildSignals", () => BuildSignals()); Tm("main: BuildIndianRailwayObjects", () => BuildIndianRailwayObjects());
+                Tm("main: BuildLineSigns", () => BuildLineSigns()); Tm("main: BuildWaterPipes", () => BuildWaterPipes()); Tm("main: BuildSwitchTags", () => BuildSwitchTags());
+                ulong tTr = Time.GetTicksUsec();
                 playerVis = BuildTrain(sc.Train, null, null);
+                StartTimerAuto.Acc("main: BuildTrain player", tTr); tTr = Time.GetTicksUsec();
                 if (sc.AiTrain != null) aiVis = BuildTrain(sc.AiTrain, new Color(.12f, .32f, .78f), new Color(.82f, .85f, .9f));
                 extraVis.Clear();
                 var extraLoco = new[] { new Color(.70f, .15f, .12f), new Color(.12f, .50f, .30f), new Color(.80f, .45f, .10f), new Color(.45f, .20f, .60f) };
                 for (int xi = 0; xi < sc.Extras.Count; xi++)
                     extraVis.Add(BuildTrain(sc.Extras[xi].T, extraLoco[xi % extraLoco.Length], new Color(.85f, .86f, .88f)));
-                RefreshVisibilityAnchors(); BuildCab(); BuildHorn();
+                StartTimerAuto.Acc("main: BuildTrain AI and extras", tTr);
+                Tm("main: RefreshVisibilityAnchors", () => RefreshVisibilityAnchors()); Tm("main: BuildCab", () => BuildCab()); Tm("main: BuildHorn", () => BuildHorn());
                 if (sounds == null) { sounds = new TrainSounds(); AddChild(sounds); }
 
                 electric = false;
