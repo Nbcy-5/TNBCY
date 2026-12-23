@@ -12,8 +12,13 @@ namespace TNBCY
     // v5.182 / APK 226: the viaduct is 100 m longer on both sides (left 184 m beyond the steel span, right 202 m) and a 3-car metro train moves over it at random times.
     // v5.184 / APK 228: the viaduct carries on in a curve on both sides, behind new buildings, to a new station at each end (MainMetroExtension.cs). The moving train follows the whole path
     //   and stops at every station (MfoOnFrame / MfoTripStep in MainMetroExtension.cs). The end walls of the straight viaduct are only built on a side that has no extension.
+    // v5.186 / APK 230: THE WHOLE METRO FEATURE MOVED from the platforms (km 0, where the span crossed all ten tracks) to the station THROAT: the place just past the last crossover where the
+    //   platform tracks have joined the two main lines (Secunderabad sketch layout, SecunderabadSketchStation.cs). There only the Down main (edge sk_down_link) and the Up main (sk_up_link) are left,
+    //   so the steel span is about 30 m instead of about 90 m. The search starts 24 m along the Down main link (about 25 m past the ends of the Platform 8 to 10 tracks, z about -2084) and goes outwards,
+    //   at most 12 m back towards the platforms and up to 160 m on towards Moula Ali, until a spot passes every scenery rule. The curves, stations, buildings and the moving train are unchanged;
+    //   they simply hang on the new spot. Without the sketch layout (the old yard) it stays at km 0 as before.
     // SCENERY RULES (SCENERY_RULES.txt): every pillar goes through ScnBetweenTracks (never between tracks), keeps clear of level crossings, the foot-over-bridge, platforms and building zones.
-    //  The spot is searched from km 0 up to 240 m either way along the line. If no spot passes all the rules, a second round keeps only the extent of the tracks (the status line says so).
+    //  If no spot passes all the rules, a second round keeps only the extent of the tracks (the status line says so).
     // Started by BushAuto (MfoTick, twice a second) once the walls, fences and the embankment have run. Every step is inside try / catch, so a fault leaves the old scene as it was.
     // The result is shown in the scenery status line (MainScnStatus.cs, mfoNote).
     public partial class Main
@@ -26,6 +31,7 @@ namespace TNBCY
 
         // the moving metro train
         const float MfoLeftExt = 184f, MfoRightExt = 202f, MfoTrainY = 14.04f, MfoTrackZ = 1.8f;      // straight viaduct reach beyond the steel span, height of the train floor, track offset
+        const float MfoThroatStart = 24f;                                                              // v5.186: where on sk_down_link (from its start at z = -2060) the search for the span starts
         bool mfoFrameArmed, mfoRun; float mfoEval, mfoCool = 12f; ulong mfoLastMs;
         Node3D mfoRoot, mfoTrain; Vector3 mfoPc; float mfoX0, mfoX1, mfoXc;
         readonly RandomNumberGenerator mfoRng = new RandomNumberGenerator();
@@ -75,6 +81,10 @@ namespace TNBCY
             for (int i = 0; i < mfoWhy.Length; i++) mfoWhy[i] = 0;
             var rc = new RouteCentre(sc.Graph);
             var xings = BushCrossings();
+            // v5.186: at the station throat the spot is taken straight from the Down main link of the sketch layout (no route centre needed); otherwise km 0 as before
+            TEdge thr = null;
+            if (SecunderabadSketchStation.Applied) sc.Graph.Edges.TryGetValue("sk_down_link", out thr);
+            bool throat = thr != null && thr.Length > 60f;
             bool found = false, relaxed = false;
             Vector3 pc = Vector3.Zero, dc = Vector3.Forward, rv = Vector3.Right; float xa = 0f, xb = 0f, sFound = 0f;
             for (int pass = 0; pass < 2 && !found; pass++)
@@ -82,15 +92,20 @@ namespace TNBCY
                     for (int sg = -1; sg <= 1 && !found; sg += 2)
                     {
                         if (oi == 0 && sg == -1) continue;
-                        float s = EmbDatum + sg * oi * 12f;
-                        if (s < 40f || s > rc.Total - 40f) continue;
-                        rc.At(s, out Vector3 p, out Vector3 d); p.Y = 0f; d.Y = 0f;
+                        float s = (throat ? MfoThroatStart : EmbDatum) + sg * oi * 12f;
+                        if (throat) { if (s < 6f || s > thr.Length - 6f || (sg < 0 && oi > 1)) continue; }       // never far back into the platform tracks, never off the link
+                        else if (s < 40f || s > rc.Total - 40f) continue;
+                        Vector3 p, d;
+                        if (throat) { p = thr.PosAt(s); d = thr.DirAt(s); } else rc.At(s, out p, out d);
+                        p.Y = 0f; d.Y = 0f;
                         if (d.LengthSquared() < 1e-6f) continue;
                         d = d.Normalized(); Vector3 r = Right(d);
                         float lmin = 0f, lmax = 0f;
                         for (int j = -1; j <= 1; j++)
                         {
-                            rc.At(s + j * 6f, out Vector3 pj, out Vector3 dj); pj.Y = 0f; dj.Y = 0f;
+                            float sj = s + j * 6f; Vector3 pj, dj;
+                            if (throat) { pj = thr.PosAt(Mathf.Clamp(sj, 0f, thr.Length)); dj = thr.DirAt(Mathf.Clamp(sj, 0f, thr.Length)); } else rc.At(sj, out pj, out dj);
+                            pj.Y = 0f; dj.Y = 0f;
                             if (dj.LengthSquared() < 1e-6f) continue;
                             dj = dj.Normalized();
                             float e0, e1; ScnExtent(pj, dj, Right(dj), out e0, out e1);
@@ -105,7 +120,7 @@ namespace TNBCY
 
             string why = "";
             for (int i = 0; i < mfoWhy.Length; i++) if (mfoWhy[i] > 0) why += (why.Length > 0 ? ", " : "") + mfoWhyNames[i] + " " + mfoWhy[i];
-            if (!found) { mfoNote = "no spot found near km 0" + (why.Length > 0 ? " (refused: " + why + ")" : ""); GD.Print("Metro flyover: " + mfoNote); return; }
+            if (!found) { mfoNote = "no spot found " + (throat ? "at the station throat" : "near km 0") + (why.Length > 0 ? " (refused: " + why + ")" : ""); GD.Print("Metro flyover: " + mfoNote); return; }
 
             // where the straight viaduct ends, and how far the curved extensions of the two sides reach (v5.184)
             mfoPc = pc; mfoX0 = xa - MfoLeftExt; mfoX1 = xb + MfoRightExt; mfoXc = (xa + xb) * .5f;
@@ -158,7 +173,8 @@ namespace TNBCY
             hrdSeen.Clear();
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Metro flyover anchors: " + ex.Message); }
 
-            mfoNote = "placed at km " + KmkFmt((sFound - EmbDatum) / 1000f) + ", steel span " + (int)(xb - xa) + " m, straight viaduct " + (int)(xb - xa + MfoLeftExt + MfoRightExt) + " m" + extNote + ", moving metro" + (relaxed ? " (rules relaxed)" : "") + (why.Length > 0 ? " (refused first: " + why + ")" : "");
+            string where = throat ? "placed at the station throat (x " + (int)pc.X + ", z " + (int)pc.Z + ")" : "placed at km " + KmkFmt((sFound - EmbDatum) / 1000f);
+            mfoNote = where + ", steel span " + (int)(xb - xa) + " m, straight viaduct " + (int)(xb - xa + MfoLeftExt + MfoRightExt) + " m" + extNote + ", moving metro" + (relaxed ? " (rules relaxed)" : "") + (why.Length > 0 ? " (refused first: " + why + ")" : "");
             GD.Print("Metro flyover: " + mfoNote);
         }
 
