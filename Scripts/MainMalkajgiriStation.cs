@@ -3,11 +3,11 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // v5.180 / APK 224: the plain Malkajgiri station (tracks are in Scripts/Core/MalkajgiriLine.cs).
-    // Platform 1 = the Down platform line, on the NORTH side (left of the direction of travel); Platform 2 = the Up platform line, on the SOUTH side. The loop line runs between them.
-    // Each platform is 300 m long, 8 m wide and 1.1 m high, with a yellow safety line along the edge and three yellow name boards (MALKAJGIRI / PLATFORM n) that face the track.
-    // Shelters, the station building, lamps, clocks and overhead details come in the next version.
-    // Started from CompassUpdate (MainCompass.cs) once the track graph holds the line (edge mk_d_plat); built once per graph, inside try / catch.
+    // v5.180 / APK 224: the Malkajgiri station scenery (tracks are in Scripts/Core/MalkajgiriLine.cs).
+    // v5.188 / APK 232: Malkajgiri (MJF) is a real station now, so the game's own platform builder (MainPlatforms.cs) builds the two platforms (Platform 1 on the Down line, north side;
+    // Platform 2 on the Up line, south side; the loop line runs between them). This file only adds the yellow name boards (MALKAJGIRI / PLATFORM n) that face the track.
+    // Shelters, the station building and lamps come in a later version.
+    // Started from CompassUpdate (MainCompass.cs) once the track graph holds the line (edge d_mk_p1); built once per graph, inside try / catch.
     public partial class Main
     {
         object mksGraph; string mksNote = "not run";
@@ -18,7 +18,7 @@ namespace TNBCY
             if (sc == null || sc.Graph == null) return;
             if (mksGraph != null && !ReferenceEquals(mksGraph, sc.Graph)) MksClear();
             if (mksGraph != null) return;
-            if (!MalkajgiriLine.Ready || !sc.Graph.Edges.ContainsKey("mk_d_plat")) return;
+            if (!MalkajgiriLine.Ready || !sc.Graph.Edges.ContainsKey("d_mk_p1")) return;
             mksGraph = sc.Graph;
             try { MksBuild(); } catch (System.Exception ex) { GD.PrintErr("Malkajgiri station: " + ex.Message); mksNote = "ERROR " + ex.Message; }
         }
@@ -42,15 +42,12 @@ namespace TNBCY
             var root = new Node3D(); AddChild(root); mksNodes.Add(root);
             Vector3 up = Vector3.Up, l = MalkajgiriLine.StLeft;
             Basis b = Basis.LookingAt(MalkajgiriLine.StDir, up);
-            var conc = MksMat(new Color(.62f, .61f, .58f)); var yel = MksMat(new Color(.93f, .76f, .10f)); var post = MksMat(new Color(.20f, .21f, .23f));
-            float u0 = MalkajgiriLine.PlatU0, u1 = MalkajgiriLine.PlatU1, len = u1 - u0, uc = (u0 + u1) * .5f;
-            float edge = MalkajgiriLine.PlatEdge, w = MalkajgiriLine.PlatW, ph = MalkajgiriLine.PlatH;
-            float[] boardU = { 190f, 285f, 380f };
+            var yel = MksMat(new Color(.93f, .76f, .10f)); var post = MksMat(new Color(.20f, .21f, .23f));
+            float edge = MalkajgiriLine.PlatEdge, ph = 1.45f;       // the platform top built by MainPlatforms.cs is 1.44 m above the rail level
+            float[] boardU = { 260f, 445f, 630f };
+            int boards = 0;
             for (int side = 1; side >= -1; side -= 2)
             {
-                // the platform slab and the yellow safety line along its track side
-                MksBox(root, MalkajgiriLine.StPoint(uc, side * (edge + w * .5f)) + up * (ph * .5f), b, new Vector3(w, ph, len), conc);
-                MksBox(root, MalkajgiriLine.StPoint(uc, side * (edge + .35f)) + up * (ph + .012f), b, new Vector3(.45f, .024f, len), yel);
                 string text = "MALKAJGIRI\nPLATFORM " + (side > 0 ? 1 : 2);
                 Vector3 toward = l * side;        // from the track towards the back of the platform: the label looks along this direction
                 foreach (float u in boardU)
@@ -65,9 +62,10 @@ namespace TNBCY
                     };
                     root.AddChild(lab);
                     lab.Transform = new Transform3D(Basis.LookingAt(toward, up), bp + up * (ph + 2.3f) - toward * .05f);
+                    boards++;
                 }
             }
-            mksNote = "built: two platforms of " + (int)len + " m with name boards";
+            mksNote = "built: " + boards + " name boards (the platforms come from the station build)";
             GD.Print("Malkajgiri station: " + mksNote);
         }
     }
