@@ -5,6 +5,8 @@ namespace TNBCY
 {
     // Two foot-over-bridges at Secunderabad, one near each platform end, from Platform 1 to Platform 10,
     // with stairs to all six platform blocks. They replace the short middle bridge (RTSecBuildFob), which is hidden.
+    // Colours after the reference photo: blue and white striped roof, white panels, grey-blue steel.
+    // Also: the platform roof edges are grey-blue instead of green, and the roof gap left by the old bridge is filled.
     public partial class BushAuto
     {
         public override void _EnterTree()
@@ -23,6 +25,7 @@ namespace TNBCY
     {
         // centre of each platform block, metres across from the middle of the two main lines: 1, 2-3, 4-5, 6-7, 8-9, 10
         static readonly float[] Fob2Blocks = { -7.45f, 7.45f, 22.35f, 37.25f, 52.15f, 67.05f };
+        static readonly Color Fob2Steel = new Color(.34f, .46f, .56f), Fob2Blue = new Color(.25f, .50f, .77f), Fob2White = new Color(.93f, .94f, .95f);
         bool fob2Done;
         Node3D fob2Old;
 
@@ -37,6 +40,8 @@ namespace TNBCY
                 fob2Done = true;
                 if (secFobOk) fob2Old = Fob2FindOld(this);
                 if (fob2Old != null) fob2Old.Visible = false;
+                Fob2RoofEdges();
+                if (secFobOk) Fob2FillGap();
                 // platform runs from Offset + 10 back 620 m; each bridge is 45 m in from an end, stairs toward the middle
                 Fob2Build(d0, Mathf.Clamp(st.Offset - 35f, 60f, d0.Length - 60f), 1f);
                 Fob2Build(d0, Mathf.Clamp(st.Offset - 565f, 60f, d0.Length - 60f), -1f);
@@ -56,7 +61,46 @@ namespace TNBCY
             return null;
         }
 
-        // Removes shed roof, columns, lights, benches and number boards' backing where the new stairs come down.
+        // The green strips along the platform roofs are the shed valances (shdVal): give their MultiMesh the grey-blue.
+        void Fob2RoofEdges()
+        {
+            if (shdVal.Count == 0) return;
+            var keys = new HashSet<Vector3I>();
+            foreach (var t in shdVal) keys.Add(Fob2Key(t.Origin));
+            Fob2Paint(this, keys, Mat(Fob2Steel));
+        }
+
+        void Fob2Paint(Node n, HashSet<Vector3I> keys, Material m)
+        {
+            if (n is MultiMeshInstance3D mi && mi.Multimesh != null && mi.Multimesh.InstanceCount > 0 && keys.Contains(Fob2Key(mi.Multimesh.GetInstanceTransform(0).Origin)))
+                mi.MaterialOverride = m;
+            foreach (Node ch in n.GetChildren()) Fob2Paint(ch, keys, m);
+        }
+
+        // Copies the roof, columns, lights and benches from 30 m back into the space that was left for the old bridge.
+        void Fob2FillGap()
+        {
+            var sheet = new ShaderMaterial { Shader = new Shader { Code = ShdShader } };
+            var lamp = new StandardMaterial3D { AlbedoColor = new Color(.96f, .96f, .92f), EmissionEnabled = true, Emission = new Color(1f, .96f, .82f), EmissionEnergyMultiplier = 1.2f };
+            Material red = Mat(new Color(.62f, .20f, .16f));
+            var sets = new (List<Transform3D> list, Material mat)[] { (shdSlab, sheet), (shdVal, Mat(Fob2Steel)), (secCol, Mat(new Color(.25f, .27f, .30f))),
+                (secLight, lamp), (secSeat, red), (secBack, red), (secLeg, Mat(new Color(.22f, .24f, .27f))) };
+            foreach (var set in sets)
+            {
+                var add = new List<Transform3D>();
+                foreach (var t in set.list)
+                {
+                    float a = (t.Origin - secFobC).Dot(secFobD);
+                    if (a < -34.5f || a >= -4.5f) continue;
+                    Vector3 to = t.Origin + secFobD * 30f;
+                    if (!set.list.Exists(o => o.Origin.DistanceTo(to) < 4f && Mathf.Abs((o.Origin - to).Dot(Right(secFobD))) < .5f))
+                        add.Add(new Transform3D(t.Basis, to));
+                }
+                FillMM(add, set.mat);
+            }
+        }
+
+        // Removes shed roof, columns, lights and benches where the new stairs come down.
         void Fob2Clear(Vector3 c, Vector3 d, float g)
         {
             var hide = new HashSet<Vector3I>();
@@ -96,27 +140,32 @@ namespace TNBCY
             Fob2Clear(c, d, g);
             var mesh = BuildMesh(st =>
             {
-                Color deck = new Color(.66f, .65f, .61f), blue = new Color(.13f, .36f, .59f), steel = new Color(.25f, .27f, .30f),
-                      roof = new Color(.19f, .49f, .72f), white = new Color(.92f, .92f, .88f), tread = new Color(.60f, .60f, .57f);
-                const float yD = 8.0f, yT = 8.2f, xA = -9f, xB = 68.7f, gz = 1.45f, hgt = 1.1f, bay = 1.5f;
+                Color deck = new Color(.66f, .65f, .61f), tread = new Color(.60f, .60f, .57f), steel = Fob2Steel;
+                const float yD = 8.0f, yT = 8.2f, xA = -9f, xB = 68.7f, gz = 1.45f, hgt = 1.9f, bay = 1.5f;
                 float mid = (xA + xB) * .5f, span = xB - xA;
                 AddBoxC(st, new Vector3(mid, yD + .1f, 0f), new Vector3(span, .2f, 3.0f), deck);
-                for (float x = xA + .5f; x < xB; x += 3f) AddBoxC(st, new Vector3(x, yD - .12f, 0f), new Vector3(.15f, .24f, 3.0f), steel);
                 for (int sd = -1; sd <= 1; sd += 2)
                 {
                     float z = sd * gz;
-                    RTBar(st, new Vector3(xA, yT + hgt, z), new Vector3(xB, yT + hgt, z), .12f, blue);
-                    RTBar(st, new Vector3(xA, yT, z), new Vector3(xB, yT, z), .14f, blue);
-                    int i = 0;
-                    for (float x = xA; x < xB - .1f; x += bay, i++)
+                    AddBoxC(st, new Vector3(mid, yD - .05f, z), new Vector3(span, .65f, .16f), steel);       // deep side girder
+                    AddBoxC(st, new Vector3(mid, yT + .55f, z), new Vector3(span, .55f, .06f), Fob2White);   // white panels
+                    RTBar(st, new Vector3(xA, yT + 1.2f, z), new Vector3(xB, yT + 1.2f, z), .06f, steel);
+                    RTBar(st, new Vector3(xA, yT + hgt, z), new Vector3(xB, yT + hgt, z), .14f, steel);
+                    for (float x = xA; x <= xB; x += bay)
+                        RTBar(st, new Vector3(x, yT, z), new Vector3(x, yT + hgt, z), .09f, steel);
+                }
+                int stripe = 0;
+                for (float x = xA; x < xB; x += bay, stripe++)                                               // arched striped roof
+                {
+                    Color col = (stripe & 1) == 0 ? Fob2Blue : Fob2White;
+                    float w = Mathf.Min(bay, xB - x), xm = x + w * .5f;
+                    AddBoxC(st, new Vector3(xm, yT + 2.35f, 0f), new Vector3(w, .08f, 1.6f), col);
+                    for (int sd = -1; sd <= 1; sd += 2)
                     {
-                        float x1 = Mathf.Min(x + bay, xB);
-                        RTBar(st, new Vector3(x, yT, z), new Vector3(x, yT + hgt, z), .08f, steel);
-                        RTBar(st, new Vector3(x, (i & 1) == 0 ? yT : yT + hgt, z), new Vector3(x1, (i & 1) == 0 ? yT + hgt : yT, z), .07f, steel);
-                        if (i % 2 == 0) RTBar(st, new Vector3(x, yT + hgt, z), new Vector3(x, yT + 1.95f, sd * 1.75f), .06f, steel);
+                        AddBoxC(st, new Vector3(xm, yT + 2.22f, sd * 1.25f), new Vector3(w, .08f, .9f), col);
+                        AddBoxC(st, new Vector3(xm, yT + 2.02f, sd * 1.85f), new Vector3(w, .08f, .35f), col);
                     }
                 }
-                AddBoxC(st, new Vector3(mid, yT + 2.0f, 0f), new Vector3(span + .6f, .06f, 3.9f), roof);
                 const int N = 42; float rise = (yT - SecTop) / N, run = .30f, z0 = g * 2.0f;
                 foreach (var xc in Fob2Blocks)
                 {
@@ -130,14 +179,19 @@ namespace TNBCY
                     for (int sg = -1; sg <= 1; sg += 2)
                     {
                         float x = xc + sg * .98f;
-                        RTBar(st, new Vector3(x, yT - .12f, z0), new Vector3(x, SecTop + .04f, zE), .16f, steel);
-                        RTBar(st, new Vector3(x, yT + .95f, z0), new Vector3(x, SecTop + .95f, zE), .06f, white);
-                        RTBar(st, new Vector3(x, yT + .50f, z0), new Vector3(x, SecTop + .50f, zE), .04f, white);
+                        RTBar(st, new Vector3(x, yT - .12f, z0), new Vector3(x, SecTop + .04f, zE), .2f, steel);
+                        RTBar(st, new Vector3(x, yT + .95f, z0), new Vector3(x, SecTop + .95f, zE), .06f, steel);
+                        RTBar(st, new Vector3(x, yT + .50f, z0), new Vector3(x, SecTop + .50f, zE), .04f, steel);
                         for (int k = 0; k <= N; k += 6)
                         {
                             float zz = z0 + g * k * run, yy = yT - k * rise;
-                            RTBar(st, new Vector3(x, yy, zz), new Vector3(x, yy + .95f, zz), .035f, steel);
+                            RTBar(st, new Vector3(x, yy, zz), new Vector3(x, yy + 2.4f, zz), .06f, steel);              // baluster and roof post
                         }
+                    }
+                    for (int k = 0; k < N; k += 3)                                                                    // striped stair roof
+                    {
+                        float zz = z0 + g * (k + 1.5f) * run, yy = yT - (k + 1.5f) * rise + 2.45f;
+                        AddBoxC(st, new Vector3(xc, yy, zz), new Vector3(2.4f, .08f, 3f * run), (k / 3 & 1) == 0 ? Fob2Blue : Fob2White);
                     }
                     for (int k = 14; k < N; k += 14)
                     {
@@ -148,7 +202,7 @@ namespace TNBCY
             });
             var root = FxRoot(Basis.LookingAt(d, Vector3.Up), c);
             var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = fxVert }; root.AddChild(mi); Far(mi, 900f);
-            Far(FxText(root, "FOOT OVER BRIDGE", new Vector3(30f, 9.3f, 1.52f), .7f, Colors.White), 160f);
+            Far(FxText(root, "FOOT OVER BRIDGE", new Vector3(30f, 8.75f, 1.52f), .45f, Fob2Steel), 160f);
         }
     }
 }
