@@ -209,9 +209,6 @@ namespace TNBCY
                 matWire = Solid(new Color(.18f, .18f, .2f), .4f, .5f); matMast = Solid(new Color(.55f, .57f, .6f), .3f, .6f);
                 Lap("sky+materials");
                 BuildRealTrackTiled(); Lap("track");
-                // v5.190: the sleeper-reuse feature takes over its pieces now, before any piece is built. LzUpdate still calls SpTick, which since the rename
-                // to SlpTick is the throat scenery, so the nearest rails and sleepers were built twice (two long ticks at start-up).
-                try { SlpTick(); } catch (System.Exception ex) { GD.PrintErr("Sleeper reuse: " + ex.Message); }
                 BuildPhotoSurroundings(); Lap("photo surroundings");
                 BuildScenery(); Lap("scenery");
                 PfBuildStations(); Lap("stations");
