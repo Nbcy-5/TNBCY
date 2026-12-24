@@ -340,6 +340,7 @@ namespace TNBCY
             string from = route.stations != null && route.stations.Count > 0 ? route.stations[0] : "Secunderabad Jn";
             string sectionEnd = route.stations != null && route.stations.Count > 0 ? route.stations[route.stations.Count - 1] : "Ghatkesar";
             string driver = drivers[(int)(GD.Randi() % (uint)drivers.Length)];
+            if (!string.IsNullOrWhiteSpace(consist.driver)) driver = consist.driver;      // v5.189: a train can name its own loco pilot in its consist file
             string assistant = assistants[(int)(GD.Randi() % (uint)assistants.Length)];
             int number = (int)GD.RandRange(10000, 99999);
             int serviceNumber = train.trainNumber >= 10000 && train.trainNumber <= 99999 ? train.trainNumber : number;

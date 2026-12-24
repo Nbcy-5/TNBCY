@@ -85,6 +85,31 @@
         { "station": "Moula Ali (MLY)", "arr": "10:11", "dep": "10:12" },
         { "station": "Secunderabad Jn (SC)", "arr": "10:19", "dep": "" }
       ]
+    },
+    {
+      "name": "Vijayawada Intercity Express",
+      "file": "consist_vijayawada_ic",
+      "desc": "Superfast intercity express, Secunderabad Platform 8 to Malkajgiri Platform 1, loco pilot Hironith",
+      "kind": "Superfast Express",
+      "coaches": 16,
+      "origin": "Secunderabad Jn",
+      "destination": "Vijayawada Jn",
+      "locomotive": "WAP-4 22691 Ludhiana",
+      "locoId": "ir_wap4_22691_ludhiana",
+      "platform": 8,
+      "trainNumber": 78261,
+      "routeStartEdge": "r~sc_yard_f_seg2",
+      "routeStartOffsetM": 410,
+      "routeSection": "Secunderabad Jn → Malkajgiri (playable section)",
+      "days": "Daily",
+      "distanceKm": 5,
+      "departure": "09:20",
+      "arrival": "09:34",
+      "finalStop": "Malkajgiri (MJF)",
+      "stops": [
+        { "station": "Secunderabad Jn (SC)", "arr": "", "dep": "09:20" },
+        { "station": "Malkajgiri (MJF)", "arr": "09:34", "dep": "" }
+      ]
     }
   ]
 }
