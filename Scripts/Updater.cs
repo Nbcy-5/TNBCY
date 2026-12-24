@@ -10,7 +10,7 @@ namespace TNBCY
     //  * v5.107: every extra download (HD models and any later pack) is listed on the DOWNLOADS screen of the home menu, see PackStore.cs; this class only passes version.json on to it.
     public partial class Updater : Node
     {
-        public const int ApkVersion = 234;   // v5.190: nearest sleepers no longer built twice at start-up, load timers in the Start-up box   // keep equal to version/code in the Android export preset
+        public const int ApkVersion = 235;   // v5.191: Malkajgiri loop joined to the Up line, Down and Up lines extended to the Moula Ali east end   // keep equal to version/code in the Android export preset
         const int ContentScale = 100;      // content version = app version * 100 + patch number (content_patch.txt)
         static int BuiltInContent { get { return ApkVersion * ContentScale; } }
         const string CfgPath = "user://update.cfg", PackFile = "content.pck", PackPath = "user://content.pck";

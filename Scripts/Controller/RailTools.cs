@@ -76,9 +76,25 @@ namespace TNBCY
                 if (from.Outs.Count < 2) continue;
                 foreach (var alt in from.Outs)
                 {
-                    if (alt == s.Edge || !alt.Turnout || alt.To != s.Edge.To) continue;     // a loop leaves the main line and rejoins it
-                    var l = new PlatformSlot { Base = s.Base, Name = s.Name, Edge = alt, IsLoop = true };
-                    l.Offset = Nearest(alt, s.Edge.PosAt(s.Offset));
+                    if (alt == s.Edge || !alt.Turnout) continue;
+                    var piece = alt;
+                    if (alt.To != s.Edge.To)
+                    {
+                        // v5.191: a Malkajgiri loop is made of several pieces: follow them and take the one beside the stop mark
+                        if (!alt.Id.Contains("mk_")) continue;
+                        Vector3 mark = s.Edge.PosAt(s.Offset);
+                        var end = alt; float best = 1e18f;
+                        for (int h = 0; h < 4; h++)
+                        {
+                            float d = end.PosAt(Nearest(end, mark)).DistanceSquaredTo(mark);
+                            if (d < best) { best = d; piece = end; }
+                            if (end.To == s.Edge.To || end.To.Outs.Count != 1) break;
+                            end = end.To.Outs[0];
+                        }
+                        if (end.To != s.Edge.To) continue;
+                    }
+                    var l = new PlatformSlot { Base = s.Base, Name = s.Name, Edge = piece, IsLoop = true };     // a loop leaves the main line and rejoins it
+                    l.Offset = Nearest(piece, s.Edge.PosAt(s.Offset));
                     l.Label = LabelFor(l, labels);
                     loops.Add(l);
                 }
