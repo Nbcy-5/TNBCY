@@ -3,11 +3,11 @@ using System.Collections.Generic;
 
 namespace TNBCY
 {
-    // DRAFT, NOT built or run yet. Scenery at the Secunderabad throat, placed from a player's marked screenshot:
-    //  - a tall stained cement wall with painted panels and plants on the north (-x) side of the line,
-    //  - old blue coaches standing on the P8 / P9 / P10 tracks,
-    //  - a signal cabin and a staff house, and a water tank with trees and shrubs.
-    // The positions are estimates: move them with the constants below (z is along the line, more negative = further east; x is across, more positive = south).
+    // DRAFT, NOT built or run yet. Scenery at the Secunderabad throat, placed from a player's marked screenshots:
+    //  - tall stained cement walls with painted panels and painted greenery on both outer sides, up to the metro, lowered at the end to meet the fence,
+    //  - old blue coaches standing at the rail ends of the Platform 5, 6 and 7 tracks,
+    //  - a signal cabin and two staff houses between the P4 and P5 tracks, and a water tank with trees and shrubs.
+    // z is along the line, more negative = further east (toward the metro); x is across, more positive = south.
     // It hooks itself into BushAuto through _PhysicsProcess, so no other file changes.
     public partial class BushAuto
     {
@@ -24,9 +24,9 @@ namespace TNBCY
     public partial class Main
     {
         static readonly bool SpEnabled = true;
-        const float SpWallFrom = -1640f, SpWallTo = -2000f, SpWallH = 4.6f, SpWallGap = 5.6f;
-        const float SpCoachFrom = -1650f, SpCoachTo = -1860f;
-        const float SpCabinZ = -1805f, SpHouseZ = -1830f, SpTankZ = -1945f;
+        const float SpWallFrom = -1640f, SpWallTo = -2120f, SpWallH = 4.6f, SpWallLow = 2.2f, SpWallGap = 5.6f;
+        const float SpCoachFrom = -1760f, SpCoachTo = -2012f;
+        const float SpRoomX = 22.35f, SpCabinZ = -1860f, SpHouseZ = -1890f, SpHouse2Z = -1915f, SpTankZ = -1945f;
         object spGraph; int spWait; Node spFence;
         StandardMaterial3D spMat;
         readonly List<Node> spNodes = new List<Node>();
@@ -42,7 +42,7 @@ namespace TNBCY
                 spNodes.Clear();
                 try { SpBuild(); } catch (System.Exception ex) { GD.PrintErr("Throat scenery: " + ex.Message); }
             }
-            // the new wall takes the place of the fences and old brick walls on its stretch (again if the fences are rebuilt)
+            // the new walls take the place of the fences and old brick walls on their stretch (again if the fences are rebuilt)
             if (sfNodes.Count > 0 && sfNodes[0] != spFence)
             {
                 spFence = sfNodes[0];
@@ -58,7 +58,8 @@ namespace TNBCY
             for (int i = 0; i < mm.InstanceCount; i++)
             {
                 var t = mm.GetInstanceTransform(i); var o = t.Origin;
-                if (o.Z > SpWallFrom || o.Z < SpWallTo || o.X > -4f || o.X < -22f) continue;
+                bool north = o.X < -4f && o.X > -24f, south = o.X > 64f && o.X < 84f;
+                if (o.Z > SpWallFrom || o.Z < SpWallTo || !(north || south)) continue;
                 mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.One * .001f), new Vector3(o.X, -20f, o.Z)));
             }
         }
@@ -73,7 +74,7 @@ namespace TNBCY
                 for (float t = 0f; t <= ed.Length; t += 2f)
                 {
                     Vector3 q = ed.PosAt(t);
-                    if (q.Z < -1500f && q.Z > -2100f || q.Z >= -1500f && q.Z < -1400f) l.Add(new KeyValuePair<string, Vector3>(ed.Id, q));
+                    if (q.Z < -1400f && q.Z > -2200f) l.Add(new KeyValuePair<string, Vector3>(ed.Id, q));
                 }
             }
             return l;
@@ -107,7 +108,7 @@ namespace TNBCY
 
         static Color SpMul(Color c, float k) { return new Color(Mathf.Min(1f, c.R * k), Mathf.Min(1f, c.G * k), Mathf.Min(1f, c.B * k), 1f); }
 
-        // a clump of leaves: small tilted triangles round a centre
+        // a clump of leaves for trees and shrubs: small tilted triangles round a centre
         static void SpLeaves(SurfaceTool st, RandomNumberGenerator rng, Vector3 c, float r, int count)
         {
             for (int i = 0; i < count; i++)
@@ -126,15 +127,16 @@ namespace TNBCY
             spMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = .95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             var pts = SpTrackPoints();
             var rng = new RandomNumberGenerator { Seed = 7231 };
-            try { SpWall(pts, rng); } catch (System.Exception ex) { GD.PrintErr("Mural wall: " + ex.Message); }
-            try { SpCoaches(pts, rng); } catch (System.Exception ex) { GD.PrintErr("Old coaches: " + ex.Message); }
-            try { SpBuildings(pts); } catch (System.Exception ex) { GD.PrintErr("Cabin and house: " + ex.Message); }
+            try { SpWall(pts, rng, -1f); } catch (System.Exception ex) { GD.PrintErr("North mural wall: " + ex.Message); }
+            try { SpWall(pts, rng, 1f); } catch (System.Exception ex) { GD.PrintErr("South mural wall: " + ex.Message); }
+            try { SpCoaches(pts); } catch (System.Exception ex) { GD.PrintErr("Old coaches: " + ex.Message); }
+            try { SpBuildings(pts); } catch (System.Exception ex) { GD.PrintErr("Cabin and houses: " + ex.Message); }
             try { SpGreen(pts, rng); } catch (System.Exception ex) { GD.PrintErr("Tank and trees: " + ex.Message); }
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Scenery anchors: " + ex.Message); }
         }
 
         // ------------------------------------------------------------------ wall
-        // a point on the wall face: u metres along the piece a -> b, v up, d out toward the track
+        // a point on the wall face: u metres along the piece, v up, d out toward the track
         static Vector3 SpW(Vector3 a, Vector3 dir, Vector3 n, float u, float v, float d) { return a + dir * u + n * d + Vector3.Up * v; }
 
         static void SpFace(SurfaceTool st, Vector3 a, Vector3 dir, Vector3 n, float d, Color c, params Vector2[] p)
@@ -152,9 +154,34 @@ namespace TNBCY
 
         static void SpOval(SurfaceTool st, Vector3 a, Vector3 dir, Vector3 n, float d, Color c, float u, float v, float ru, float rv, float tilt)
         {
-            var p = new Vector2[14];
+            var p = new Vector2[10];
             for (int i = 0; i < p.Length; i++) { float t = Mathf.Tau * i / p.Length; p[i] = new Vector2(u, v) + new Vector2(Mathf.Cos(t) * ru, Mathf.Sin(t) * rv).Rotated(tilt); }
             SpFace(st, a, dir, n, d, c, p);
+        }
+
+        // painted vines hanging from the top and painted bushes and grass along the foot, all flat on the wall
+        static void SpPaintGreen(SurfaceTool st, Vector3 a, Vector3 dir, Vector3 n, float len, float h, RandomNumberGenerator rng)
+        {
+            Color leaf = new Color(.14f, .46f, .15f);
+            for (int k = 0; k < 3; k++)
+            {
+                float u = rng.RandfRange(.6f, len - .6f), drop = rng.RandfRange(.8f, h * .65f), v = h - .14f;
+                int steps = Mathf.CeilToInt(drop / .22f);
+                for (int i = 0; i < steps; i++)
+                {
+                    float side = i % 2 == 0 ? 1f : -1f, su = u + Mathf.Sin(i * .7f + k) * .18f, sv = v - i * .22f;
+                    SpRect(st, a, dir, n, .058f, new Color(.10f, .28f, .09f), su - .02f, su + .02f, sv - .24f, sv);
+                    SpOval(st, a, dir, n, .060f + i * .0002f, SpMul(leaf, rng.RandfRange(.75f, 1.45f)), su + side * .15f, sv - .1f, .17f, .09f, side * .5f);
+                }
+            }
+            for (int k = 0; k < 2; k++)
+            {
+                float u = rng.RandfRange(1.1f, len - 1.1f), r = rng.RandfRange(.6f, 1f);
+                for (int i = 0; i < 28; i++)
+                    SpOval(st, a, dir, n, .068f + i * .0002f, SpMul(leaf, rng.RandfRange(.65f, 1.5f)), u + rng.RandfRange(-r, r), rng.RandfRange(.08f, r), .2f, .11f, rng.RandfRange(-1.2f, 1.2f));
+            }
+            for (float u = .15f; u < len - .15f; u += .3f)
+                SpFace(st, a, dir, n, .076f, SpMul(leaf, rng.RandfRange(.7f, 1.2f)), new Vector2(u - .14f, 0f), new Vector2(u + .14f, 0f), new Vector2(u + rng.RandfRange(-.1f, .1f), rng.RandfRange(.25f, .6f)));
         }
 
         // original painted panels: a butterfly, a bird before the sun, paper planes, hills
@@ -184,7 +211,6 @@ namespace TNBCY
                 SpOval(st, a, dir, n, .032f, pink, 5.55f, 3.45f, .42f, .40f, 0f);
                 SpOval(st, a, dir, n, .036f, dark, 5.68f, 3.52f, .08f, .08f, 0f);
                 SpFace(st, a, dir, n, .032f, orange, new Vector2(5.9f, 3.55f), new Vector2(6.45f, 3.38f), new Vector2(5.88f, 3.28f));
-                for (int i = 0; i < 14; i++) SpOval(st, a, dir, n, .030f, new Color(.08f, .45f, .16f), rng.RandfRange(1.8f, 8.4f), rng.RandfRange(1.1f, 2.4f), .22f, .10f, rng.RandfRange(-1f, 1f));
             }
             else if (kind == 2)
             {
@@ -204,50 +230,54 @@ namespace TNBCY
             }
         }
 
-        void SpWall(List<KeyValuePair<string, Vector3>> pts, RandomNumberGenerator rng)
+        // side -1 = north of the line, +1 = south (beside the Platform 10 track)
+        void SpWall(List<KeyValuePair<string, Vector3>> pts, RandomNumberGenerator rng, float side)
         {
             int n = Mathf.CeilToInt((SpWallFrom - SpWallTo) / 10f) + 1;
             var x = new float[n];
             for (int i = 0; i < n; i++)
             {
-                float z = SpWallFrom - i * 10f, min = -2.25f;
-                foreach (var k in pts) if (Mathf.Abs(k.Value.Z - z) < 16f && k.Value.X < min && k.Value.X > -40f) min = k.Value.X;
-                x[i] = min - SpWallGap;
+                float z = SpWallFrom - i * 10f, edge = side < 0f ? -2.25f : 61.85f;
+                foreach (var k in pts)
+                {
+                    if (Mathf.Abs(k.Value.Z - z) >= 16f) continue;
+                    float kx = k.Value.X;
+                    if (side < 0f && kx < edge && kx > -40f) edge = kx;
+                    if (side > 0f && kx > edge && kx < 78f) edge = kx;
+                }
+                x[i] = edge;
             }
-            var sm = new float[n];
+            var at = new Vector3[n];
             for (int i = 0; i < n; i++)
             {
-                float lo = x[i];
-                for (int j = Mathf.Max(0, i - 2); j <= Mathf.Min(n - 1, i + 2); j++) lo = Mathf.Min(lo, x[j]);
-                sm[i] = lo;
+                float o = x[i];
+                for (int j = Mathf.Max(0, i - 2); j <= Mathf.Min(n - 1, i + 2); j++) o = side < 0f ? Mathf.Min(o, x[j]) : Mathf.Max(o, x[j]);
+                float end = Mathf.Clamp((n - 1 - i) / 5f, 0f, 1f);                    // 0 at the metro end: come in to the fence line
+                at[i] = new Vector3(o + side * Mathf.Lerp(4.6f, SpWallGap, end), 0f, SpWallFrom - i * 10f);
             }
             SurfaceTool st = null; int inChunk = 0;
             for (int i = 0; i + 1 < n; i++)
             {
-                Vector3 a = new Vector3(sm[i], 0f, SpWallFrom - i * 10f), b = new Vector3(sm[i + 1], 0f, SpWallFrom - (i + 1) * 10f);
+                Vector3 a = at[i], b = at[i + 1];
                 Vector3 dir = (b - a).Normalized(); float len = a.DistanceTo(b);
-                Vector3 nr = dir.Cross(Vector3.Up).Normalized(); if (nr.X < 0f) nr = -nr;
+                Vector3 nr = dir.Cross(Vector3.Up).Normalized(); if (nr.X * side > 0f) nr = -nr;
                 if (st == null) st = SpStart();
-                bool painted = i % 2 == 0;
+                float h = Mathf.Lerp(SpWallLow, SpWallH, Mathf.Clamp((n - 2 - i) / 5f, 0f, 1f));
+                bool painted = i % 2 == 0 && h >= SpWallH - .01f;
                 Color cement = SpMul(new Color(.56f, .55f, .52f), rng.RandfRange(.88f, 1.1f));
                 Color face = painted ? SpMul(new Color(.24f, .62f, .52f), rng.RandfRange(.9f, 1.1f)) : cement;
-                SpRect(st, a, dir, nr, -.3f, cement, 0f, len, 0f, SpWallH);
-                SpRect(st, a, dir, nr, 0f, face, 0f, len, 0f, SpWallH);
-                SpFace(st, a, dir, nr, 0f, cement, new Vector2(0f, SpWallH), new Vector2(len, SpWallH), new Vector2(len, SpWallH));
-                for (float v = .5f; v < SpWallH; v += .5f) SpRect(st, a, dir, nr, .006f, SpMul(face, .82f), 0f, len, v, v + .025f);       // block joints
+                SpRect(st, a, dir, nr, -.3f, cement, 0f, len, 0f, h);
+                SpRect(st, a, dir, nr, 0f, face, 0f, len, 0f, h);
+                for (float v = .5f; v < h; v += .5f) SpRect(st, a, dir, nr, .006f, SpMul(face, .82f), 0f, len, v, v + .025f);       // block joints
                 if (painted) SpMural(st, a, dir, nr, (i / 2) % 4, rng);
-                SpRect(st, a, dir, nr, .12f, SpMul(cement, 1.12f), 0f, len, SpWallH - .14f, SpWallH);                                   // coping
-                SpRect(st, a, dir, nr, .15f, SpMul(cement, .8f), 0f, .4f, 0f, SpWallH + .2f);                                           // pier
-                for (int k = 0; k < 16; k++)                                                                                              // rain stains
+                SpRect(st, a, dir, nr, .12f, SpMul(cement, 1.12f), 0f, len, h - .14f, h);                                          // coping
+                SpRect(st, a, dir, nr, .15f, SpMul(cement, .8f), 0f, .4f, 0f, h + .2f);                                            // pier
+                for (int k = 0; k < 14; k++)                                                                                         // rain stains
                 {
-                    float u = rng.RandfRange(.3f, len - .3f), w = rng.RandfRange(.04f, .22f), drop = rng.RandfRange(.5f, 2.6f);
-                    SpFace(st, a, dir, nr, .045f + k * .0004f, SpMul(face, rng.RandfRange(.45f, .7f)), new Vector2(u - w, SpWallH - .14f), new Vector2(u + w, SpWallH - .14f), new Vector2(u, SpWallH - .14f - drop));
+                    float u = rng.RandfRange(.3f, len - .3f), w = rng.RandfRange(.04f, .22f), drop = rng.RandfRange(.4f, h * .55f);
+                    SpFace(st, a, dir, nr, .040f + k * .0004f, SpMul(face, rng.RandfRange(.45f, .7f)), new Vector2(u - w, h - .14f), new Vector2(u + w, h - .14f), new Vector2(u, h - .14f - drop));
                 }
-                for (int k = 0; k < 7; k++) SpOval(st, a, dir, nr, .055f, new Color(.16f, .25f, .10f), rng.RandfRange(.5f, len - .5f), rng.RandfRange(0f, .35f), rng.RandfRange(.3f, .8f), rng.RandfRange(.12f, .3f), 0f);
-                for (int k = 0; k < 3; k++) SpLeaves(st, rng, SpW(a, dir, nr, rng.RandfRange(0f, len), SpWallH + .1f, 0f), .5f, 28);        // plants on top
-                Vector3 hang = SpW(a, dir, nr, rng.RandfRange(0f, len), SpWallH - .3f, .15f);
-                for (int k = 0; k < 4; k++) SpLeaves(st, rng, hang - Vector3.Up * k * .4f, .22f, 14);                                     // a creeper
-                SpLeaves(st, rng, SpW(a, dir, nr, rng.RandfRange(0f, len), .4f, .5f), .5f, 45);                                          // a bush at the foot
+                SpPaintGreen(st, a, dir, nr, len, h, rng);
                 if (++inChunk >= 5) { SpAdd(st, 700f); st = null; inChunk = 0; }
             }
             if (st != null) SpAdd(st, 700f);
@@ -275,13 +305,14 @@ namespace TNBCY
             return st.Commit();
         }
 
-        void SpCoaches(List<KeyValuePair<string, Vector3>> pts, RandomNumberGenerator rng)
+        // the pieces that reach the rail ends of the P5, P6 and P7 tracks
+        void SpCoaches(List<KeyValuePair<string, Vector3>> pts)
         {
             var mesh = SpCoachMesh();
             foreach (var ed in sc.Graph.Edges.Values)
             {
                 if (ed == null || ed.Virtual || ed.Id == null) continue;
-                if (!(ed.Id.StartsWith("sk_p8_") || ed.Id.StartsWith("sk_p9_") || ed.Id.StartsWith("sk_p10_"))) continue;
+                if (ed.Id != "sk_p5_0" && ed.Id != "sk_p6_0" && ed.Id != "sk_p7_0") continue;
                 for (float s = 12f; s < ed.Length - 12f; s += 23f)
                 {
                     Vector3 p = ed.PosAt(s);
@@ -295,14 +326,14 @@ namespace TNBCY
             }
         }
 
-        // ------------------------------------------------------------------ cabin and house
+        // ------------------------------------------------------------------ cabin and houses
         // w across the line (x), l along it (z). The front (doors) faces north, toward the running lines.
         static void SpRoom(SurfaceTool st, float w, float l, float y0, float h, Color wall, bool glassBand)
         {
             Color trim = new Color(.50f, .18f, .13f), glass = new Color(.10f, .16f, .22f), frame = new Color(.85f, .84f, .80f), door = new Color(.14f, .30f, .24f);
             float hw = w * .5f, hl = l * .5f;
             SfBox(st, -hw, hw, y0, y0 + h, -hl, hl, wall);
-            SfBox(st, -hw - .35f, hw + .35f, y0 + h, y0 + h + .18f, -hl - .35f, hl + .35f, trim);        // roof slab
+            SfBox(st, -hw - .3f, hw + .3f, y0 + h, y0 + h + .18f, -hl - .3f, hl + .3f, trim);        // roof slab
             SfBox(st, -hw, hw, y0 + h + .18f, y0 + h + .55f, -hl, -hl + .15f, wall);
             SfBox(st, -hw, hw, y0 + h + .18f, y0 + h + .55f, hl - .15f, hl, wall);
             if (glassBand)
@@ -315,32 +346,48 @@ namespace TNBCY
             foreach (float z in new[] { -hl * .6f, hl * .6f })
             {
                 SfBox(st, -hw - .04f, hw + .04f, y0 + 1.0f, y0 + 2.1f, z - .6f, z + .6f, glass);
-                SfBox(st, -hw - .3f, hw + .3f, y0 + 2.2f, y0 + 2.3f, z - .8f, z + .8f, trim);             // sunshade
+                SfBox(st, -hw - .25f, hw + .25f, y0 + 2.2f, y0 + 2.3f, z - .8f, z + .8f, trim);          // sunshade
             }
+        }
+
+        // the nearest z to the wanted one where a building fits between the P4 and P5 tracks, clear of crossovers and of the other buildings
+        static bool SpSlot(List<KeyValuePair<string, Vector3>> pts, List<float> used, float wanted, out Vector3 p)
+        {
+            for (int i = 0; i < 80; i++)
+            {
+                float z = wanted + (i % 2 == 0 ? 1f : -1f) * ((i + 1) / 2) * 4f;
+                bool ok = true;
+                foreach (var u in used) if (Mathf.Abs(u - z) < 15f) ok = false;
+                for (float dz = -6f; ok && dz <= 9f; dz += 1.5f) if (!SpClear(pts, new Vector3(SpRoomX, 0f, z + dz), 4.8f, null)) ok = false;
+                if (ok) { p = new Vector3(SpRoomX, 0f, z); used.Add(z); return true; }
+            }
+            p = Vector3.Zero; return false;
         }
 
         void SpBuildings(List<KeyValuePair<string, Vector3>> pts)
         {
-            Vector3 p;
-            if (SpFind(pts, SpCabinZ, 22f, 7f, out p))
+            var used = new List<float>(); Vector3 p;
+            if (SpSlot(pts, used, SpCabinZ, out p))
             {
                 var st = SpStart();
-                SpRoom(st, 5f, 7f, 0f, 3f, new Color(.80f, .70f, .48f), false);
-                SpRoom(st, 5f, 7f, 3.18f, 2.8f, new Color(.80f, .70f, .48f), true);
-                for (int i = 0; i < 12; i++) SfBox(st, -3.6f, -2.5f, i * .26f, i * .26f + .12f, 3.4f - i * .4f, 3.8f - i * .4f, new Color(.30f, .30f, .32f));   // stairs
-                SfBox(st, -2.62f, -2.5f, 4.55f, 4.95f, -2f, 2f, new Color(.95f, .80f, .10f));             // name board
+                SpRoom(st, 4.6f, 7f, 0f, 3f, new Color(.80f, .70f, .48f), false);
+                SpRoom(st, 4.6f, 7f, 3.18f, 2.8f, new Color(.80f, .70f, .48f), true);
+                for (int i = 0; i < 12; i++) SfBox(st, -1.1f, .1f, i * .26f, i * .26f + .12f, 8.2f - i * .4f, 8.6f - i * .4f, new Color(.30f, .30f, .32f));   // stairs at one end
+                SfBox(st, -2.42f, -2.3f, 4.55f, 4.95f, -2f, 2f, new Color(.95f, .80f, .10f));              // name board
                 SpAdd(st, 900f).Position = p;
             }
             else GD.PrintErr("Throat scenery: no clear spot for the cabin");
-            if (SpFind(pts, SpHouseZ, 22f, 7f, out p))
+            var colours = new[] { new Color(.66f, .74f, .72f), new Color(.84f, .58f, .46f) };
+            var wanted = new[] { SpHouseZ, SpHouse2Z };
+            for (int h = 0; h < 2; h++)
             {
+                if (!SpSlot(pts, used, wanted[h], out p)) { GD.PrintErr("Throat scenery: no clear spot for house " + (h + 1)); continue; }
                 var st = SpStart();
-                SpRoom(st, 6f, 9f, 0f, 3.2f, new Color(.66f, .74f, .72f), false);
-                SfBox(st, -4.2f, -3f, 0f, .15f, -4.5f, 4.5f, new Color(.55f, .54f, .50f));                // step
+                SpRoom(st, 5f, 9f, 0f, 3.2f, colours[h], false);
+                SfBox(st, -3.1f, -2.5f, 0f, .15f, -4.5f, 4.5f, new Color(.55f, .54f, .50f));              // step
                 SfBox(st, -1f, .4f, 3.75f, 4.75f, 1.5f, 2.9f, new Color(.06f, .06f, .07f));              // water tank on the roof
                 SpAdd(st, 900f).Position = p;
             }
-            else GD.PrintErr("Throat scenery: no clear spot for the house");
         }
 
         // ------------------------------------------------------------------ water tank, trees and shrubs
