@@ -35,9 +35,11 @@ namespace TNBCY
     // The longest build of the last 4 seconds is shown as "Bld" in the read-out (MainLazyStats.cs).
     // v5.174 (test): lzFirst is now a property; every time it is set to true StartTimerAuto.Note records which methods called (LzWho), so the Start-up box shows
     //   who gives the long first-tick time and in which frame. Nothing else changes.
-    // v5.177: LzUpdate lets the background-track (LzBgAuto.cs: LzBgAdopt / FgAdopt) and sleeper-reuse (SleeperPoolAuto.cs: SpTick) features take over their pieces
+    // v5.177: LzUpdate lets the background-track (LzBgAuto.cs: LzBgAdopt / FgAdopt) and sleeper-reuse (SleeperPoolAuto.cs: SlpTick) features take over their pieces
     //   BEFORE the first piece is built. They used to do it one tick later, freed the rail and sleeper pieces the first long tick had just built and switched the long
     //   tick on again, so the nearest rails and sleepers were built twice.
+    // v5.190: the sleeper-reuse call below uses its current names (SlpEnabled / SlpTick). SpEnabled / SpTick are the Secunderabad throat scenery
+    //   (MainSecThroatScene.cs), not the sleepers.
     // v5.178: while the camera stands still or crawls (moves less than LzSlowSpeed metres per second between two ticks) a tick may build for LzSlowMs (40 ms)
     //   instead of LzTickMs (10 ms), so the pieces that are still waiting after the first big build are filled in about four times faster. At speed nothing changes.
     //
@@ -236,7 +238,7 @@ namespace TNBCY
         {
             if (!lzReady || cam == null || lzPieces.Count == 0) return;
             // v5.177: the background-track and sleeper-reuse features take over their pieces now, before anything is built (see the header)
-            if ((LzBgEnabled && !lzBgAdopted) || (SpEnabled && !spAdopted)) { LzBgTick(); SpTick(); }
+            if ((LzBgEnabled && !lzBgAdopted) || (SlpEnabled && !spAdopted)) { LzBgTick(); SlpTick(); }
             Vector3 c = cam.GlobalPosition; int freed = 0;
             // v5.178: is the camera standing or crawling? (moved less than LzSlowSpeed metres per second since the last tick)
             ulong lzNowMs = Time.GetTicksMsec();
