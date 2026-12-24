@@ -123,15 +123,20 @@ namespace TNBCY
         {
             try
             {
+                // v5.190 (test): how long each part of the loading takes (parts of 0.1 s or more), shown in the Start-up box
+                var lapList = new List<string>(); ulong lapT = Time.GetTicksUsec();
+                void Lap(string name) { ulong now = Time.GetTicksUsec(); if (now - lapT >= 100000) lapList.Add(name + " " + ((now - lapT) / 1e6).ToString("0.0")); lapT = now; }
                 frontEnd.Visible = false; loadL.Text = "Loading..."; loadL.Visible = true;
                 curRoute = route.id; curConsist = train.file; curConsistName = train.name; curRouteName = route.name;
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                Lap("first wait");
                 var net = LoadJson<NetworkSpec>("res://Data/" + route.network + ".json");
                 var consist = LoadJson<ConsistSpec>("res://Data/" + train.file + ".json");
                 LoadLocoCatalog();
                 // The selected train is the player's manual-drive service.
                 PrepareRandomElectricLoco(consist);
                 CoachCatalog.Apply(consist, train.coachSet, train.coachLivery);      // v5.93: coach set of the train (e.g. LHB Rajdhani coaches)
+                Lap("network+own files");
 
                 // The other train in Play > Route > Train Names becomes the opposing AI service.
                 // Keep the legacy AI consist only as a safe fallback if the catalogue has no second train.
@@ -188,9 +193,12 @@ namespace TNBCY
                     }
                     catch (System.Exception ex) { GD.PrintErr("Extra AI service load failed (" + opt.file + "): " + ex.Message); }
                 }
+                Lap("other train files");
 
                 sc = new Scenario(net, consist, aiConsist, extraSpecs) { OnEvent = (m, k) => { Toast(m, k == "ok"); RefreshSwitchTags(); } };
+                Lap("track graph");
                 HudSetupRoute(route);                      // route map: stations of this run in travel order
+                Lap("route map");
 
                 BuildSky();
                 cam = new Camera3D { Near = .5f, Far = 2600f, Fov = 72f }; AddChild(cam); cam.MakeCurrent();
@@ -199,15 +207,28 @@ namespace TNBCY
                 matSteel = Solid(new Color(.34f, .27f, .23f), .55f, .45f);
                 matRail = IronMat(.20f, .62f); matFit = IronMat(.15f, .65f); matFit.VertexColorUseAsAlbedo = true;
                 matWire = Solid(new Color(.18f, .18f, .2f), .4f, .5f); matMast = Solid(new Color(.55f, .57f, .6f), .3f, .6f);
-                BuildRealTrackTiled(); BuildPhotoSurroundings(); BuildScenery(); PfBuildStations(); BuildSignals(); BuildIndianRailwayObjects(); BuildLineSigns(); BuildWaterPipes(); BuildSwitchTags();
+                Lap("sky+materials");
+                BuildRealTrackTiled(); Lap("track");
+                // v5.190: the sleeper-reuse feature takes over its pieces now, before any piece is built. LzUpdate still calls SpTick, which since the rename
+                // to SlpTick is the throat scenery, so the nearest rails and sleepers were built twice (two long ticks at start-up).
+                try { SlpTick(); } catch (System.Exception ex) { GD.PrintErr("Sleeper reuse: " + ex.Message); }
+                BuildPhotoSurroundings(); Lap("photo surroundings");
+                BuildScenery(); Lap("scenery");
+                PfBuildStations(); Lap("stations");
+                BuildSignals(); Lap("signals");
+                BuildIndianRailwayObjects(); Lap("railway objects");
+                BuildLineSigns(); BuildWaterPipes(); BuildSwitchTags(); Lap("signs+pipes");
                 playerVis = BuildTrain(sc.Train, null, null);
+                Lap("own train");
                 if (sc.AiTrain != null) aiVis = BuildTrain(sc.AiTrain, new Color(.12f, .32f, .78f), new Color(.82f, .85f, .9f));
                 extraVis.Clear();
                 var extraLoco = new[] { new Color(.70f, .15f, .12f), new Color(.12f, .50f, .30f), new Color(.80f, .45f, .10f), new Color(.45f, .20f, .60f) };
                 for (int xi = 0; xi < sc.Extras.Count; xi++)
                     extraVis.Add(BuildTrain(sc.Extras[xi].T, extraLoco[xi % extraLoco.Length], new Color(.85f, .86f, .88f)));
+                Lap("other trains");
                 RefreshVisibilityAnchors(); BuildCab(); BuildHorn();
                 if (sounds == null) { sounds = new TrainSounds(); AddChild(sounds); }
+                Lap("cab+sound");
 
                 electric = false;
                 foreach (var c in sc.Train.Cars) { string nm = (c.Spec.name ?? "").ToLowerInvariant(); if (c.Spec.powered && !nm.Contains("demu") && !nm.Contains("diesel")) electric = true; }
@@ -225,6 +246,9 @@ namespace TNBCY
                     briefingOverlay.Visible = true;
                     if (resume != null) Toast("Saved session could not be restored - starting a new run", false, 5f);
                 }
+                Lap("finish");
+                for (int i = 0; i < lapList.Count; i += 8)
+                    StartTimerAuto.Note("load s: " + string.Join(", ", lapList.GetRange(i, System.Math.Min(8, lapList.Count - i))));
             }
             catch (System.Exception ex) { GD.PrintErr(ex.ToString()); if (loadL != null) { loadL.Text = "Error: " + ex.Message; loadL.Visible = true; } }
         }
