@@ -38,6 +38,10 @@ The controller also reads:
   aiPartner: 87625                 the train number to run as the other service
 Put the consist in Data/consist_<name>.json and add it to export_files of the "Content" preset.
 Platform names shown in the popup come from Data/platforms.json (by track id).
+A consist file may also carry "driver": "Name" (v5.189): that name is shown as LOCO PILOT in the service briefing when the train is driven
+(without it the pilot is picked at random, as before).
+Every train in trains.json that is not the one you drive also runs as a computer train from its own routeStartEdge / routeStartOffsetM.
+A start on a hidden reverse-direction track is written "r~" + the edge id (Secunderabad Platform 8 going towards Ghatkesar = r~sc_yard_f_seg2, offset 410 = its stop mark).
 
 Malkajgiri (MJF) - the new line (v5.188)
 - The Malkajgiri line is built in code (Scripts/Core/MalkajgiriLine.cs), added to the route after the other new tracks. It leaves the Secunderabad
@@ -49,6 +53,7 @@ Malkajgiri (MJF) - the new line (v5.188)
 - Signals on the line are all named MK-...: block signals on both raised tracks, MK-D-HOME before the points, starters MK-D-ST1 / MK-D-ST2 / MK-U-ST at the platform ends,
   MK-D-JCT after the flat crossing at Secunderabad and MK-U-JOIN before the Up merge. The two guard signals in front of the flat crossing are named DX-... (made by the game).
 - The east end of the station still stops at buffers: there is no junction to Moula Ali yet, so a train must end its trip at Malkajgiri.
+- Vijayawada Intercity Express 78261 (v5.189) is the first service on the line: Secunderabad Platform 8 (09:20) to Malkajgiri Platform 1 (09:34), final stop "Malkajgiri (MJF)".
 
 Adding a new module later
 1. Write a class that extends ControllerModule (see Scripts/Controller/PlatformModule.cs).
