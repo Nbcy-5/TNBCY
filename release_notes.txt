@@ -1,2 +1,6 @@
-Faster start-up: the nearest rails and sleepers are no longer built twice when a drive starts.
-The Start-up box now also shows how long each part of the loading takes (load s).
+TNBCY v5.191 / APK 235
+
+- Malkajgiri: the loop line is now joined to the Up line at both ends.
+- The Down and Up lines carry on past Malkajgiri, pass north of Moula Ali station and join the mains after its end throat, towards Ghatkesar.
+- Trains on this route do not enter Moula Ali station. The join is flat: the Up branch crosses the Down main once.
+- Not built or run yet. Look for "Malkajgiri loop joined" and "Malkajgiri extension added" in the output.
