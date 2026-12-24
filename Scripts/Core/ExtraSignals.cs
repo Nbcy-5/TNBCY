@@ -13,6 +13,7 @@ namespace TNBCY
     // DRAFT: the loop line and siding beside the Up main (Scripts/Core/UpTracks.cs) are added right after the Down side ones. UpTracks.Enabled = false switches them off.
     // DRAFT: the outer loops and sidings on both sides (Scripts/Core/OuterTracks.cs) come last, because they branch off the tracks above. OuterTracks.Enabled = false switches them off.
     // v5.180: the Malkajgiri line (Scripts/Core/MalkajgiriLine.cs) is added after all of them, so it can check that it does not clash with any of them. MalkajgiriLine.Enabled = false switches it off.
+    // v5.191: its loop-to-Up-line crossovers and its extension to the Moula Ali east end (Scripts/Core/MalkajgiriEast.cs) follow it. MalkajgiriEast.Enabled = false switches them off.
     public static class ExtraSignals
     {
         public static bool Enabled = true;
@@ -40,6 +41,8 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("Outer tracks skipped: " + ex.Message); }
             try { MalkajgiriLine.Add(net); }      // never throws; logs and leaves the route as it was on any fault
             catch (System.Exception ex) { MalkajgiriLine.Ready = false; GD.PrintErr("Malkajgiri line skipped: " + ex.Message); }
+            try { MalkajgiriEast.Add(net); }      // does nothing when the Malkajgiri line was not added
+            catch (System.Exception ex) { GD.PrintErr("Malkajgiri east part skipped: " + ex.Message); }
             // DRAFT: the sketch station is built here (LimitBuilder's later call then finds it done), so the P1 / P2 joins can be added to it
             try { SecunderabadSketchStation.Apply(net); SecThroatJoins.Add(net); }
             catch (System.Exception ex) { GD.PrintErr("Secunderabad joins skipped: " + ex.Message); }
