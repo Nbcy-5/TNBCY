@@ -39,6 +39,7 @@
     "r~sc_yard_d_seg2": "Platform 6 · Track D",
     "d_mk_p1": "Platform 1 · Down line",
     "dl_mk_loop": "Down loop line",
+    "r~dl_mk_loop": "Up loop line",
     "u_mk_p2": "Platform 2 · Up line"
   }
 }
