@@ -26,6 +26,9 @@ namespace TNBCY
     // could never reach Platforms 6, 7 and 8 and the platform popup did not offer them. Two crossovers were added (xo_SK_p4_p6 and xo_SK_p4_p8) so that P4 reaches P6 directly
     // (and P7 through P6 -> P7) and P8 directly. FIX (alignment): all ten platforms are now 620 m long and end on the same line; the Down stop mark is on the same box as the Up one.
     //
+    // FIX (Platform 10 to the Down line): the P10 stroke met P4 at pixel 1290, beyond the last turn from P4 to P3 (pixel 1250), so a train leaving P10 could only stay on the
+    // Up main. It now meets P4 at pixel 1200, before that turn. P8 and P9 already meet P4 before it.
+    //
     // Safe: if anything in the structure fails the route data is put back exactly as it was and the old station runs. Enabled = false switches it off.
     // NOT built or run yet (no Godot in the chat). Look at the throat in the game before merging.
     public static class SecunderabadSketchStation
@@ -58,8 +61,8 @@ namespace TNBCY
                 new Trk { No = 1,  X = -2.25f, Px = new[] { 612f },                          EndZ = Z(1215f), Plat = "d0",  Side = "L", PlatLen = 620f },
                 new Trk { No = 2,  X = 2.25f,  Px = new[] { 720f, 820f },                    EndZ = Z(1120f), Plat = "u17", Side = "L", PlatLen = 620f },
                 new Trk { No = 3,  X = 12.65f, Px = new[] { 765f, 1000f, 1075f, 1340f },     EndZ = MainFarZ, Plat = "sc_yard_a_exit_seg1", Side = "R", PlatLen = 620f },
-                // 982 and 1058 are the new departure points of xo_SK_p4_p6 and xo_SK_p4_p8 (z -1735 and -1800)
-                new Trk { No = 4,  X = 17.15f, Px = new[] { 620f, 875f, 930f, 982f, 1058f, 1140f, 1250f, 1290f }, EndZ = MainFarZ, Plat = "sc_yard_b_seg4", Side = "L", PlatLen = 620f },
+                // 982 and 1058 are the new departure points of xo_SK_p4_p6 and xo_SK_p4_p8 (z -1735 and -1800); 1200 is where the P10 stroke meets P4
+                new Trk { No = 4,  X = 17.15f, Px = new[] { 620f, 875f, 930f, 982f, 1058f, 1140f, 1200f, 1250f }, EndZ = MainFarZ, Plat = "sc_yard_b_seg4", Side = "L", PlatLen = 620f },
                 new Trk { No = 5,  X = 27.55f, Px = new[] { 710f, 945f },                    EndZ = Z(1310f), Plat = "sc_yard_c_exit_seg2", Side = "R", PlatLen = 620f },
                 new Trk { No = 6,  X = 32.05f, Px = new[] { 735f, 810f },                    EndZ = Z(1305f), Plat = "sc_yard_d_seg2", Side = "L", PlatLen = 620f },
                 new Trk { No = 7,  X = 42.45f, Px = new[] { 605f },                          EndZ = Z(1300f), Plat = "sc_yard_e_seg2", Side = "R", PlatLen = 620f },
@@ -86,7 +89,7 @@ namespace TNBCY
                 new Xo { Id = "xo_SK_p5_p6",   FromT = 5,  FromPx = 945f,  ToT = 6,  ToPx = 810f },    // P6 -> P5
                 new Xo { Id = "xo_SK_p6_p7",   FromT = 6,  FromPx = 735f,  ToT = 7,  ToPx = 605f },    // P7 -> P6
                 new Xo { Id = "xo_SK_p4_p9",   FromT = 4,  FromPx = 1140f, ToT = 9,  ToPx = 580f },    // P9 -> P4 (long diagonal)
-                new Xo { Id = "xo_SK_p4_p10",  FromT = 4,  FromPx = 1290f, ToT = 10, ToPx = 735f },    // P10 -> P4 (long diagonal)
+                new Xo { Id = "xo_SK_p4_p10",  FromT = 4,  FromPx = 1200f, ToT = 10, ToPx = 735f },    // P10 -> P4 (long diagonal)
                 new Xo { Id = "xo_SK_p9_p10",  FromT = 9,  FromPx = 1085f, ToT = 10, ToPx = 825f },    // P10 -> P9
                 new Xo { Id = "xo_SK_p8_p9",   FromT = 8,  FromPx = 1320f, ToT = 9,  ToPx = 1140f },   // P9 -> P8
                 // ADDED: an Up train on P4 (coming from Moula Ali) must be able to reach Platforms 6, 7 and 8 (see the FIX note at the top)
