@@ -8,12 +8,15 @@ namespace TNBCY
     //  - Every building is at least 22 m behind the nearest track, at least 9 m from the boundary walls, faces the line,
     //    and keeps away from the station building, foot over bridge, level crossings, yard stacks, hoardings and other buildings.
     //  - Art (paint, textures, taller blocks, trees, poles, compound walls) is made in code, see TracksideArt.cs.
-    //  - Everything is drawn in batches (MultiMesh per 200 m) and hidden with distance.
+    //  - Everything is drawn in batches (MultiMesh per TsbCell metres) and hidden with distance.
     // Called from BushAuto twice a second.
     public partial class Main
     {
         const string TsbDir = "res://Assets/Buildings/";
         const float TsbEndS = 3265f;                       // km 2.5 post (post N stands N * 1000 + 765 m along the Down main)
+        // Bigger batches mean fewer draw calls. A batch is hidden by the distance to its middle, so the far limit is
+        // raised by TsbFarPad: nothing disappears sooner than it did with the old 200 m batches.
+        const float TsbCell = 350f, TsbFarPad = 110f;
         static readonly string[] TsbFiles = { "01_Trackside_Telangana_House", "02_Railway_Staff_Quarters", "03_Dense_Indian_Residential_Building",
             "04_Trackside_Indian_Shops", "05_Old_Indian_Mixed_Use_Building" };
         sealed class TsbModel { public ArrayMesh Mesh; public float HalfW, HalfD; public bool Shop; }
@@ -72,12 +75,12 @@ namespace TNBCY
             list.Add(new TsbModel { Mesh = am, Shop = shop, HalfW = Mathf.Max(-bb.Position.X, bb.End.X), HalfD = Mathf.Max(-bb.Position.Z, bb.End.Z) });
         }
 
-        // one batch = one mesh in one 200 m cell
+        // one batch = one mesh in one TsbCell cell
         sealed class TsbBatch { public Mesh Mesh; public float Far; public List<Transform3D> T = new List<Transform3D>(); public List<Color> C = new List<Color>(); }
         readonly Dictionary<string, TsbBatch> tsbBatches = new Dictionary<string, TsbBatch>();
         void TsbPut(Mesh mesh, float far, Transform3D t, Color paint = default)
         {
-            string key = mesh.GetInstanceId() + "|" + ScKey(t.Origin.X, t.Origin.Z, 200f);
+            string key = mesh.GetInstanceId() + "|" + ScKey(t.Origin.X, t.Origin.Z, TsbCell);
             TsbBatch b; if (!tsbBatches.TryGetValue(key, out b)) tsbBatches[key] = b = new TsbBatch { Mesh = mesh, Far = far };
             b.T.Add(t); b.C.Add(paint);
         }
@@ -239,7 +242,7 @@ namespace TNBCY
                 // the node stands in the middle of its items, so that the distance limit is measured from there
                 Vector3 mid = Vector3.Zero; foreach (var t in b.T) mid += t.Origin; mid /= b.T.Count;
                 for (int i = 0; i < b.T.Count; i++) { var t = b.T[i]; t.Origin -= mid; mm.SetInstanceTransform(i, t); mm.SetInstanceCustomData(i, b.C[i]); }
-                var node = new MultiMeshInstance3D { Multimesh = mm, Position = mid, VisibilityRangeEnd = b.Far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                var node = new MultiMeshInstance3D { Multimesh = mm, Position = mid, VisibilityRangeEnd = b.Far + TsbFarPad, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 AddChild(node); tsbNodes.Add(node);
             }
             hrdSeen.Clear();                    // trees and bushes are checked again against the new buildings
