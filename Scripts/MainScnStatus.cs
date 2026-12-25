@@ -1,31 +1,49 @@
 using Godot;
+using System.Collections.Generic;
 
 namespace TNBCY
 {
     // v5.170 / APK 214: one line that tells which scenery steps have run (read only, changes nothing). BushAuto shows it at the top of the game screen.
-    // FAILED = the step gave up (the embankment ground was not found, or the houses threw an error); wait = it has not started yet;
-    // ok N = it ran and made N pieces (0 would mean it ran but found no free spot). The scenery steps depend on each other: houses, then walls, fences, streets, the corridor road and the landmarks.
-    // v5.173 / APK 217: starts with the build number (Updater.ApkVersion) so a screenshot shows which build is running, and ends with the landmark note (lmkNote of MainSecLandmarks.cs):
-    //    what was placed and, when a spot was refused, which rule refused it how many times.
-    // v5.175 / APK 219: one more line, the metro flyover note (mfoNote of MainMetroFlyover.cs): where it was placed at km 0, or which rule refused the spots.
+    // Short form: only what needs attention is named, so the screen stays free for other read-outs.
+    //    FAILED  = the step gave up (the embankment ground was not found, or the houses threw an error)
+    //    Waiting = it has not finished yet
+    //    Nothing placed = it ran but found no free spot
+    //    "Scenery ok" = none of the above.
+    // It starts with the build number (Updater.ApkVersion) so a screenshot shows which build is running.
+    // The long landmark note (lmkNote) and metro flyover note (mfoNote) are written to the log once instead of being drawn on the screen.
     public partial class Main
     {
+        object scnNotesGraph;
+
         internal string ScnStatusText(out bool allDone)
         {
             allDone = false;
-            string head = "TNBCY build " + Updater.ApkVersion + "\n";
+            string head = "Build " + Updater.ApkVersion + " | ";
             if (sc == null || sc.Graph == null) return head + "Scenery: waiting for the route";
             bool houses = !tsbOff && ReferenceEquals(tsbGraph, sc.Graph);
             allDone = embReady && houses && soDone && sfDone && scnStreetsDone && corDone && lmkDone;
-            return head + "Scenery: Embankment " + (embReady ? "ok" : (embGiveUp ? "FAILED" : "wait"))
-                + " | Houses " + (tsbOff ? "FAILED" : (houses ? "ok" : "wait"))
-                + " | Walls " + (soDone ? "ok" : "wait")
-                + " | Fences " + (sfDone ? "ok " + sfNodes.Count : "wait")
-                + " | Streets " + (scnStreetsDone ? "ok " + scnNodes.Count : "wait")
-                + " | Road " + (corDone ? "ok" : "wait")
-                + " | Landmarks " + (lmkDone ? "ok " + lmkNodes.Count : "wait")
-                + "\nLandmarks: " + lmkNote
-                + "\nMetro flyover: " + mfoNote;
+
+            var failed = new List<string>(); var waiting = new List<string>(); var empty = new List<string>();
+            if (!embReady) (embGiveUp ? failed : waiting).Add("Embankment");
+            if (tsbOff) failed.Add("Houses"); else if (!houses) waiting.Add("Houses");
+            if (!soDone) waiting.Add("Walls");
+            if (!sfDone) waiting.Add("Fences"); else if (sfNodes.Count == 0) empty.Add("Fences");
+            if (!scnStreetsDone) waiting.Add("Streets"); else if (scnNodes.Count == 0) empty.Add("Streets");
+            if (!corDone) waiting.Add("Road");
+            if (!lmkDone) waiting.Add("Landmarks"); else if (lmkNodes.Count == 0) empty.Add("Landmarks");
+
+            if (allDone && !ReferenceEquals(scnNotesGraph, sc.Graph))
+            {
+                scnNotesGraph = sc.Graph;
+                GD.Print("Landmarks: " + lmkNote);
+                GD.Print("Metro flyover: " + mfoNote);
+            }
+
+            var parts = new List<string>();
+            if (failed.Count > 0) parts.Add("FAILED: " + string.Join(", ", failed));
+            if (waiting.Count > 0) parts.Add("Waiting: " + string.Join(", ", waiting));
+            if (empty.Count > 0) parts.Add("Nothing placed: " + string.Join(", ", empty));
+            return head + (parts.Count == 0 ? "Scenery ok" : string.Join(" | ", parts));
         }
     }
 }
