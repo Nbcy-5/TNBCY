@@ -1,6 +1,6 @@
-TNBCY v5.191 / APK 235
+TNBCY v5.192 / APK 236
 
-- Malkajgiri: the loop line is now joined to the Up line at both ends.
-- The Down and Up lines carry on past Malkajgiri, pass north of Moula Ali station and join the mains after its end throat, towards Ghatkesar.
-- Trains on this route do not enter Moula Ali station. The join is flat: the Up branch crosses the Down main once.
-- Not built or run yet. Look for "Malkajgiri loop joined" and "Malkajgiri extension added" in the output.
+- Malkajgiri station stands at flyover height on a solid earth embankment: platforms, loop, crossovers and name boards.
+- After the flyover the line stays level to the station, then slopes down gently and reaches the ground before it joins the Moula Ali mains.
+- The slope counts for train speed.
+- Not built or run yet. Look for "Malkajgiri raised to" in the output.
