@@ -44,6 +44,7 @@ namespace TNBCY
             Basis b = Basis.LookingAt(MalkajgiriLine.StDir, up);
             var yel = MksMat(new Color(.93f, .76f, .10f)); var post = MksMat(new Color(.20f, .21f, .23f));
             float edge = MalkajgiriLine.PlatEdge, ph = 1.45f;       // the platform top built by MainPlatforms.cs is 1.44 m above the rail level
+            float deck = MalkajgiriRaise.Raised ? MalkajgiriLine.DeckY : 0f;      // v5.192: the station stands at flyover height
             float[] boardU = { 260f, 445f, 630f };
             int boards = 0;
             for (int side = 1; side >= -1; side -= 2)
@@ -53,6 +54,7 @@ namespace TNBCY
                 foreach (float u in boardU)
                 {
                     Vector3 bp = MalkajgiriLine.StPoint(u, side * (edge + 1.5f));
+                    bp.Y = deck;
                     for (int k = -1; k <= 1; k += 2) MksBox(root, bp + MalkajgiriLine.StDir * (k * 1.7f) + up * (ph + 1.3f), b, new Vector3(.12f, 2.6f, .12f), post);
                     MksBox(root, bp + up * (ph + 2.3f), b, new Vector3(.06f, .95f, 3.8f), yel);
                     var lab = new Label3D

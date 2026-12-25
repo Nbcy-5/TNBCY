@@ -12,10 +12,12 @@ namespace TNBCY
     //  - where the two meet, a cap closes the open end of the embankment.
     // Old edges are all flat (MaxY = 0), so nothing is built for them. Started from NtTick (twice a second), built once per track graph, inside try / catch.
     // v5.180: on the Malkajgiri flyover (edges mk_*, MalkajgiriLine.InFlyover) the generic piers are left out: the flyover has its own pillars and truss (MainRailFlyover.cs).
+    // v5.192: beyond that flyover (MalkajgiriRaise.cs) the raised line stands on a wide solid embankment, one for both tracks, and the station on one flat mound.
     public partial class Main
     {
         object mjGraph;
         const float MjBridgeMinY = 5.5f, MjSample = 4f, MjTopHalf = 2.2f, MjSlope = 1.6f, MjDeckHalf = 2.7f, MjDeckThick = .9f, MjPierEvery = 24f;
+        const float MjPairHalf = 7.5f, MjStationHalf = 19f;
 
         internal void MjTick()
         {
@@ -25,9 +27,11 @@ namespace TNBCY
             int n = 0;
             foreach (var e in sc.Graph.Edges.Values)
             {
-                if (e.Virtual || e.MaxY < .3f) continue;
+                if (e.Virtual || e.MaxY < .3f || MalkajgiriRaise.IsStationEdge(e.Id)) continue;
                 try { MjBuildEdge(e); n++; } catch (System.Exception ex) { GD.PrintErr("Raised track " + e.Id + ": " + ex.Message); }
             }
+            if (MalkajgiriRaise.Raised)
+                try { MjStationMound(); } catch (System.Exception ex) { GD.PrintErr("Malkajgiri station mound: " + ex.Message); }
             if (n > 0) GD.Print("Raised track: embankment / bridge built for " + n + " edge(s)");
         }
 
@@ -37,9 +41,11 @@ namespace TNBCY
             VC(st, a, nrm, ca); VC(st, c, nrm, cc); VC(st, d, nrm, cd);
         }
 
+        static StandardMaterial3D MjEarthMat() { return new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled }; }
+
         void MjBuildEdge(TEdge e)
         {
-            var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            var mat = MjEarthMat();
             int count = Mathf.Max(3, Mathf.CeilToInt(e.Length / MjSample) + 1);
             var P = new Vector3[count]; var R = new Vector3[count]; var D = new Vector3[count];
             for (int i = 0; i < count; i++)
@@ -47,8 +53,14 @@ namespace TNBCY
                 float s = Mathf.Min(e.Length, i * MjSample);
                 P[i] = e.PosAt(s); D[i] = e.DirAt(s); R[i] = Right(D[i]);
             }
+            bool mk = e.Id.StartsWith("mk_"), upLine = e.Id.StartsWith("mk_u_");
+            var solid = new bool[count - 1];
             var br = new bool[count - 1];
-            for (int i = 0; i < count - 1; i++) br[i] = (P[i].Y + P[i + 1].Y) * .5f > MjBridgeMinY;
+            for (int i = 0; i < count - 1; i++)
+            {
+                solid[i] = mk && MalkajgiriRaise.Solid((P[i] + P[i + 1]) * .5f);
+                br[i] = !solid[i] && (P[i].Y + P[i + 1].Y) * .5f > MjBridgeMinY;
+            }
 
             int i0 = 0;
             while (i0 < count - 1)
@@ -58,10 +70,19 @@ namespace TNBCY
                 bool any = false;
                 for (int i = i0; i < i1; i++)
                 {
-                    if (P[i].Y < .15f && P[i + 1].Y < .15f) continue;
+                    if (P[i].Y < .3f && P[i + 1].Y < .3f) continue;
+                    if (solid[i])
+                    {
+                        if (upLine) continue;                 // the Down line's embankment carries both tracks
+                        float h = MalkajgiriLine.Half;
+                        MjBank(st, P[i] + R[i] * h, R[i], P[i + 1] + R[i + 1] * h, R[i + 1], MjPairHalf, MjPairHalf);
+                        if (i > 0 && !solid[i - 1]) MjBankEnd(st, P[i] + R[i] * h, R[i], D[i], MjPairHalf);     // closes it where the flyover ends
+                        any = true;
+                        continue;
+                    }
                     if (br[i]) MjDeck(st, P[i], R[i], P[i + 1], R[i + 1]); else MjEmbank(st, P[i], R[i], P[i + 1], R[i + 1]);
                     any = true;
-                    if (i + 1 < count - 1 && br[i] != br[i + 1]) MjCap(st, P[i + 1], R[i + 1], D[i + 1]);
+                    if (i + 1 < count - 1 && br[i] != br[i + 1] && !solid[i + 1]) MjCap(st, P[i + 1], R[i + 1], D[i + 1]);
                 }
                 if (any) { var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat }; AddChild(mi); Far(mi, 1800f); }
                 i0 = i1;
@@ -69,12 +90,11 @@ namespace TNBCY
 
             // piers under the bridge deck
             var concrete = Mat(new Color(.58f, .57f, .54f));
-            bool mk = e.Id.StartsWith("mk_");
             for (float s = MjPierEvery * .5f; s < e.Length; s += MjPierEvery)
             {
                 Vector3 p = e.PosAt(s);
                 if (p.Y <= MjBridgeMinY) continue;
-                if (mk && MalkajgiriLine.InFlyover(p)) continue;       // the flyover has its own pillars
+                if (mk && (MalkajgiriLine.InFlyover(p) || MalkajgiriRaise.Solid(p))) continue;       // the flyover has its own pillars; the embankment needs none
                 Vector3 d = e.DirAt(s);
                 bool free = true;
                 foreach (var o in sc.Graph.Edges.Values)
@@ -84,6 +104,55 @@ namespace TNBCY
                 if (h < .5f) continue;
                 Box(this, new Vector3(p.X, -.03f + h * .5f, p.Z), Basis.LookingAt(d, Vector3.Up), new Vector3(1.6f, h, 1.2f), concrete);
             }
+        }
+
+        // one flat mound under the whole station: both platforms, the loop and the crossovers stand on it; it narrows to the pair width at both ends
+        void MjStationMound()
+        {
+            const float Length = 960f, Step = 16f, Taper = 60f;
+            var mat = MjEarthMat();
+            Vector3 r = -MalkajgiriLine.StLeft;
+            for (float from = 0f; from < Length; from += 160f)
+            {
+                var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+                for (float u = from; u < from + 160f && u < Length; u += Step)
+                {
+                    float u1 = Mathf.Min(u + Step, Length);
+                    Vector3 p0 = MalkajgiriLine.StPoint(u, 0f), p1 = MalkajgiriLine.StPoint(u1, 0f);
+                    p0.Y = p1.Y = MalkajgiriLine.DeckY;
+                    float w0 = Mathf.Lerp(MjPairHalf, MjStationHalf, Mathf.Clamp(Mathf.Min(u, Length - u) / Taper, 0f, 1f));
+                    float w1 = Mathf.Lerp(MjPairHalf, MjStationHalf, Mathf.Clamp(Mathf.Min(u1, Length - u1) / Taper, 0f, 1f));
+                    MjBank(st, p0, r, p1, r, w0, w1);
+                }
+                var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat }; AddChild(mi); Far(mi, 1800f);
+            }
+        }
+
+        // solid embankment with a flat earth top just under the ballast and sloping sides; p0 / p1 are on its centre line at rail level
+        void MjBank(SurfaceTool st, Vector3 p0, Vector3 r0, Vector3 p1, Vector3 r1, float half0, float half1)
+        {
+            Color top = new Color(.46f, .36f, .26f), foot = new Color(.36f, .39f, .21f);
+            float g = -.03f, ty0 = Mathf.Max(g, p0.Y - .27f), ty1 = Mathf.Max(g, p1.Y - .27f);
+            float w0 = half0 + MjSlope * (ty0 - g), w1 = half1 + MjSlope * (ty1 - g);
+            Vector3 c0 = new Vector3(p0.X, 0f, p0.Z), c1 = new Vector3(p1.X, 0f, p1.Z), up = Vector3.Up;
+            Vector3 lt0 = c0 - r0 * half0 + up * ty0, lt1 = c1 - r1 * half1 + up * ty1, rt0 = c0 + r0 * half0 + up * ty0, rt1 = c1 + r1 * half1 + up * ty1;
+            Vector3 lg0 = c0 - r0 * w0 + up * g, lg1 = c1 - r1 * w1 + up * g, rg0 = c0 + r0 * w0 + up * g, rg1 = c1 + r1 * w1 + up * g;
+            Vector3 rr = (r0 + r1) * .5f;
+            Vector3 nl = (-rr / MjSlope + up).Normalized(), nr = (rr / MjSlope + up).Normalized();
+            MjQuad(st, lt0, rt0, rt1, lt1, up, top, top, top, top);
+            MjQuad(st, lt0, lg0, lg1, lt1, nl, top, foot, foot, top);
+            MjQuad(st, rt0, rg0, rg1, rt1, nr, top, foot, foot, top);
+        }
+
+        void MjBankEnd(SurfaceTool st, Vector3 p, Vector3 r, Vector3 d, float half)
+        {
+            Color top = new Color(.46f, .36f, .26f), foot = new Color(.36f, .39f, .21f);
+            float g = -.03f, ty = p.Y - .27f;
+            if (ty <= g + .1f) return;
+            float w = half + MjSlope * (ty - g);
+            Vector3 lt = new Vector3(p.X, ty, p.Z) - r * half, rt = new Vector3(p.X, ty, p.Z) + r * half;
+            Vector3 lg = new Vector3(p.X, g, p.Z) - r * w, rg = new Vector3(p.X, g, p.Z) + r * w;
+            MjQuad(st, lt, rt, rg, lg, -d, top, top, foot, foot);
         }
 
         // earth embankment: the crown lies just under the ballast, the two sides slope down to the ground
