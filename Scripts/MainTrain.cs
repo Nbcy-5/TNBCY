@@ -118,9 +118,50 @@ namespace TNBCY
             Box(parent, (a + b) * .5f, Basis.LookingAt(d / len, Vector3.Up), new Vector3(t, t, len), m);
         }
 
+        // Start-up: your train is built at once. The other trains are queued here and built just after loading has finished,
+        // one at a time while the service details screen is open. A resumed session has no such screen, so they are all built together.
+        readonly Queue<System.Action> lateTrains = new Queue<System.Action>();
+        bool lateTrainsRunning;
+
         TrainVis BuildTrain(Train T, Color? locoCol, Color? coachCol)
         {
             var vis = new TrainVis { T = T };
+            if (sc == null || T == sc.Train) { FillTrain(vis, locoCol, coachCol); return vis; }
+            int buildQ = quality;      // same graphics level as if it were built during loading (loco weathering depends on it)
+            lateTrains.Enqueue(() =>
+            {
+                int now = quality; quality = buildQ;
+                try { FillTrain(vis, locoCol, coachCol); UpdateTrain(vis, false, 1f); }
+                catch (System.Exception ex) { GD.PrintErr("Late train build failed: " + ex.Message); }
+                finally { quality = now; lodDone.Remove(vis); }      // the LOD tick may have seen the train while it was still empty
+            });
+            if (!lateTrainsRunning) BuildLateTrains();
+            return vis;
+        }
+
+        async void BuildLateTrains()
+        {
+            lateTrainsRunning = true;
+            var tree = GetTree();
+            await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+            bool spread = briefingOverlay != null && briefingOverlay.Visible;
+            while (lateTrains.Count > 0)
+            {
+                lateTrains.Dequeue()();
+                if (!spread) continue;
+                for (int f = 0; f < 4; f++)      // a few frames between trains, so the screen stays responsive
+                {
+                    await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                    if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+                }
+            }
+            lateTrainsRunning = false;
+        }
+
+        void FillTrain(TrainVis vis, Color? locoCol, Color? coachCol)
+        {
+            var T = vis.T;
             if (carMat == null) carMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = .55f, Metallic = .12f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             LoadLocoCatalog();
             for (int i = 0; i < T.Cars.Count; i++)
@@ -150,7 +191,6 @@ namespace TNBCY
                     car.AddChild(pn); vis.Pants.Add(pn);
                 }
             }
-            return vis;
         }
 
         // Cars sit on their bogies: each car stands between two points on the track 13% in from its ends.
