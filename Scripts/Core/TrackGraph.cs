@@ -163,7 +163,7 @@ namespace TNBCY
         {
             var g = new TrackGraph();
             foreach (var ns in n.nodes)
-                g.Nodes[ns.id] = new TNode { Id = ns.id, Type = ns.type ?? "plain", Pos = new Vector3(ns.x, 0f, ns.z) };
+                g.Nodes[ns.id] = new TNode { Id = ns.id, Type = ns.type ?? "plain", Pos = new Vector3(ns.x, MalkajgiriRaise.NodeHeight(ns.id), ns.z) };   // v5.192: raised Malkajgiri junctions
             foreach (var es in n.edges)
             {
                 if (!g.Nodes.ContainsKey(es.fromNode) || !g.Nodes.ContainsKey(es.toNode)) { GD.PrintErr("Edge " + es.id + " uses unknown node"); continue; }
