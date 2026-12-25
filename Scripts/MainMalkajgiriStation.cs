@@ -8,6 +8,7 @@ namespace TNBCY
     // Platform 2 on the Up line, south side; the loop line runs between them). This file only adds the yellow name boards (MALKAJGIRI / PLATFORM n) that face the track.
     // Shelters, the station building and lamps come in a later version.
     // Started from CompassUpdate (MainCompass.cs) once the track graph holds the line (edge d_mk_p1); built once per graph, inside try / catch.
+    // v5.193: it also starts the level crossing near Moula Ali (MainMalkajgiriCrossing.cs).
     public partial class Main
     {
         object mksGraph; string mksNote = "not run";
@@ -15,6 +16,7 @@ namespace TNBCY
 
         internal void MksTick()
         {
+            MkxEnsure();
             if (sc == null || sc.Graph == null) return;
             if (mksGraph != null && !ReferenceEquals(mksGraph, sc.Graph)) MksClear();
             if (mksGraph != null) return;
