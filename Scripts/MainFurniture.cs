@@ -174,14 +174,42 @@ namespace TNBCY
 
         Node3D FxRoot(Basis b, Vector3 pos) { var n = new Node3D(); AddChild(n); n.Transform = new Transform3D(b, pos); return n; }
 
+        // Platform points sorted into 6 m squares, so FxOnPlatform only looks at the squares around the spot (same answer as checking every point).
+        readonly Dictionary<long, List<Vector3>> fxPlatGrid = new Dictionary<long, List<Vector3>>();
+        int fxPlatGridCount = -1;
+        static long FxCell(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+        void FxBuildPlatGrid()
+        {
+            fxPlatGrid.Clear();
+            foreach (var q in fxPlat)
+            {
+                long key = FxCell(Mathf.FloorToInt(q.X / 6f), Mathf.FloorToInt(q.Z / 6f));
+                List<Vector3> l; if (!fxPlatGrid.TryGetValue(key, out l)) { l = new List<Vector3>(); fxPlatGrid[key] = l; }
+                l.Add(q);
+            }
+            fxPlatGridCount = fxPlat.Count;
+        }
+
         bool FxOnPlatform(Vector3 pt)
         {
+            if (fxPlatGridCount != fxPlat.Count) FxBuildPlatGrid();
             pt.Y = 0f;
-            foreach (var q in fxPlat) { var dq = q - pt; dq.Y = 0f; if (dq.LengthSquared() < 36f) return true; }
+            int cx = Mathf.FloorToInt(pt.X / 6f), cz = Mathf.FloorToInt(pt.Z / 6f);
+            for (int x = cx - 1; x <= cx + 1; x++)
+                for (int z = cz - 1; z <= cz + 1; z++)
+                {
+                    List<Vector3> l; if (!fxPlatGrid.TryGetValue(FxCell(x, z), out l)) continue;
+                    foreach (var q in l) { var dq = q - pt; dq.Y = 0f; if (dq.LengthSquared() < 36f) return true; }
+                }
             return false;
         }
 
+        // Mast spots already worked out (the search below asks for the same ones again and again).
+        readonly Dictionary<(TEdge, int), float> fxMastSpot = new Dictionary<(TEdge, int), float>();
+
         // True when an overhead-line mast stands within 'within' metres (along the track) of this offset.
+        // LzMastPlace gives the same spots as MastPlace, only faster (MainTrackLazy.cs).
         bool FxMastNear(TEdge e, float off, float within)
         {
             int m0 = Mathf.RoundToInt(off / MastSpacing - .5f);
@@ -189,18 +217,20 @@ namespace TNBCY
             {
                 if (m < 0) continue;
                 float sm = (m + .5f) * MastSpacing; if (sm > e.Length) continue;
-                float sp = MastPlace(e, sm);
+                float sp; if (!fxMastSpot.TryGetValue((e, m), out sp)) { sp = LzMastPlace(e, sm); fxMastSpot[(e, m)] = sp; }
                 if (sp >= 0f && Mathf.Abs(sp - off) < within) return true;
             }
             return false;
         }
 
         // A physical trackside position must clear every other rail centreline, not just platforms and OHE masts.
+        // A track whose bounding box is farther away than the limit is skipped without looking at its points.
         bool FxClearOfTracks(Vector3 p, TEdge owner, float minClear)
         {
             foreach (var other in sc.Graph.Edges.Values)
             {
                 if (other == owner || other == owner.Twin || other.BaseId == owner.BaseId) continue;
+                if (LzFarFromEdge(p, other, minClear)) continue;
                 if (DistToPts(p, other.Pts) < minClear) return false;
             }
             return true;
@@ -289,13 +319,16 @@ namespace TNBCY
         void BuildRealSignals()
         {
             FxInit();
+            fxMastSpot.Clear();
             var cols = new[] { Colors.Red, new Color(1f, .8f, .1f), new Color(.2f, 1f, .3f) };
             int idx = 0;
             foreach (var s in sc.Graph.Signals)
             {
                 idx++;
                 var p = s.Edge.PosAt(s.Offset); var d = s.Edge.DirAt(s.Offset); var q = Basis.LookingAt(d, Vector3.Up);
+                ulong tSp = Time.GetTicksUsec();
                 float side = FxSignalSide(s.Edge, s.Offset);    // v5.114: always on the driver's left; track-aware, never on a platform or between tracks without clear space
+                StartTimerAuto.Acc("sig: finding spots", tSp);
                 if (Mathf.Abs(side) < .1f) continue;
                 var root = FxRoot(q, p - Right(d) * side);
                 root.AddChild(new MeshInstance3D { Mesh = fxSigMesh, MaterialOverride = fxVert });
@@ -329,7 +362,9 @@ namespace TNBCY
                     }
                 }
                 catch (System.Exception) { }
+                ulong tLb = Time.GetTicksUsec();
                 try { FxLocationBox(s, idx, side); } catch (System.Exception ex) { GD.PrintErr("Location box: " + ex.Message); }
+                StartTimerAuto.Acc("sig: location boxes", tLb);
             }
         }
 
