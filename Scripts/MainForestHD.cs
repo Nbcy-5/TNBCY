@@ -19,7 +19,10 @@ namespace TNBCY
     //   - the .glb files are requested in the background as soon as the scenery is scheduled, and turned into meshes one per frame
     //   - the replacement of trees, shrubs, hedges, tufts and the grass build are "jobs" that give the frame back every few hundred instances
     //   - the new MultiMeshes of every 450 m patch are created nearest to the camera first, so the ground around the train is done first
+    //   - the old batches are taken away a few per frame (FstDropSliced), not all in one frame
     // Models, scales, tints, view distances and numbers of instances are exactly the same as before.
+    //
+    // Timing: the slowest forest step of 30 ms or more is kept in fstWorstName / fstWorstMs and shown on the scenery status line (MainScnStatus.cs).
     //
     // Lazy patches (MainLazyForest.cs): FstSpawnSliced keeps the numbers of every 450 m patch and the nodes of a patch are only made while the camera is near it.
     public partial class Main
@@ -34,6 +37,8 @@ namespace TNBCY
         const bool FstKeepPalms = true;
         const float FstTreeRange = 1300f, FstBushRange = 600f, FstSmallRange = 170f, FstTallRange = 240f;
         const float FstFrameMs = 3f;               // time given to the sliced jobs in every frame
+        const float FstSlowMs = 30f;               // a step this long is worth showing
+        const int FstDropPerStep = 8;              // old batches removed before the frame is checked again
 
         static readonly FstDef[] FstTreeDefs = {
             FstD("forest_summer_027__trees1", 14f, 22f), FstD("forest_summer_106__tress", 6f, 9f), FstD("forest_summer_109__trees1", 10f, 16f),
@@ -64,6 +69,7 @@ namespace TNBCY
         readonly Dictionary<long, int[]> fstSets = new Dictionary<long, int[]>();
         readonly Queue<IEnumerator<int>> fstQueue = new Queue<IEnumerator<int>>();
         readonly HashSet<string> fstRequested = new HashSet<string>();
+        string fstWorstName = ""; double fstWorstMs;
 
         // ------------------------------------------------------------------ scheduling
         void FstSchedule()
@@ -92,7 +98,7 @@ namespace TNBCY
                     // the models load in the background from the start (one mesh per frame); the swap starts as soon as they and the old scenery are there
                     if (scTree != null && scBush != null && fstLoadIdx >= FstTotalDefs()) { fstReady = true; FstFinishLoad(); }
                 }
-                else if (!fstDone) FstPass();
+                else if (!fstDone) { var sw = System.Diagnostics.Stopwatch.StartNew(); FstPass(); FstTime("pass", sw); }
             }
             catch (System.Exception ex) { GD.PrintErr("Forest HD: " + ex.Message); }
             if (fstTries < 260 && !fstDone) FstWait();
@@ -111,20 +117,42 @@ namespace TNBCY
 
         void FstEnqueue(IEnumerable<int> job) { fstQueue.Enqueue(job.GetEnumerator()); FstArmFrame(); }
 
+        // keeps the slowest step for the status line
+        void FstTime(string name, System.Diagnostics.Stopwatch sw)
+        {
+            double ms = sw.Elapsed.TotalMilliseconds;
+            if (ms < FstSlowMs || ms <= fstWorstMs) return;
+            fstWorstMs = ms; fstWorstName = name;
+            GD.Print("Forest slow step: " + name + " " + (int)ms + " ms");
+        }
+
+        // "<FstBuildGrass>d__80" becomes "FstBuildGrass"
+        static string FstJobName(object job)
+        {
+            string n = job.GetType().Name; int a = n.IndexOf('<'), b = n.IndexOf('>');
+            return a >= 0 && b > a + 1 ? n.Substring(a + 1, b - a - 1) : n;
+        }
+
         void FstOnFrame()
         {
             if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+            var part = System.Diagnostics.Stopwatch.StartNew();
             try { LfTick(); } catch (System.Exception ex) { GD.PrintErr("Lazy forest: " + ex.Message); }      // builds / frees the nodes of the lazy patches (MainLazyForest.cs)
+            FstTime("patches", part);
             if (!fstReady && !fstDone && fstScheduled && fstLoadIdx < FstTotalDefs())
             {
+                part.Restart();
                 try { FstLoadSome(1); } catch (System.Exception ex) { GD.PrintErr("Forest load: " + ex.Message); }
+                FstTime("load", part);
             }
             if (fstQueue.Count == 0) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (fstQueue.Count > 0 && sw.Elapsed.TotalMilliseconds < FstFrameMs)
             {
                 var it = fstQueue.Peek(); bool more = false;
+                part.Restart();
                 try { more = it.MoveNext(); } catch (System.Exception ex) { GD.PrintErr("Forest job: " + ex.Message); }
+                FstTime(FstJobName(it), part);
                 if (!more) fstQueue.Dequeue();
             }
         }
@@ -317,6 +345,18 @@ namespace TNBCY
             }
         }
 
+        // takes the replaced batches away a few at a time
+        IEnumerable<int> FstDropSliced(List<MultiMeshInstance3D> olds)
+        {
+            int n = 0;
+            foreach (var old in olds)
+            {
+                if (!GodotObject.IsInstanceValid(old)) continue;
+                ScDrop(old);
+                if (++n % FstDropPerStep == 0) yield return 0;
+            }
+        }
+
         void FstMark(int before, List<Node> keep)
         {
             int cnt = GetChildCount();
@@ -425,7 +465,7 @@ namespace TNBCY
                 }
             }
             foreach (var w in FstSpawnSliced(cells, fstTree, FstTreeRange, null)) yield return w;
-            foreach (var old in olds) if (GodotObject.IsInstanceValid(old)) ScDrop(old);
+            foreach (var w in FstDropSliced(olds)) yield return w;
             GD.Print("Forest HD: " + kept + " trees planted, " + dropped + " left out (too close to the track)");
         }
 
@@ -471,7 +511,7 @@ namespace TNBCY
                 }
             }
             foreach (var w in FstSpawnSliced(cells, fstBush, FstBushRange, null)) yield return w;
-            foreach (var old in olds) if (GodotObject.IsInstanceValid(old)) ScDrop(old);
+            foreach (var w in FstDropSliced(olds)) yield return w;
         }
 
         IEnumerable<int> FstReplaceHedges(List<MultiMeshInstance3D> olds, Dictionary<long, List<Vector3>> grid)
@@ -493,7 +533,7 @@ namespace TNBCY
                 }
             }
             foreach (var w in FstSpawnSliced(cells, fstBush, FstBushRange, null)) yield return w;
-            foreach (var old in olds) if (GodotObject.IsInstanceValid(old)) ScDrop(old);
+            foreach (var w in FstDropSliced(olds)) yield return w;
         }
 
         // wild grass tufts of MainBushes.cs become grasses of the pack
@@ -513,7 +553,7 @@ namespace TNBCY
                 }
             }
             foreach (var w in FstSpawnSliced(cells, fstTall, FstTallRange, null)) yield return w;
-            foreach (var old in olds) if (GodotObject.IsInstanceValid(old)) ScDrop(old);
+            foreach (var w in FstDropSliced(olds)) yield return w;
         }
 
         // ------------------------------------------------------------------ grass
@@ -570,11 +610,15 @@ namespace TNBCY
         IEnumerable<int> FstBuildGrass()
         {
             var grid = BwlTrackGrid();
+            yield return 0;
             var obs = new Dictionary<long, List<FstOb>>();
             foreach (var f in fxPlat) FstObAdd(obs, f.X, f.Z, 9f);
             foreach (var w in bwlWallPts) FstObAdd(obs, w.X, w.Z, 8f);
+            yield return 0;
             foreach (var a in BushStacks()) FstObAdd(obs, a.X, a.Z, 7f);
+            yield return 0;
             foreach (var x in BushCrossings()) FstObAdd(obs, x.X, x.Z, 22f);
+            yield return 0;
             var edges = new List<TEdge>();
             foreach (var ed in sc.Graph.Edges.Values)
                 if (ed != null && !ed.Virtual && ed.Length > 14f && !(ed.Id != null && ed.Id.StartsWith("r~", System.StringComparison.Ordinal))) edges.Add(ed);
