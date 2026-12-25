@@ -1,6 +1,6 @@
-TNBCY v5.193 / APK 237
+TNBCY v5.194 / APK 238
 
-- Level crossing near Moula Ali: the north town road crosses only the two Malkajgiri lines, not the Moula Ali mains.
-- Gates close and lights flash while a train is near; cars, autos and bikes wait on both sides.
-- The same street (road, lamps, poles, fences, houses) continues on the other side of the Malkajgiri lines.
-- Not built or run yet. Look for "Malkajgiri level crossing built" in the output.
+- Malkajgiri town around the raised station: streets, houses, flats and a bazaar of shops.
+- Industrial area on the south side with blue roof godowns, small factories and trucks.
+- Forest around the town and along the slope.
+- Not built or run yet. Look for "Malkajgiri town built" in the output.
