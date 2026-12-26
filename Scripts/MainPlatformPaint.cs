@@ -1,5 +1,6 @@
 using Godot;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace TNBCY
 {
@@ -8,6 +9,7 @@ namespace TNBCY
     //    side by side (never on top of each other): white lip, red tiles, yellow studded band, grey paving, red wall below.
     //    The tile and stud patterns fade out with distance, so they do not shimmer.
     //  - The small black water pipe is replaced by blue and white posts, a blue pipe on top and a hose at every post.
+    // The repaint is done in small steps: after about 6 ms of work it waits for the next frame, so it causes no long freeze.
     public partial class BushAuto
     {
         public override void _Notification(int what)
@@ -51,15 +53,37 @@ void fragment() {
 }";
 
         bool pntDone;
+        ulong pntT0;
 
         internal void PntTick()
         {
             if (pntDone || !secDone) return;
             pntDone = true;
-            FxInit();
-            PntEdges();
-            PntPipes();
-            RefreshVisibilityAnchors();
+            PntRun();
+        }
+
+        async void PntRun()
+        {
+            try
+            {
+                pntT0 = Time.GetTicksUsec();
+                FxInit();
+                if (!await PntEdges()) return;
+                if (!await PntPipes()) return;
+                if (!await PntPause()) return;
+                RefreshVisibilityAnchors();
+            }
+            catch (System.Exception ex) { GD.PrintErr("Platform paint: " + ex.Message); }
+        }
+
+        // waits for the next frame when this one has had enough work; false = the drive was left, so stop
+        async Task<bool> PntPause()
+        {
+            if (Time.GetTicksUsec() - pntT0 < 6000) return true;
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return false;
+            pntT0 = Time.GetTicksUsec();
+            return true;
         }
 
         // A box between two sideways offsets (x0..x1) and two heights, in the frame of q at o.
@@ -71,7 +95,7 @@ void fragment() {
             F(2, 3, 7, 6, q.Y); F(0, 1, 5, 4, -q.Y); F(1, 3, 7, 5, q.X); F(0, 2, 6, 4, -q.X); F(4, 5, 7, 6, q.Z); F(0, 1, 3, 2, -q.Z);
         }
 
-        void PntEdges()
+        async Task<bool> PntEdges()
         {
             var chunks = new Dictionary<int, SurfaceTool>();
             SurfaceTool At(Vector3 p)
@@ -87,6 +111,7 @@ void fragment() {
             int n = Mathf.Min(secRed.Count, secTac.Count);
             for (int i = 0; i < n; i++)
             {
+                if (!await PntPause()) return false;
                 var t = secRed[i];
                 Basis q = t.Basis.Orthonormalized(); float len = t.Basis.Z.Length();
                 float inward = (secTac[i].Origin - t.Origin).Dot(q.X) > 0f ? 1f : -1f;
@@ -100,8 +125,10 @@ void fragment() {
                 PntBox(st, f, o, -.04f, 0f, -1.0f, -.16f, len, wall);
             }
             // grey paving, cut back where an edge strip now lies
-            foreach (var t in secTopL)
+            for (int k = 0; k < secTopL.Count; k++)
             {
+                if (!await PntPause()) return false;
+                var t = secTopL[k];
                 Basis q = t.Basis.Orthonormalized(); float w = t.Basis.X.Length(), len = t.Basis.Z.Length();
                 float lift = q.Y.Y > .9999f ? .055f : .04f, x0 = -w * .5f, x1 = w * .5f;
                 for (int side = -1; side <= 1; side += 2)
@@ -113,25 +140,28 @@ void fragment() {
                 if (x1 - x0 > .05f) PntBox(At(t.Origin), q, t.Origin, x0, x1, -.04f, .02f, len, grey);
             }
 
+            // the new strips are added first and the old layers hidden straight after, so no platform is ever left bare
+            var mat = new ShaderMaterial { Shader = new Shader { Code = PntShader } };
+            foreach (var st in chunks.Values)
+            {
+                if (!await PntPause()) return false;
+                var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat }; AddChild(mi); Far(mi, 2000f);
+            }
+            if (!await PntPause()) return false;
             var keys = new HashSet<Vector3I>();
             foreach (var list in new[] { secTopL, secCop, secRed, secTac })
                 foreach (var t in list) keys.Add(Fob2Key(t.Origin));
             if (keys.Count > 0) Fob2Hide(this, keys);
-
-            var mat = new ShaderMaterial { Shader = new Shader { Code = PntShader } };
-            foreach (var st in chunks.Values)
-            {
-                var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat }; AddChild(mi); Far(mi, 2000f);
-            }
+            return true;
         }
 
         // Same stations and line as BuildWaterPipes (MainWorld.cs): between the two main lines.
-        void PntPipes()
+        async Task<bool> PntPipes()
         {
             Color blue = new Color(.10f, .36f, .68f), white = new Color(.90f, .91f, .90f), hose = new Color(.10f, .14f, .28f);
             var oldKeys = new HashSet<Vector3I>();
             bool any = false;
-            foreach (var stn in sc.Graph.Stations)
+            foreach (var stn in new List<TStation>(sc.Graph.Stations))
             {
                 if (stn.Edge.Id.Length == 0 || stn.Edge.Id[0] != 'd') continue;
                 if (!(stn.Name.StartsWith("Sec") || stn.Name.StartsWith("Char") || stn.Name.StartsWith("Ghat"))) continue;
@@ -149,6 +179,7 @@ void fragment() {
 
                 for (float c0 = lo; c0 < hi - 1f; c0 += 99f)
                 {
+                    if (!await PntPause()) return false;
                     float c1 = Mathf.Min(c0 + 99f, hi);
                     var frame = new SurfaceTool(); frame.Begin(Mesh.PrimitiveType.Triangles);
                     var fine = new SurfaceTool(); fine.Begin(Mesh.PrimitiveType.Triangles);
@@ -173,16 +204,27 @@ void fragment() {
                     var m2 = new MeshInstance3D { Mesh = fine.Commit(), MaterialOverride = fxVert }; AddChild(m2); Far(m2, 150f);
                 }
             }
-            if (!any) return;
+            if (!any) return true;
+            if (!await PntPause()) return false;
             if (oldKeys.Count > 0) Fob2Hide(this, oldKeys);
-            PntHideOldTube(this);
+            return await PntHideOldTube();
         }
 
-        void PntHideOldTube(Node n)
+        // hides the old black pipe: looks through every object, a few at a time
+        async Task<bool> PntHideOldTube()
         {
-            if (n is MeshInstance3D mi && mi.MaterialOverride is StandardMaterial3D s && s.AlbedoColor.IsEqualApprox(new Color(.08f, .09f, .12f)))
-                mi.Visible = false;
-            foreach (Node ch in n.GetChildren()) PntHideOldTube(ch);
+            var todo = new Stack<Node>(); todo.Push(this);
+            var old = new Color(.08f, .09f, .12f);
+            int seen = 0;
+            while (todo.Count > 0)
+            {
+                if ((++seen & 63) == 0 && !await PntPause()) return false;
+                Node n = todo.Pop();
+                if (!GodotObject.IsInstanceValid(n)) continue;
+                if (n is MeshInstance3D mi && mi.MaterialOverride is StandardMaterial3D s && s.AlbedoColor.IsEqualApprox(old)) mi.Visible = false;
+                foreach (Node ch in n.GetChildren()) todo.Push(ch);
+            }
+            return true;
         }
     }
 }
