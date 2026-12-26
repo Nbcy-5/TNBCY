@@ -23,6 +23,7 @@ namespace TNBCY
     // Models, scales, tints, view distances and numbers of instances are exactly the same as before.
     //
     // Timing: the slowest forest step of 30 ms or more is kept in fstWorstName / fstWorstMs and shown on the scenery status line (MainScnStatus.cs).
+    // For the grass build the name also says which part it was (fstGrassPart).
     //
     // Lazy patches (MainLazyForest.cs): FstSpawnSliced keeps the numbers of every 450 m patch and the nodes of a patch are only made while the camera is near it.
     public partial class Main
@@ -69,7 +70,7 @@ namespace TNBCY
         readonly Dictionary<long, int[]> fstSets = new Dictionary<long, int[]>();
         readonly Queue<IEnumerator<int>> fstQueue = new Queue<IEnumerator<int>>();
         readonly HashSet<string> fstRequested = new HashSet<string>();
-        string fstWorstName = ""; double fstWorstMs;
+        string fstWorstName = "", fstGrassPart = ""; double fstWorstMs;
 
         // ------------------------------------------------------------------ scheduling
         void FstSchedule()
@@ -152,7 +153,8 @@ namespace TNBCY
                 var it = fstQueue.Peek(); bool more = false;
                 part.Restart();
                 try { more = it.MoveNext(); } catch (System.Exception ex) { GD.PrintErr("Forest job: " + ex.Message); }
-                FstTime(FstJobName(it), part);
+                string job = FstJobName(it);
+                FstTime(job == "FstBuildGrass" ? "grass " + fstGrassPart : job, part);
                 if (!more) fstQueue.Dequeue();
             }
         }
@@ -609,20 +611,26 @@ namespace TNBCY
 
         IEnumerable<int> FstBuildGrass()
         {
+            fstGrassPart = "track grid";
             var grid = BwlTrackGrid();
             yield return 0;
+            fstGrassPart = "platforms and walls";
             var obs = new Dictionary<long, List<FstOb>>();
             foreach (var f in fxPlat) FstObAdd(obs, f.X, f.Z, 9f);
             foreach (var w in bwlWallPts) FstObAdd(obs, w.X, w.Z, 8f);
             yield return 0;
+            fstGrassPart = "yard stacks";
             foreach (var a in BushStacks()) FstObAdd(obs, a.X, a.Z, 7f);
             yield return 0;
+            fstGrassPart = "crossings";
             foreach (var x in BushCrossings()) FstObAdd(obs, x.X, x.Z, 22f);
             yield return 0;
+            fstGrassPart = "track list";
             var edges = new List<TEdge>();
             foreach (var ed in sc.Graph.Edges.Values)
                 if (ed != null && !ed.Virtual && ed.Length > 14f && !(ed.Id != null && ed.Id.StartsWith("r~", System.StringComparison.Ordinal))) edges.Add(ed);
             yield return 0;
+            fstGrassPart = "placing";
             var small = new Dictionary<long, List<FstG>[]>(); var tall = new Dictionary<long, List<FstG>[]>();
             var rng = new RandomNumberGenerator { Seed = 7120 };
             int nSmall = 0, nTall = 0, ys = 0;
@@ -665,8 +673,11 @@ namespace TNBCY
                     if ((++ys & 15) == 0) yield return 0;
                 }
             }
+            fstGrassPart = "weed patches";
             foreach (var w in FstSpawnSliced(small, fstSmall, FstSmallRange, fstGrassNodes)) yield return w;
+            fstGrassPart = "tall patches";
             foreach (var w in FstSpawnSliced(tall, fstTall, FstTallRange, fstGrassNodes)) yield return w;
+            fstGrassPart = "anchors";
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Forest anchors: " + ex.Message); }
             GD.Print("Forest HD grass: " + nSmall + " weeds on the track bed, " + nTall + " clumps beside the tracks");
         }
