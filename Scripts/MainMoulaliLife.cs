@@ -179,7 +179,8 @@ namespace TNBCY
             GD.Print("Moula Ali: " + n + " real street trees planted");
         }
 
-        // takes the palms and any other old plant (the ones the Forest HD swap has not replaced) off the roads, by shrinking them to nothing (the same mark the swap already skips)
+        // takes the palms and any other old plant (the ones the Forest HD swap has not replaced) off the roads, by shrinking them to nothing (the same mark the swap already skips).
+        // It pauses by time (after about 3 ms of work), also while it is only skipping other objects, so it causes no long freeze.
         IEnumerable<int> MtClearJob()
         {
             var meshes = new List<Mesh>();
@@ -188,8 +189,10 @@ namespace TNBCY
             if (natMesh != null) foreach (var m in natMesh) meshes.Add(m);
             if (bshMesh != null) foreach (var m in bshMesh) meshes.Add(m);
             var kids = GetChildren(); int step = 0, gone = 0;
+            ulong t0 = Time.GetTicksUsec();
             for (int k = 0; k < kids.Count; k++)
             {
+                if ((k & 31) == 0 && Time.GetTicksUsec() - t0 > 3000) { yield return 0; t0 = Time.GetTicksUsec(); }
                 var mi = kids[k] as MultiMeshInstance3D;
                 if (mi == null || !GodotObject.IsInstanceValid(mi) || mi.Multimesh == null || mi.Multimesh.Mesh == null) continue;
                 if (!meshes.Contains(mi.Multimesh.Mesh)) continue;
@@ -197,12 +200,15 @@ namespace TNBCY
                 int cnt = mm.InstanceCount;
                 for (int i = 0; i < cnt; i++)
                 {
+                    if ((++step & 63) == 0 && Time.GetTicksUsec() - t0 > 3000)
+                    {
+                        yield return 0; t0 = Time.GetTicksUsec();
+                        if (!GodotObject.IsInstanceValid(mi)) break;
+                    }
                     Transform3D t = mm.GetInstanceTransform(i);
                     if (t.Basis.Y.LengthSquared() < .0001f) continue;
                     Vector3 o = t.Origin;
                     if (MtOnRoad(o.X, o.Z)) { mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.Zero), o)); gone++; }
-                    if ((++step & 1023) == 0) yield return 0;
-                    if (!GodotObject.IsInstanceValid(mi)) break;
                 }
             }
             if (gone > 0) GD.Print("Moula Ali: " + gone + " plants taken off the roads");
