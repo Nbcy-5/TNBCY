@@ -68,7 +68,7 @@ namespace TNBCY
             scLeafMat = leaf;
             onceDone = true;
 
-            // the old detail passes are replaced by the two short steps below (grass and stones only)
+            // the old detail passes are replaced by the short steps below (grass and stones only)
             sg4Scheduled = true; sg5Scheduled = true; sg6Scheduled = true; sg6Done = true;
             try { oncePalmTask = System.Threading.Tasks.Task.Run(() => OncePalmAtlas()); }
             catch (System.Exception ex) { GD.PrintErr("Palm atlas not started: " + ex.Message); }
@@ -83,15 +83,26 @@ namespace TNBCY
             return d;
         }
 
-        // grass, weeds, flowers and stones of MainScenery4.cs
+        // grass, weeds and flowers of MainScenery4.cs. The stones follow in their own step, so the two are not built in one long frame.
         void OnceGrass()
         {
             if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+            ulong t = Time.GetTicksUsec();
             try { Sg4Grass(); } catch (System.Exception ex) { GD.PrintErr("Grass v5.104: " + ex.Message); }
+            StartTimerAuto.Acc("scenery: grass", t);
+            GetTree().CreateTimer(.15).Timeout += OnceStones;
+        }
+
+        // the stones of MainScenery4.cs
+        void OnceStones()
+        {
+            if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+            ulong t = Time.GetTicksUsec();
             try { Sg4Stones(); } catch (System.Exception ex) { GD.PrintErr("Stones: " + ex.Message); }
             sg4Done = true;
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Anchors: " + ex.Message); }
-            GetTree().CreateTimer(.5).Timeout += OnceMeadow;
+            StartTimerAuto.Acc("scenery: stones", t);
+            GetTree().CreateTimer(.35).Timeout += OnceMeadow;
         }
 
         // the palm leaf picture and the meadow grass of MainScenery5.cs
@@ -99,6 +110,7 @@ namespace TNBCY
         {
             if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
             if (oncePalmTask != null && !oncePalmTask.IsCompleted && ++onceGrassTries < 100) { GetTree().CreateTimer(.2).Timeout += OnceMeadow; return; }
+            ulong t = Time.GetTicksUsec();
             try
             {
                 if (oncePalmTask != null && oncePalmTask.IsCompleted && !oncePalmTask.IsFaulted)
@@ -112,6 +124,7 @@ namespace TNBCY
             try { Sg5Grass(); } catch (System.Exception ex) { GD.PrintErr("Grass v5.109: " + ex.Message); }
             sg5Done = true;
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Anchors: " + ex.Message); }
+            StartTimerAuto.Acc("scenery: meadow grass", t);
         }
 
         // starts the Forest HD swap as soon as its models are loaded (MainFeed.cs then runs it)
