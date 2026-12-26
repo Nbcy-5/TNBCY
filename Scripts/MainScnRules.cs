@@ -12,13 +12,14 @@ namespace TNBCY
     //     within 70 m of the train) light the road. The lamps are placed by SecOldBuild and by the streets below, through ScnSpawnLamps.
     // SCENERY RULE (SCENERY_RULES.txt): only beside the tracks and in the building areas along them, never over the empty ground.
     // Started by BushAuto (ScnTick, twice a second). Every step is inside try / catch.
+    // The streets are built in small steps: after about 6 ms of work the build waits for the next frame, so it causes no long freeze while driving.
     //
     // v5.163 / APK 207: the streets use the same flat, non-overlapping road strips as the old service road (SoBandO / SoBandK / SoRoadY of MainSecOldWalls.cs): the lines are no longer laid on top of the
     // asphalt (they flickered far away), the road lies 7 cm above the ground, and it has dusty edges and worn wheel tracks.
     public partial class Main
     {
         Dictionary<long, List<Vector3>> scnGrid; object scnGridGraph;
-        bool scnStreetsDone, scnFenceFiltered; object scnStreetGraph; int scnWait, scnFWait, scnAddedSo, scnAddedBs;
+        bool scnStreetsDone, scnStreetsBuilding, scnFenceFiltered; object scnStreetGraph; int scnWait, scnFWait, scnAddedSo, scnAddedBs;
         readonly List<Node> scnNodes = new List<Node>();
         readonly List<Vector3> scnLampsSo = new List<Vector3>(), scnLampsBs = new List<Vector3>();
         object scnLampScenario;
@@ -152,7 +153,7 @@ namespace TNBCY
         internal void ScnTick()
         {
             if (sc == null || sc.Graph == null) return;
-            if (scnStreetGraph != null && !ReferenceEquals(scnStreetGraph, sc.Graph)) ScnClear();
+            if (!scnStreetsBuilding && scnStreetGraph != null && !ReferenceEquals(scnStreetGraph, sc.Graph)) ScnClear();
             try { ScnLampRegistry(); } catch (System.Exception ex) { ScnErr("lamps", ex); }
             if (!sfDone) scnFWait = 0;
             else if (!scnFenceFiltered && ++scnFWait >= 4)
@@ -160,11 +161,22 @@ namespace TNBCY
                 scnFenceFiltered = true;
                 try { ScnFilterFences(); } catch (System.Exception ex) { ScnErr("fence filter", ex); }
             }
-            if (scnStreetsDone || tsbOff || tsbGraph == null) return;
+            if (scnStreetsDone || scnStreetsBuilding || tsbOff || tsbGraph == null) return;
             if (!secDone || sbmEdgeId != "d0" || !bwlBuilt || !bwlPlanted || !soDone || !sfDone || !(embReady || embGiveUp)) return;
             if (++scnWait < 10) return;
-            scnStreetsDone = true; scnStreetGraph = sc.Graph;
-            try { ScnStreetsBuild(); } catch (System.Exception ex) { ScnErr("build", ex); }
+            ScnStreetsRun();
+        }
+
+        // scnStreetsDone is set only when the build has ended, so the steps that wait for the streets (the road) still start after them
+        async void ScnStreetsRun()
+        {
+            scnStreetsBuilding = true; scnStreetGraph = sc.Graph;
+            var graph = sc.Graph;
+            try { await ScnStreetsBuild(); } catch (System.Exception ex) { ScnErr("build", ex); }
+            if (!GodotObject.IsInstanceValid(this)) return;
+            scnStreetsBuilding = false;
+            if (sc != null && ReferenceEquals(graph, sc.Graph)) scnStreetsDone = true;
+            else ScnClear();
         }
 
         void ScnClear()
@@ -239,29 +251,47 @@ namespace TNBCY
             return false;
         }
 
-        void ScnStreetsBuild()
+        async System.Threading.Tasks.Task ScnStreetsBuild()
         {
+            var graph = sc.Graph;
             TStation stn = null;
-            foreach (var st in sc.Graph.Stations)
+            foreach (var st in graph.Stations)
                 if (st != null && st.Edge != null && !st.Edge.Virtual && RTIsSec(st) && st.Edge.Id == "d0") { stn = st; break; }
             if (stn == null) return;
+
+            ulong t0 = Time.GetTicksUsec();
+            // waits for the next frame when this one has had enough work; false = the drive was left, so stop
+            async System.Threading.Tasks.Task<bool> Pause()
+            {
+                if (Time.GetTicksUsec() - t0 < 6000) return true;
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (!GodotObject.IsInstanceValid(this) || !IsInsideTree() || sc == null || !ReferenceEquals(graph, sc.Graph)) return false;
+                t0 = Time.GetTicksUsec();
+                return true;
+            }
+
             float lo, b0, b1; SbmPlan(stn, out lo, out b0, out b1);
             TEdge e = stn.Edge; float sm0 = stn.Side == "L" ? -1f : 1f;
-            var rc = new RouteCentre(sc.Graph);
+            var rc = new RouteCentre(graph);
+            if (!await Pause()) return;
             float sB1 = SfRouteS(rc, e.PosAt(Mathf.Min(b1, e.Length)));
             float len = TsbEndS - sB1 - 20f;                       // up to the km 2.5 post, where the buildings end
             if (len < 100f) return;
+            if (!await Pause()) return;
             var path = BwlWalk(e, Mathf.Min(b1 + 20f, e.Length), len, true);
             int n = path.Count; if (n < 4) return;
 
             if (scnRoadMat == null) scnRoadMat = new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = .93f, Metallic = 0f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             var rng = new RandomNumberGenerator { Seed = 5154 };
             var xings = BushCrossings();
-            int before = GetChildCount();
 
             // sideways extent of the tracks at every point, smoothed over +-4 points, so the road keeps an even distance from the outermost track
             var rawMax = new float[n]; var rawMin = new float[n]; var maxA = new float[n]; var minA = new float[n];
-            for (int k = 0; k < n; k++) { Vector3 d = path[k].D; ScnExtent(path[k].P, d, Right(d), out rawMin[k], out rawMax[k]); }
+            for (int k = 0; k < n; k++)
+            {
+                if (!await Pause()) return;
+                Vector3 d = path[k].D; ScnExtent(path[k].P, d, Right(d), out rawMin[k], out rawMax[k]);
+            }
             for (int k = 0; k < n; k++)
             {
                 float mx = 0f, mn = 0f;
@@ -277,6 +307,7 @@ namespace TNBCY
                 var ok = new bool[n]; var aw = new Vector3[n]; var rf = new float[n];
                 for (int k = 0; k < n; k++)
                 {
+                    if (!await Pause()) return;
                     Vector3 d = path[k].D, r0 = Right(d);
                     aw[k] = side == 0 ? r0 : -r0;
                     rf[k] = (side == 0 ? maxA[k] : -minA[k]) + 8.2f;          // the road lies from rf + 3.2 to rf + 9.2 m out of the outermost track
@@ -297,13 +328,14 @@ namespace TNBCY
                     if ((path[k].P - path[k + 1].P).Length() > 12.5f) continue;
                     if (rst == null) { rst = new SurfaceTool(); rst.Begin(Mesh.PrimitiveType.Triangles); rseg = 0; }
                     BsRoadSeg(rst, path[k].P, aw[k], rf[k], path[k + 1].P, aw[k + 1], rf[k + 1], rng); roadSegs++;
-                    if (++rseg >= 40) { BsFlush(rst); rst = null; }
+                    if (++rseg >= 40) { BsFlush(rst); rst = null; if (!await Pause()) return; }
                 }
                 if (rst != null) BsFlush(rst);
 
                 for (int k = 0; k < n; k++)
                 {
                     if (!ok[k]) continue;
+                    if (!await Pause()) return;
                     Vector3 ax = aw[k];
                     var bs = new Basis(ax, Vector3.Up, ax.Cross(Vector3.Up).Normalized());
                     if (k % 3 == 0)       // a street lamp every 30 m
@@ -333,6 +365,8 @@ namespace TNBCY
                     }
                 }
             }
+            if (!await Pause()) return;
+            int before = GetChildCount();
             ScnSpawnLamps(lamps, scnLampsBs);
             for (int i = before; i < GetChildCount(); i++) { var ch = GetChild(i); if (!scnNodes.Contains(ch)) scnNodes.Add(ch); }
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { ScnErr("anchors", ex); }
