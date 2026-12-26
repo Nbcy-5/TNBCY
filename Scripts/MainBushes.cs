@@ -27,6 +27,7 @@ namespace TNBCY
         bool bshDone; int bshWait, bshEmbWait; object bshGraph;
         ArrayMesh[] bshMesh; StandardMaterial3D bshMat;
         readonly List<Node> bshNodes = new List<Node>();
+        List<Vector3> bshStackCache; object bshStackGraph;      // result of BushStacks, so that the scene is searched only once
 
         static readonly Vector3[] BshOct = { new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, -1, 0), new Vector3(0, 0, 1), new Vector3(0, 0, -1) };
         static readonly int[,] BshFaces = { { 0, 2, 4 }, { 4, 2, 1 }, { 1, 2, 5 }, { 5, 2, 0 }, { 4, 3, 0 }, { 1, 3, 4 }, { 5, 3, 1 }, { 0, 3, 5 } };
@@ -279,8 +280,11 @@ namespace TNBCY
         }
 
         // Rusted-rail and sleeper stacks of MainYardClutter.cs.
+        // Searching the whole scene took about 70 ms per call, and several builders call this. The stacks are all placed in one go and do not move,
+        // so the first result that finds any is kept for this route.
         List<Vector3> BushStacks()
         {
+            if (bshStackCache != null && sc != null && ReferenceEquals(bshStackGraph, sc.Graph)) return new List<Vector3>(bshStackCache);
             var res = new List<Vector3>();
             try
             {
@@ -295,6 +299,7 @@ namespace TNBCY
                     int cnt = mmi.Multimesh.InstanceCount;
                     for (int i = 0; i < cnt; i++) { Vector3 o = (mmi.GlobalTransform * mmi.Multimesh.GetInstanceTransform(i)).Origin; o.Y = 0f; res.Add(o); }
                 }
+                if (res.Count > 0 && sc != null) { bshStackCache = new List<Vector3>(res); bshStackGraph = sc.Graph; }
             }
             catch (System.Exception ex) { GD.PrintErr("Bush stacks: " + ex.Message); }
             return res;
