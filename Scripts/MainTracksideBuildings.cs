@@ -9,6 +9,8 @@ namespace TNBCY
     //    and keeps away from the station building, foot over bridge, level crossings, yard stacks, hoardings and other buildings.
     //  - Art (paint, textures, taller blocks, trees, poles, compound walls) is made in code, see TracksideArt.cs.
     //  - Everything is drawn in batches (MultiMesh per TsbCell metres) and hidden with distance.
+    //  - The model files are read in the background and turned into meshes one per call (TsbLoadStep), so that they do not all
+    //    load in one frame. The placing itself (TsbBuild) still runs in one go.
     // Called from BushAuto twice a second.
     public partial class Main
     {
@@ -19,12 +21,14 @@ namespace TNBCY
         const float TsbCell = 350f, TsbFarPad = 110f;
         static readonly string[] TsbFiles = { "01_Trackside_Telangana_House", "02_Railway_Staff_Quarters", "03_Dense_Indian_Residential_Building",
             "04_Trackside_Indian_Shops", "05_Old_Indian_Mixed_Use_Building" };
+        const int TsbBlocks = 4;                           // taller blocks made in code (TracksideArt.cs)
         sealed class TsbModel { public ArrayMesh Mesh; public float HalfW, HalfD; public bool Shop; }
         // wall paints, sun faded
         static readonly Color[] TsbPaint = { new Color(.84f, .77f, .62f), new Color(.80f, .61f, .50f), new Color(.62f, .72f, .73f), new Color(.80f, .67f, .40f),
             new Color(.68f, .74f, .57f), new Color(.86f, .83f, .75f), new Color(.72f, .48f, .38f), new Color(.78f, .71f, .72f) };
 
         TsbModel[] tsbModels; object tsbGraph; int tsbWait; bool tsbOff;
+        List<TsbModel> tsbLoading; int tsbStep;
         readonly List<Node> tsbNodes = new List<Node>();
 
         internal void TsbTick()
@@ -32,6 +36,13 @@ namespace TNBCY
             if (tsbOff || sc == null || sc.Graph == null || !secDone) return;
             if (ReferenceEquals(tsbGraph, sc.Graph)) return;
             tsbWait++;
+            // the models load while the steps below are still waiting, one per call
+            if (tsbModels == null)
+            {
+                try { TsbLoadStep(); }
+                catch (System.Exception ex) { tsbOff = true; GD.PrintErr("Trackside buildings: " + ex.Message); }
+                return;
+            }
             // walls, hoardings and the two older building blocks come first (but never wait for ever)
             if (!(bwlPlanted && hrdPlaced && hrbDone) && tsbWait < 180) return;
             tsbGraph = sc.Graph;
@@ -39,33 +50,52 @@ namespace TNBCY
             {
                 foreach (var n in tsbNodes) if (n != null && GodotObject.IsInstanceValid(n)) n.QueueFree();
                 tsbNodes.Clear();
-                if (tsbModels == null) TsbLoad();
                 TsbBuild();
             }
             catch (System.Exception ex) { tsbOff = true; GD.PrintErr("Trackside buildings: " + ex.Message); }
         }
 
-        void TsbLoad()
+        // the first call asks for all files in the background; every later call makes at most one mesh
+        void TsbLoadStep()
         {
-            var list = new List<TsbModel>();
-            foreach (var f in TsbFiles)
+            if (tsbLoading == null)
             {
+                tsbLoading = new List<TsbModel>();
+                foreach (var f in TsbFiles)
+                {
+                    string p = TsbDir + f + ".glb";
+                    if (ResourceLoader.Exists(p)) ResourceLoader.LoadThreadedRequest(p);
+                }
+                return;
+            }
+            if (tsbStep < TsbFiles.Length)
+            {
+                string f = TsbFiles[tsbStep], path = TsbDir + f + ".glb";
+                bool there = ResourceLoader.Exists(path);
+                if (there && ResourceLoader.LoadThreadedGetStatus(path) == ResourceLoader.ThreadLoadStatus.InProgress) return;   // still reading: next call
+                tsbStep++;
+                if (!there) return;
                 try
                 {
-                    string path = TsbDir + f + ".glb";
-                    if (!ResourceLoader.Exists(path)) continue;
-                    var ps = GD.Load<PackedScene>(path); if (ps == null) continue;
-                    Node root = ps.Instantiate(); if (root == null) continue;
-                    try { TsbAdd(list, TsbArt.FromModel(root), f.Contains("Shops")); }
+                    var ps = ResourceLoader.LoadThreadedGet(path) as PackedScene;
+                    if (ps == null) ps = GD.Load<PackedScene>(path);
+                    if (ps == null) return;
+                    Node root = ps.Instantiate(); if (root == null) return;
+                    try { TsbAdd(tsbLoading, TsbArt.FromModel(root), f.Contains("Shops")); }
                     finally { root.Free(); }
                 }
                 catch (System.Exception ex) { GD.PrintErr("Building model " + f + ": " + ex.Message); }
+                return;
             }
-            TsbAdd(list, TsbArt.Block(0, 3, 12f, 8f), false);     // flats with balconies
-            TsbAdd(list, TsbArt.Block(1, 3, 11f, 8f), true);      // shops with homes above
-            TsbAdd(list, TsbArt.Block(2, 4, 11f, 8f), false);     // old apartments, four storeys
-            TsbAdd(list, TsbArt.Block(2, 3, 9f, 7f), false);
-            tsbModels = list.ToArray();
+            switch (tsbStep - TsbFiles.Length)
+            {
+                case 0: TsbAdd(tsbLoading, TsbArt.Block(0, 3, 12f, 8f), false); break;     // flats with balconies
+                case 1: TsbAdd(tsbLoading, TsbArt.Block(1, 3, 11f, 8f), true); break;      // shops with homes above
+                case 2: TsbAdd(tsbLoading, TsbArt.Block(2, 4, 11f, 8f), false); break;     // old apartments, four storeys
+                default: TsbAdd(tsbLoading, TsbArt.Block(2, 3, 9f, 7f), false); break;
+            }
+            tsbStep++;
+            if (tsbStep >= TsbFiles.Length + TsbBlocks) tsbModels = tsbLoading.ToArray();
         }
 
         static void TsbAdd(List<TsbModel> list, ArrayMesh am, bool shop)
