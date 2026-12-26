@@ -12,8 +12,8 @@ namespace TNBCY
         public override void _Process(double delta)
         {
             acc += delta;
-            if (acc < .1) return;
-            acc = 0;
+            bool tick = acc >= .1;
+            if (tick) acc = 0;
             try
             {
                 var tree = GetTree();
@@ -21,7 +21,9 @@ namespace TNBCY
                 var m = tree.CurrentScene as Main;
                 if (m == null && tree.Root != null)
                     foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
-                if (m != null) m.LzBgTick();
+                if (m == null) return;
+                m.LzDrain();                  // every frame
+                if (tick) m.LzBgTick();
             }
             catch (System.Exception ex) { GD.PrintErr("LzBgAuto: " + ex.Message); }
         }
@@ -61,6 +63,14 @@ namespace TNBCY
             if (!LzBgEnabled || !lzReady || cam == null || sc == null) return;
             if (!lzBgAdopted) { lzBgAdopted = true; LzBgAdopt(); FgAdopt(); }
             Vector3 c = cam.GlobalPosition;
+            // take old pieces away a few at a time, a little before LzUpdate would delete them all in one frame
+            int taken = 0;
+            foreach (var j in lzPieces)
+            {
+                if (taken >= LzRetirePerTick) break;
+                if (j.Nodes == null || (j.T != null && SlpEnabled && spPool.Count < SpMaxSets)) continue;     // sleeper sets are kept by SlpTick
+                if (StrmDist(c, j.Ctr) > LzInDist(j) + LzHyst - 50f) { LzRetire(j); taken++; }
+            }
             int running = 0;
             foreach (var s in lzBgSpecs) if (s.Job != null && !s.Job.IsCompleted) running++;
             LzBgSpec next = null; float nextD = 1e9f;
@@ -124,7 +134,7 @@ namespace TNBCY
                     var a = lzBgSpecs[i]; var group = new List<LzBgSpec> { a }; i++;
                     if (i < lzBgSpecs.Count && lzBgSpecs[i].E == a.E && lzBgSpecs[i].I0 == a.I1) { group.Add(lzBgSpecs[i]); i++; }
                     var last = group[group.Count - 1];
-                    var job = new LzPiece { Ctr = a.E.PosAt((a.S[a.I0] + a.S[last.I1]) * .5f) };
+                    var job = new LzPiece { Ctr = a.E.PosAt((a.S[a.I0] + a.S[last.I1]) * .5f), Kind = "rail" };
                     job.Make = () => FgMakeRails(group);
                     LzAddJob(job);
                 }
@@ -168,9 +178,8 @@ namespace TNBCY
             for (int t = FgRailOwnTiers; t < FarRailHalf.Length; t++)
             {
                 var wm = LzBgWiden(src, FarRailHalf[t] / .10f); if (wm == null) break;
-                var node = new MeshInstance3D { Mesh = wm, MaterialOverride = rtFarRail };
                 float begin = t == FgRailOwnTiers && group.Count > 1 ? FgGroupBegin : FarRailEdges[t];
-                AddChild(node); Lod(node, begin, FarRailEdges[t + 1]);
+                LzLod(LzNode(wm, rtFarRail), begin, FarRailEdges[t + 1]);
             }
         }
 
@@ -208,15 +217,19 @@ namespace TNBCY
         {
             var job = spec.Job; spec.Job = null;
             LzBgData d = job != null && job.IsCompletedSuccessfully ? job.Result : LzBgCompute(spec);
-            var mb = new MeshInstance3D { Mesh = LzBgMesh(d.Bed), MaterialOverride = matGravel }; AddChild(mb); Far(mb, 2600f);
-            var mr = new MeshInstance3D { Mesh = LzBgMesh(d.Rail), MaterialOverride = matRail }; AddChild(mr); Lod(mr, 0f, 140f);
-            RTAddTread(LzBgMesh(d.Tread));
+            LzFar(LzNode(LzBgMesh(d.Bed), matGravel), 2600f);
+            LzLod(LzNode(LzBgMesh(d.Rail), matRail), 0f, 140f);
+            var tm = LzBgMesh(d.Tread);       // the same as RTAddTread (MainTrackV30.cs), with reused nodes
+            if (tm.GetSurfaceCount() > 0)
+            {
+                LzLod(LzNode(tm, RTTreadMaterial()), 0f, RTTreadShineRange);
+                LzLod(LzNode(tm, RTTreadFarMaterial()), RTTreadShineRange, 140f);
+            }
             int tiers = FgFarRailGroup ? FgRailOwnTiers : FarRailHalf.Length;
             for (int t = 0; t < tiers; t++)
             {
                 var wm = LzBgWiden(d.Far, FarRailHalf[t] / .10f); if (wm == null) break;
-                var node = new MeshInstance3D { Mesh = wm, MaterialOverride = rtFarRail };
-                AddChild(node); Lod(node, FarRailEdges[t], FarRailEdges[t + 1]);
+                LzLod(LzNode(wm, rtFarRail), FarRailEdges[t], FarRailEdges[t + 1]);
             }
         }
 
@@ -245,6 +258,125 @@ namespace TNBCY
             var m = new ArrayMesh();
             if (arrays != null) m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             return m;
+        }
+
+        // ------------------------------------------------------------------ taking old track away without stalls, and reusing it
+        // Deleting many nodes in one frame is what stalls. A piece that LzUpdate takes away is now:
+        //   - rail and ballast pieces: their mesh nodes (and visibility anchors) are taken out of the scene and kept, and the next
+        //     rail or ballast piece uses them again with its new mesh. The old mesh is dropped.
+        //   - everything else (and whatever does not fit in the store): hidden, then deleted a few nodes per frame.
+        // Switch reuse off: set LzReuse to false.
+        static readonly bool LzReuse = true;
+        const int LzKeepMax = 160;             // mesh nodes kept for reuse
+        const int LzRetirePerTick = 10;        // pieces taken away per tick (ten ticks a second)
+        const int LzDrainPerFrame = 24;        // nodes deleted per frame
+
+        readonly Stack<MeshInstance3D> lzKeep = new Stack<MeshInstance3D>();
+        readonly Dictionary<MeshInstance3D, Node3D> lzKeepAnchor = new Dictionary<MeshInstance3D, Node3D>();
+        readonly Queue<Node> lzDead = new Queue<Node>();
+        bool lzKeepHooked;
+
+        void LzRetire(LzPiece j)
+        {
+            if (j.Nodes == null) return;
+            bool reuse = LzReuse && (j.Kind == "rail" || j.Kind == "gap");
+            var kept = new HashSet<Node>();
+            foreach (var n in j.Nodes)
+            {
+                try
+                {
+                    var g = n as GeometryInstance3D;
+                    if (g == null || !GodotObject.IsInstanceValid(g)) continue;
+                    Node3D a; visibilityAnchors.TryGetValue(g, out a);
+                    visibilityAnchors.Remove(g);
+                    int ix = farNodes.LastIndexOf(g);
+                    if (ix >= 0) { farNodes.RemoveAt(ix); farBase.RemoveAt(ix); }
+                    var mi = g as MeshInstance3D;
+                    if (mi != null) LzJoinForget(mi);
+                    if (!reuse || mi == null || lzKeep.Count >= LzKeepMax || mi.GetParent() != this) { g.Visible = false; continue; }
+                    if (!lzKeepHooked) { lzKeepHooked = true; TreeExiting += LzKeepFree; }
+                    mi.VisibilityParent = new NodePath();
+                    RemoveChild(mi); mi.Mesh = null; kept.Add(mi);
+                    if (a != null && GodotObject.IsInstanceValid(a) && a.GetParent() == this) { RemoveChild(a); lzKeepAnchor[mi] = a; kept.Add(a); }
+                    lzKeep.Push(mi);
+                }
+                catch (System.Exception ex) { GD.PrintErr("Lazy retire: " + ex.Message); }
+            }
+            foreach (var n in j.Nodes) if (!kept.Contains(n)) lzDead.Enqueue(n);
+            j.Nodes = null;
+        }
+
+        // the joiner (MainTrackJoin.cs) must not keep hold of a node that is going away or being used again
+        void LzJoinForget(MeshInstance3D mi)
+        {
+            foreach (var q in tjSquares.Values) q.Hidden.Remove(mi);
+            if (tjJob != null)
+                foreach (var part in tjJob.Parts)
+                    if (part.Items.Contains(mi)) { tjJob = null; break; }
+        }
+
+        // Called every frame by LzBgAuto.
+        public void LzDrain()
+        {
+            for (int i = 0; i < LzDrainPerFrame && lzDead.Count > 0; i++)
+            {
+                var n = lzDead.Dequeue();
+                if (GodotObject.IsInstanceValid(n)) n.QueueFree();
+            }
+        }
+
+        // A mesh node added to the scene: a kept one if there is one, with every setting the track uses put back to normal.
+        MeshInstance3D LzNode(Mesh mesh, Material mat)
+        {
+            var mi = lzKeep.Count > 0 ? lzKeep.Pop() : new MeshInstance3D();
+            mi.Mesh = mesh; mi.MaterialOverride = mat; mi.MaterialOverlay = null; mi.Transform = Transform3D.Identity;
+            mi.Visible = true; mi.Transparency = 0f; mi.VisibilityRangeBegin = 0f; mi.VisibilityRangeEnd = 0f;
+            AddChild(mi);
+            return mi;
+        }
+
+        // the same as AnchorVisibility (MainWorld.cs), using the node's kept anchor if it has one
+        void LzAnchor(MeshInstance3D mi)
+        {
+            Node3D a;
+            if (!lzKeepAnchor.TryGetValue(mi, out a)) { AnchorVisibility(mi); return; }
+            lzKeepAnchor.Remove(mi);
+            var bounds = mi.GetAabb();
+            if (bounds.Size.LengthSquared() < 0.0001f) { a.Free(); return; }
+            AddChild(a);
+            a.Position = ToLocal(mi.ToGlobal(bounds.GetCenter()));
+            mi.VisibilityParent = mi.GetPathTo(a);
+            visibilityAnchors[mi] = a;
+        }
+
+        // the same as Far and Lod (MainWorld.cs)
+        void LzFar(MeshInstance3D mi, float range)
+        {
+            LzAnchor(mi);
+            mi.VisibilityRangeEnd = range * visScale;
+            mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            farNodes.Add(mi); farBase.Add(range);
+        }
+
+        void LzLod(MeshInstance3D mi, float begin, float end)
+        {
+            LzAnchor(mi);
+            if (begin > 0f) mi.VisibilityRangeBegin = begin;
+            if (end > 0f) mi.VisibilityRangeEnd = end;
+            mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+
+        // kept nodes are outside the scene, so the engine does not free them when the game screen closes
+        void LzKeepFree()
+        {
+            while (lzKeep.Count > 0)
+            {
+                var mi = lzKeep.Pop();
+                if (GodotObject.IsInstanceValid(mi) && mi.GetParent() == null) mi.Free();
+            }
+            foreach (var a in lzKeepAnchor.Values)
+                if (GodotObject.IsInstanceValid(a) && a.GetParent() == null) a.Free();
+            lzKeepAnchor.Clear();
         }
 
         // Worker thread (or main thread as the fallback): numbers only, no nodes and no meshes.
