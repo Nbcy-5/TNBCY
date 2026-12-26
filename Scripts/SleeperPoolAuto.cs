@@ -73,11 +73,12 @@ namespace TNBCY
                 if (refill) lzFirst = true;              // allow the long first tick again, to fill the area around the start
             }
             Vector3 c = cam.GlobalPosition;
+            int stored = 0;
             foreach (var j in spPieces)
             {
-                if (spPool.Count >= SpMaxSets) break;
+                if (spPool.Count >= SpMaxSets || stored >= 6) break;      // a few per tick (10 a second), so no frame does them all
                 // taken a little before LzUpdate would free it (LzHyst)
-                if (j.Nodes != null && StrmDist(c, j.Ctr) > LzInDist(j) + LzHyst - 50f) SpStore(j);
+                if (j.Nodes != null && StrmDist(c, j.Ctr) > LzInDist(j) + LzHyst - 50f) { SpStore(j); stored++; }
             }
         }
 
