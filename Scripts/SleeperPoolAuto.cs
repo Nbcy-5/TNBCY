@@ -12,8 +12,8 @@ namespace TNBCY
         public override void _Process(double delta)
         {
             acc += delta;
-            if (acc < .1) return;
-            acc = 0;
+            bool tenth = acc >= .1;
+            if (tenth) acc = 0;
             try
             {
                 var tree = GetTree();
@@ -22,6 +22,8 @@ namespace TNBCY
                 if (m == null && tree.Root != null)
                     foreach (Node ch in tree.Root.GetChildren()) { m = ch as Main; if (m != null) break; }
                 if (m == null) return;
+                m.LzCatchUp(delta);              // every frame
+                if (!tenth) return;
                 m.SlpTick();
                 checkAcc += .1;
                 if (checkAcc < 1.0) return;
@@ -91,6 +93,43 @@ namespace TNBCY
                 if (spPool.Count >= SpMaxSets) break;
                 // taken a little before LzUpdate would free it (LzHyst)
                 if (j.Nodes != null && StrmDist(c, j.Ctr) > LzInDist(j) + LzHyst - 50f) SpStore(j);
+            }
+        }
+
+        // Catch-up: LzUpdate (MainTrackLazy.cs) builds for only 10 ms four times a second, which at speed on a phone falls behind, and
+        // sleepers show without rails. While pieces near the train are waiting, a little is also built in every frame.
+        // Switch off: set LzCatchUpEnabled to false.
+        static readonly bool LzCatchUpEnabled = true;
+        const float LzUrgent = 1200f;          // only pieces nearer than this are hurried
+        const ulong LzCatchUpUsec = 6000;      // per frame; at least one piece
+        readonly List<KeyValuePair<float, LzPiece>> lzUrgent = new List<KeyValuePair<float, LzPiece>>();
+        int lzUrgentAt; double lzUrgentAge;
+
+        public void LzCatchUp(double delta)
+        {
+            if (!LzCatchUpEnabled || !lzReady || cam == null || lzFirst || !lzBgAdopted || !spAdopted) return;
+            lzUrgentAge += delta;
+            if (lzUrgentAge >= .25)
+            {
+                lzUrgentAge = 0; lzUrgent.Clear(); lzUrgentAt = 0;
+                Vector3 c = cam.GlobalPosition;
+                foreach (var j in lzPieces)
+                {
+                    if (j.Nodes != null) continue;
+                    float d = StrmDist(c, j.Ctr);
+                    if (d >= LzInDist(j)) continue;
+                    if (j.Kind == "rail") d -= 100f;     // long pieces: the near end is much closer than the middle
+                    if (d < LzUrgent) lzUrgent.Add(new KeyValuePair<float, LzPiece>(d, j));
+                }
+                lzUrgent.Sort((a, b) => a.Key.CompareTo(b.Key));
+            }
+            ulong t0 = Time.GetTicksUsec();
+            while (lzUrgentAt < lzUrgent.Count)
+            {
+                var j = lzUrgent[lzUrgentAt++].Value;
+                if (j.Nodes != null) continue;
+                LzBuild(j);
+                if (Time.GetTicksUsec() - t0 >= LzCatchUpUsec) break;
             }
         }
 
