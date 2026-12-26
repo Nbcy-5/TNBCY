@@ -9,6 +9,7 @@ namespace TNBCY
     //    Waiting = it has not finished yet
     //    Nothing placed = it ran but found no free spot
     //    "Scenery ok" = none of the above.
+    //    Forest slow = the slowest forest step of 30 ms or more so far (MainForestHD.cs), shown only when there is one.
     // It starts with the build number (Updater.ApkVersion) so a screenshot shows which build is running.
     // The long landmark note (lmkNote) and metro flyover note (mfoNote) are written to the log once instead of being drawn on the screen.
     public partial class Main
@@ -43,7 +44,8 @@ namespace TNBCY
             if (failed.Count > 0) parts.Add("FAILED: " + string.Join(", ", failed));
             if (waiting.Count > 0) parts.Add("Waiting: " + string.Join(", ", waiting));
             if (empty.Count > 0) parts.Add("Nothing placed: " + string.Join(", ", empty));
-            return head + (parts.Count == 0 ? "Scenery ok" : string.Join(" | ", parts));
+            string slow = fstWorstMs > 0 ? " | Forest slow: " + fstWorstName + " " + (int)fstWorstMs + " ms" : "";
+            return head + (parts.Count == 0 ? "Scenery ok" : string.Join(" | ", parts)) + slow;
         }
     }
 }
