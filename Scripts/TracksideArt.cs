@@ -4,18 +4,25 @@ using System.Collections.Generic;
 namespace TNBCY
 {
     // v5.143: everything the trackside scenery is made of, built in code (no model or picture files).
+    // All painted, concrete, glass, wood and steel parts of a mesh are joined into ONE surface (one draw call): colour, dirt, paint flag,
+    // roughness and metal are stored in every vertex (COLOR, UV, UV2) instead of in a separate material per colour. The look is the same.
     static class TsbArt
     {
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
+        static readonly Dictionary<Material, Look> looks = new Dictionary<Material, Look>();
         static Texture2D grime, leafTex, frondTex;
+        static Material joined;
+
+        struct Look { public Color C; public float Rough, Metal, Dirt, Paint; }
 
         // wall paint: mottled, faded plaster with rain streaks and a damp, dusty foot
         const string WallCode = @"shader_type spatial;
-uniform vec3 base : source_color; uniform float rough = 0.9; uniform float metal = 0.0; uniform float dirt = 0.0; uniform float paint = 0.0;
 uniform sampler2D grime : repeat_enable, filter_linear_mipmap_anisotropic;
-varying vec3 lp; varying vec3 ln; varying vec3 wp; varying vec4 tint;
-void vertex() { lp = VERTEX; ln = NORMAL; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; tint = INSTANCE_CUSTOM; }
+varying vec3 lp; varying vec3 ln; varying vec3 wp; varying vec4 tint; varying vec3 vc; varying vec2 dp; varying vec2 rm;
+void vertex() { lp = VERTEX; ln = NORMAL; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; tint = INSTANCE_CUSTOM; vc = COLOR.rgb; dp = UV; rm = UV2; }
 void fragment() {
+    vec3 base = mix(pow((vc + vec3(0.055)) / 1.055, vec3(2.4)), vc / 12.92, step(vc, vec3(0.04045)));
+    float dirt = dp.x; float paint = dp.y;
     bool flat_top = abs(ln.y) > 0.6;
     vec2 uv = flat_top ? wp.xz : vec2(wp.x + wp.z, wp.y);
     vec3 c = mix(base, tint.rgb, paint * step(0.5, tint.a));
@@ -27,7 +34,7 @@ void fragment() {
         float foot = 1.0 - smoothstep(0.1, 0.7 + texture(grime, uv * 0.37).r, lp.y);
         c = mix(c, vec3(0.16, 0.11, 0.07), foot * dirt * 0.75);
     }
-    ALBEDO = c; ROUGHNESS = rough; METALLIC = metal;
+    ALBEDO = c; ROUGHNESS = rm.x; METALLIC = rm.y;
 }";
 
         static Texture2D Noise(FastNoiseLite n, int size)
@@ -49,7 +56,17 @@ void fragment() {
             return grime = ImageTexture.CreateFromImage(o);
         }
 
-        // a material by the name used in the building models; paint = takes the colour of each building
+        // the one material of all joined surfaces
+        static Material Joined()
+        {
+            if (joined != null) return joined;
+            var sm = new ShaderMaterial { Shader = new Shader { Code = WallCode } };
+            sm.SetShaderParameter("grime", Grime());
+            return joined = sm;
+        }
+
+        // a material by the name used in the building models; paint = takes the colour of each building.
+        // It stands for a colour and finish: joined meshes store those in their vertices (see Merge).
         public static Material Mat(string name, bool paint = false)
         {
             string key = name + (paint ? "*" : "");
@@ -77,25 +94,70 @@ void fragment() {
                 case "wire": c = new Color(.06f, .06f, .06f); dirt = 0f; break;
                 default: c = new Color(.6f, .57f, .5f); break;
             }
-            var sm = new ShaderMaterial { Shader = new Shader { Code = WallCode } };
-            sm.SetShaderParameter("base", c); sm.SetShaderParameter("rough", rough); sm.SetShaderParameter("metal", metal);
-            sm.SetShaderParameter("dirt", dirt); sm.SetShaderParameter("paint", paint ? 1f : 0f); sm.SetShaderParameter("grime", Grime());
-            return mats[key] = sm;
+            var look = new Look { C = c, Rough = rough, Metal = metal, Dirt = dirt, Paint = paint ? 1f : 0f };
+            // a plain stand-in that is only used as a key; it is never drawn
+            m = new StandardMaterial3D { AlbedoColor = c, Roughness = rough, Metallic = metal };
+            looks[m] = look;
+            return mats[key] = m;
         }
 
-        // join a building model into one mesh, one surface per material name; its main wall colour takes each building's paint
+        // collects many parts into one surface
+        sealed class Merge
+        {
+            readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
+            readonly List<Color> col = new List<Color>();
+            readonly List<Vector2> uv = new List<Vector2>(), uv2 = new List<Vector2>();
+            readonly List<int> idx = new List<int>();
+
+            public void Add(Mesh mesh, int surface, Transform3D t, Look l)
+            {
+                var arr = mesh.SurfaceGetArrays(surface);
+                Vector3[] sv = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                Vector3[] sn = arr[(int)Mesh.ArrayType.Normal].AsVector3Array();
+                var iv = arr[(int)Mesh.ArrayType.Index];
+                int[] si = iv.VariantType == Variant.Type.Nil ? null : iv.AsInt32Array();
+                Basis nb = t.Basis.Inverse().Transposed();
+                int first = v.Count;
+                for (int i = 0; i < sv.Length; i++)
+                {
+                    v.Add(t * sv[i]);
+                    n.Add(i < sn.Length ? (nb * sn[i]).Normalized() : Vector3.Up);
+                    col.Add(l.C); uv.Add(new Vector2(l.Dirt, l.Paint)); uv2.Add(new Vector2(l.Rough, l.Metal));
+                }
+                if (si != null && si.Length > 0) foreach (int i in si) idx.Add(first + i);
+                else for (int i = 0; i < sv.Length; i++) idx.Add(first + i);
+            }
+
+            public void Commit(ArrayMesh am)
+            {
+                if (v.Count == 0) return;
+                var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max);
+                a[(int)Mesh.ArrayType.Vertex] = v.ToArray();
+                a[(int)Mesh.ArrayType.Normal] = n.ToArray();
+                a[(int)Mesh.ArrayType.Color] = col.ToArray();
+                a[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
+                a[(int)Mesh.ArrayType.TexUV2] = uv2.ToArray();
+                a[(int)Mesh.ArrayType.Index] = idx.ToArray();
+                am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+                am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, Joined());
+            }
+        }
+
+        // join a building model into one surface; its main wall colour takes each building's paint
         public static ArrayMesh FromModel(Node root)
         {
-            var parts = new Dictionary<string, SurfaceTool>(); var area = new Dictionary<string, float>();
+            var parts = new List<(string name, Mesh mesh, int surface, Transform3D t)>(); var area = new Dictionary<string, float>();
             // Z-up to Y-up: (x, y, z) -> (x, z, -y), so the front of the building looks along +z
             Collect(root, new Transform3D(new Basis(Vector3.Right, -Mathf.Pi * .5f), Vector3.Zero), parts, area);
             string main = null; float best = 0f;
             foreach (var n in new[] { "cream", "peach", "yellow", "blue" }) { float a; if (area.TryGetValue(n, out a) && a > best) { best = a; main = n; } }
+            var all = new Merge();
+            foreach (var p in parts) all.Add(p.mesh, p.surface, p.t, looks[Mat(p.name, p.name == main)]);
             var am = new ArrayMesh();
-            foreach (var kv in parts) { int cut = kv.Key.IndexOf('|'); string n = kv.Key.Substring(0, cut); kv.Value.SetMaterial(Mat(n, n == main)); kv.Value.Commit(am); }
+            all.Commit(am);
             return am;
         }
-        static void Collect(Node node, Transform3D parent, Dictionary<string, SurfaceTool> parts, Dictionary<string, float> area)
+        static void Collect(Node node, Transform3D parent, List<(string name, Mesh mesh, int surface, Transform3D t)> parts, Dictionary<string, float> area)
         {
             var n3 = node as Node3D;
             Transform3D xf = n3 != null ? parent * n3.Transform : parent;
@@ -106,9 +168,7 @@ void fragment() {
                 {
                     var mat = mi.GetActiveMaterial(s);
                     string name = mat != null ? mat.ResourceName : "";
-                    string key = name + "|" + (long)mesh.SurfaceGetFormat(s);
-                    SurfaceTool st; if (!parts.TryGetValue(key, out st)) parts[key] = st = new SurfaceTool();
-                    st.AppendFrom(mesh, s, xf);
+                    parts.Add((name, mesh, s, xf));
                     var arr = mesh.SurfaceGetArrays(s);
                     var v = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var ix = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
                     float sum = 0f;
@@ -121,9 +181,11 @@ void fragment() {
         // ---------- mesh building ----------
         sealed class Kit
         {
-            readonly Dictionary<Material, SurfaceTool> parts = new Dictionary<Material, SurfaceTool>();
+            readonly Merge all = new Merge();
+            readonly Dictionary<Material, SurfaceTool> parts = new Dictionary<Material, SurfaceTool>();     // materials that cannot be joined (leaves)
             public void Add(Mesh mesh, Transform3D t, Material m)
             {
+                Look l; if (looks.TryGetValue(m, out l)) { all.Add(mesh, 0, t, l); return; }
                 SurfaceTool st; if (!parts.TryGetValue(m, out st)) parts[m] = st = new SurfaceTool();
                 st.AppendFrom(mesh, 0, t);
             }
@@ -138,6 +200,7 @@ void fragment() {
             public ArrayMesh Done()
             {
                 var am = new ArrayMesh();
+                all.Commit(am);
                 foreach (var kv in parts) { kv.Value.SetMaterial(kv.Key); kv.Value.Commit(am); }
                 return am;
             }
