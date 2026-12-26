@@ -6,35 +6,43 @@ namespace TNBCY
     // v5.143: everything the trackside scenery is made of, built in code (no model or picture files).
     // All painted, concrete, glass, wood and steel parts of a mesh are joined into ONE surface (one draw call): colour, dirt, paint flag,
     // roughness and metal are stored in every vertex (COLOR, UV, UV2) instead of in a separate material per colour. The look is the same.
+    // Mat(name) still gives a complete material of its own, for code that puts it on a mesh directly.
     static class TsbArt
     {
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
         static readonly Dictionary<Material, Look> looks = new Dictionary<Material, Look>();
         static Texture2D grime, leafTex, frondTex;
+        static Shader wallShader;
         static Material joined;
 
         struct Look { public Color C; public float Rough, Metal, Dirt, Paint; }
 
         // wall paint: mottled, faded plaster with rain streaks and a damp, dusty foot
+        // per_vertex = 1: the colour and finish come from the vertices (joined surface), else from the uniforms
         const string WallCode = @"shader_type spatial;
+uniform vec3 base : source_color; uniform float rough = 0.9; uniform float metal = 0.0; uniform float dirt = 0.0; uniform float paint = 0.0;
+uniform float per_vertex = 0.0;
 uniform sampler2D grime : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 lp; varying vec3 ln; varying vec3 wp; varying vec4 tint; varying vec3 vc; varying vec2 dp; varying vec2 rm;
 void vertex() { lp = VERTEX; ln = NORMAL; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; tint = INSTANCE_CUSTOM; vc = COLOR.rgb; dp = UV; rm = UV2; }
 void fragment() {
-    vec3 base = mix(pow((vc + vec3(0.055)) / 1.055, vec3(2.4)), vc / 12.92, step(vc, vec3(0.04045)));
-    float dirt = dp.x; float paint = dp.y;
+    vec3 col = base; float dt = dirt; float pt = paint; float ro = rough; float me = metal;
+    if (per_vertex > 0.5) {
+        col = mix(pow((vc + vec3(0.055)) / 1.055, vec3(2.4)), vc / 12.92, step(vc, vec3(0.04045)));
+        dt = dp.x; pt = dp.y; ro = rm.x; me = rm.y;
+    }
     bool flat_top = abs(ln.y) > 0.6;
     vec2 uv = flat_top ? wp.xz : vec2(wp.x + wp.z, wp.y);
-    vec3 c = mix(base, tint.rgb, paint * step(0.5, tint.a));
+    vec3 c = mix(col, tint.rgb, pt * step(0.5, tint.a));
     c *= 0.82 + 0.38 * texture(grime, uv * 0.11).r;
     c *= 0.90 + 0.20 * texture(grime, uv * 0.9).b;
     if (!flat_top) {
         float s = smoothstep(0.64, 0.95, texture(grime, vec2(uv.x * 0.3, uv.y * 0.03)).g);
-        c = mix(c, c * vec3(0.72, 0.69, 0.63), s * dirt);
+        c = mix(c, c * vec3(0.72, 0.69, 0.63), s * dt);
         float foot = 1.0 - smoothstep(0.1, 0.7 + texture(grime, uv * 0.37).r, lp.y);
-        c = mix(c, vec3(0.16, 0.11, 0.07), foot * dirt * 0.75);
+        c = mix(c, vec3(0.16, 0.11, 0.07), foot * dt * 0.75);
     }
-    ALBEDO = c; ROUGHNESS = rm.x; METALLIC = rm.y;
+    ALBEDO = c; ROUGHNESS = ro; METALLIC = me;
 }";
 
         static Texture2D Noise(FastNoiseLite n, int size)
@@ -56,17 +64,23 @@ void fragment() {
             return grime = ImageTexture.CreateFromImage(o);
         }
 
+        static ShaderMaterial Wall()
+        {
+            var sm = new ShaderMaterial { Shader = wallShader ?? (wallShader = new Shader { Code = WallCode }) };
+            sm.SetShaderParameter("grime", Grime());
+            return sm;
+        }
+
         // the one material of all joined surfaces
         static Material Joined()
         {
             if (joined != null) return joined;
-            var sm = new ShaderMaterial { Shader = new Shader { Code = WallCode } };
-            sm.SetShaderParameter("grime", Grime());
+            var sm = Wall(); sm.SetShaderParameter("per_vertex", 1f);
             return joined = sm;
         }
 
         // a material by the name used in the building models; paint = takes the colour of each building.
-        // It stands for a colour and finish: joined meshes store those in their vertices (see Merge).
+        // Joined meshes store its colour and finish in their vertices instead (see Merge).
         public static Material Mat(string name, bool paint = false)
         {
             string key = name + (paint ? "*" : "");
@@ -94,11 +108,11 @@ void fragment() {
                 case "wire": c = new Color(.06f, .06f, .06f); dirt = 0f; break;
                 default: c = new Color(.6f, .57f, .5f); break;
             }
-            var look = new Look { C = c, Rough = rough, Metal = metal, Dirt = dirt, Paint = paint ? 1f : 0f };
-            // a plain stand-in that is only used as a key; it is never drawn
-            m = new StandardMaterial3D { AlbedoColor = c, Roughness = rough, Metallic = metal };
-            looks[m] = look;
-            return mats[key] = m;
+            var sm = Wall();
+            sm.SetShaderParameter("base", c); sm.SetShaderParameter("rough", rough); sm.SetShaderParameter("metal", metal);
+            sm.SetShaderParameter("dirt", dirt); sm.SetShaderParameter("paint", paint ? 1f : 0f);
+            looks[sm] = new Look { C = c, Rough = rough, Metal = metal, Dirt = dirt, Paint = paint ? 1f : 0f };
+            return mats[key] = sm;
         }
 
         // collects many parts into one surface
