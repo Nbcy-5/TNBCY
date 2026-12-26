@@ -2,9 +2,10 @@ using Godot;
 
 namespace TNBCY
 {
-    // Long-run test tool (read only, changes nothing in the game). Two small lines above the bottom driving read-out:
+    // Long-run test tool (read only, changes nothing in the game). Small lines above the bottom driving read-out:
     //    Run 12 min | avg 16 fps | over 100 ms: 5 | nodes 29300 (+120) | video 850 MB | C# 90 MB
     //    worst 875 ms at 5:12, 4.2 km driven, nodes +640 in that frame
+    //    in view 2900: trees+bushes 400, ...                       (MainDrawCount.cs)
     //  - counting starts 60 s after the first call, so that loading is not counted
     //  - "over 100 ms" = frames that took longer than that, a freeze that can be felt
     //  - nodes (+n) = change since counting started; a number that only ever rises on a long drive points to something that is never freed
@@ -53,7 +54,8 @@ namespace TNBCY
             return "Run " + (int)(lrSumMs / 60000.0) + " min | avg " + (int)System.Math.Round(lrFrames * 1000.0 / lrSumMs) + " fps | over 100 ms: " + lrSlowCount
                 + " | nodes " + nodes + " (" + LrSigned(nodes - lrNodes0) + ") | video " + video + " MB | C# " + heap + " MB"
                 + "\nworst " + (int)lrWorstMs + " ms at " + (at / 60) + ":" + (at % 60).ToString("00") + ", "
-                + (lrWorstAtM / 1000.0).ToString("0.0") + " km driven, nodes " + LrSigned(lrWorstNodes) + " in that frame";
+                + (lrWorstAtM / 1000.0).ToString("0.0") + " km driven, nodes " + LrSigned(lrWorstNodes) + " in that frame"
+                + (dcText.Length > 0 ? "\n" + dcText : "");
         }
 
         static string LrSigned(int n) { return (n >= 0 ? "+" : "") + n; }
@@ -71,16 +73,17 @@ namespace TNBCY
                 layer.AddChild(lrLabel); AddChild(layer);
             }
             Vector2 screen = GetViewport().GetVisibleRect().Size;
-            lrLabel.AddThemeFontSizeOverride("font_size", Mathf.Max(10, (int)(screen.Y * .021f)));
-            lrLabel.Position = new Vector2(0f, screen.Y * .69f);
-            lrLabel.Size = new Vector2(screen.X, screen.Y * .06f);
+            lrLabel.AddThemeFontSizeOverride("font_size", Mathf.Max(10, (int)(screen.Y * .019f)));
+            lrLabel.Position = new Vector2(0f, screen.Y * .66f);
+            lrLabel.Size = new Vector2(screen.X, screen.Y * .09f);
             lrLabel.Text = text;
         }
 
         void LrOnFrame()
         {
             if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
-            if (lrLabel != null && GodotObject.IsInstanceValid(lrLabel)) lrLabel.Visible = touch == null || touch.HudVisible;
+            bool shown = touch == null || touch.HudVisible;
+            if (lrLabel != null && GodotObject.IsInstanceValid(lrLabel)) lrLabel.Visible = shown;
             ulong now = Godot.Time.GetTicksUsec();
             double ms = (now - lrLastUs) / 1000.0;
             lrLastUs = now;
@@ -98,6 +101,7 @@ namespace TNBCY
             lrFrames++; lrSumMs += ms;
             if (ms > LrSlowMs) lrSlowCount++;
             if (ms > lrWorstMs) { lrWorstMs = ms; lrWorstAtMs = lrSumMs; lrWorstAtM = lrMetres; lrWorstNodes = change; }
+            if (shown) { try { DcStep(); } catch (System.Exception ex) { dcWalk.Clear(); GD.PrintErr("Draw count: " + ex.Message); } }
             if (lrSumMs - lrShownMs >= LrShowEveryMs) { lrShownMs = lrSumMs; LrShow(); }
             if (lrSumMs >= lrNextLogMs) { lrNextLogMs += LrLogEveryMs; GD.Print("Long run: " + LrText()); }
         }
