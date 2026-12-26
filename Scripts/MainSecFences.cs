@@ -11,6 +11,7 @@ namespace TNBCY
     // never the empty ground. It keeps away from level crossings, platforms, the footbridge and the walls that are already there (the platform side up to 820 m past the platform end is left to the cream and brick walls).
     // The wire panels are flat quads that the shader draws as wire (hexagons, welded squares, razor coils), so a 10 m piece is only a few hundred triangles.
     // Started by BushAuto (SecFenceTick, twice a second) after the old brick walls. Every step is inside try / catch.
+    // The fences are built in small steps: after about 6 ms of work the build waits for the next frame, so it causes no long freeze while driving.
     //
     // v5.163 / APK 207:
     //  - STEADY WIRE: the old shader threw pixels away with no smoothing, so far wire (thinner than a pixel) crawled while the train moved. The wire is now never thinner than about one pixel
@@ -20,7 +21,7 @@ namespace TNBCY
     public partial class Main
     {
         const int SfStyles = 9;
-        bool sfDone; object sfGraph; int sfWait;
+        bool sfDone, sfBuilding; object sfGraph; int sfWait;
         ArrayMesh[] sfMesh; ShaderMaterial sfMat;
         readonly List<Node> sfNodes = new List<Node>();
 
@@ -246,13 +247,24 @@ void fragment() {
         // ------------------------------------------------------------------ placing
         internal void SecFenceTick()
         {
-            if (sc == null || sc.Graph == null) return;
+            if (sc == null || sc.Graph == null || sfBuilding) return;
             if (sfDone && sfGraph != null && !ReferenceEquals(sfGraph, sc.Graph)) { SfClear(); sfDone = false; sfWait = 0; }
             if (sfDone) return;
             if (!secDone || sbmEdgeId != "d0" || !bwlBuilt || !bwlPlanted || !soDone) return;
             if (++sfWait < 6) return;
-            sfDone = true; sfGraph = sc.Graph;
-            try { SfBuild(); } catch (System.Exception ex) { GD.PrintErr("Fences: " + ex.Message); }
+            SfRun();
+        }
+
+        // sfDone is set only when the build has ended, so the steps that wait for the fences (the road) still start after them
+        async void SfRun()
+        {
+            sfBuilding = true; sfGraph = sc.Graph;
+            var graph = sc.Graph;
+            try { await SfBuild(); } catch (System.Exception ex) { GD.PrintErr("Fences: " + ex.Message); }
+            if (!GodotObject.IsInstanceValid(this)) return;
+            sfBuilding = false;
+            if (sc != null && ReferenceEquals(graph, sc.Graph)) sfDone = true;
+            else { SfClear(); sfWait = 0; }
         }
 
         void SfClear()
@@ -303,28 +315,44 @@ void fragment() {
             return true;
         }
 
-        void SfBuild()
+        async System.Threading.Tasks.Task SfBuild()
         {
+            var graph = sc.Graph;
             TStation stn = null;
-            foreach (var st in sc.Graph.Stations)
+            foreach (var st in graph.Stations)
                 if (st != null && st.Edge != null && !st.Edge.Virtual && RTIsSec(st) && st.Edge.Id == "d0") { stn = st; break; }
             if (stn == null) return;
+
+            ulong t0 = Time.GetTicksUsec();
+            // waits for the next frame when this one has had enough work; false = the drive was left, so stop
+            async System.Threading.Tasks.Task<bool> Pause()
+            {
+                if (Time.GetTicksUsec() - t0 < 6000) return true;
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (!GodotObject.IsInstanceValid(this) || !IsInsideTree() || sc == null || !ReferenceEquals(graph, sc.Graph)) return false;
+                t0 = Time.GetTicksUsec();
+                return true;
+            }
+
             float lo, b0, b1; SbmPlan(stn, out lo, out b0, out b1);
             TEdge e = stn.Edge; float sm0 = stn.Side == "L" ? -1f : 1f;
-            var rc = new RouteCentre(sc.Graph);
+            var rc = new RouteCentre(graph);
+            if (!await Pause()) return;
             float sB1 = SfRouteS(rc, e.PosAt(Mathf.Min(b1, e.Length)));
             float tunS = SfTunnelS(rc);
             float endS = tunS > 0f ? tunS - 24f : EmbDatum + 3000f;      // up to the road tunnel (24 m short of its centre), else up to the km 3 post
             float len = endS - sB1 - 20f;
             if (len < 100f) return;
+            if (!await Pause()) return;
             var path = BwlWalk(e, Mathf.Min(b1 + 20f, e.Length), len, true);
             if (path.Count == 0) return;
 
             // a grid of points along every track, so the fence can follow the outermost track on each side
             var grid = new Dictionary<long, List<Vector3>>();
-            foreach (var ed in sc.Graph.Edges.Values)
+            foreach (var ed in new List<TEdge>(graph.Edges.Values))
             {
                 if (ed == null || ed.Virtual || ed.Pts == null || ed.Pts.Count < 2) continue;
+                if (!await Pause()) return;
                 for (float t = 0f; t <= ed.Length; t += 4f)
                 {
                     Vector3 q = ed.PosAt(t); q.Y = 0f;
@@ -336,17 +364,19 @@ void fragment() {
 
             if (sfMesh == null)
             {
-                sfMesh = new ArrayMesh[SfStyles];
-                for (int i = 0; i < SfStyles; i++) sfMesh[i] = SfMake(i);
+                var made = new ArrayMesh[SfStyles];
+                for (int i = 0; i < SfStyles; i++) { if (!await Pause()) return; made[i] = SfMake(i); }
                 sfMat = new ShaderMaterial { Shader = new Shader { Code = SfShader } };
+                sfMesh = made;
             }
             var rng = new RandomNumberGenerator { Seed = 6149 };
             var xings = BushCrossings();
             var cells = new Dictionary<long, List<Transform3D>[]>();
             int[] cur = { 0, 0 }, left = { 0, 0 }, last = { -1, -1 };
-            int placed = 0, before = GetChildCount();
+            int placed = 0;
             for (int k = 0; k < path.Count; k++)
             {
+                if (!await Pause()) return;
                 var q = path[k]; Vector3 d = q.D, r0 = Right(d);
                 float lmin = 0f, lmax = 0f;
                 for (int gx = -2; gx <= 2; gx++)
@@ -393,10 +423,13 @@ void fragment() {
                 for (int s = 0; s < SfStyles; s++)
                 {
                     var l = kv.Value[s]; if (l.Count == 0) continue;
+                    if (!await Pause()) return;
+                    int before = GetChildCount();
                     var mm = MM(sfMesh[s], sfMat, l.Count, 600f);
                     for (int i = 0; i < l.Count; i++) mm.SetInstanceTransform(i, l[i]);
+                    for (int i = before; i < GetChildCount(); i++) sfNodes.Add(GetChild(i));      // noted at once, before other code adds its own parts
                 }
-            for (int i = before; i < GetChildCount(); i++) sfNodes.Add(GetChild(i));
+            if (!await Pause()) return;
             try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Fence anchors: " + ex.Message); }
             GD.Print("Fences: " + placed + " wall and fence pieces from the platform end to " + (tunS > 0f ? "the road tunnel" : "the km 3 post"));
         }
