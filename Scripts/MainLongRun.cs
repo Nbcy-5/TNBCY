@@ -2,7 +2,7 @@ using Godot;
 
 namespace TNBCY
 {
-    // Long-run test tool (read only, changes nothing in the game). Two small lines just above the bottom driving read-out:
+    // Long-run test tool (read only, changes nothing in the game). Two small lines above the bottom driving read-out:
     //    Run 12 min | avg 16 fps | over 100 ms: 5 | nodes 29300 (+120) | video 850 MB | C# 90 MB
     //    worst 875 ms at 5:12, 4.2 km driven, nodes +640 in that frame
     //  - counting starts 60 s after the first call, so that loading is not counted
@@ -10,15 +10,28 @@ namespace TNBCY
     //  - nodes (+n) = change since counting started; a number that only ever rises on a long drive points to something that is never freed
     //  - worst freeze: the time on the run clock, the distance the camera had travelled since the start, and how many nodes were
     //    added or freed in that frame (a large number points to building or freeing as the cause)
-    //  - a gap of more than 30 s is not counted (the app was in the background)
+    //  - time outside the app is not counted: the frames around leaving and coming back are skipped (and any gap of more than 30 s)
+    //  - the lines are hidden together with the driving controls (eye button)
     // The same lines are written to the log every 5 minutes.
     public partial class Main
     {
         const double LrWarmUpMs = 60000, LrSlowMs = 100, LrGapMs = 30000, LrLogEveryMs = 300000, LrShowEveryMs = 500;
         const float LrJumpM = 200f;               // a camera move this long in one frame is a change of view, not driving
-        bool lrArmed, lrHasPos; int lrFrames, lrSlowCount, lrNodes0, lrPrevNodes, lrWorstNodes; ulong lrFirstUs, lrLastUs;
+        const int LrSkipAfterAway = 3;            // frames not counted after the app was left or came back
+        bool lrArmed, lrHasPos; int lrFrames, lrSlowCount, lrNodes0, lrPrevNodes, lrWorstNodes, lrSkip; ulong lrFirstUs, lrLastUs;
         double lrSumMs, lrWorstMs, lrWorstAtMs, lrMetres, lrWorstAtM, lrShownMs, lrNextLogMs = LrLogEveryMs;
         Vector3 lrPos; Label lrLabel;
+
+        // hears when the app is left or comes back
+        public partial class LrWatch : Node
+        {
+            public System.Action Changed;
+            public override void _Notification(int what)
+            {
+                if (what == NotificationApplicationPaused || what == NotificationApplicationResumed
+                    || what == NotificationApplicationFocusOut || what == NotificationApplicationFocusIn) Changed?.Invoke();
+            }
+        }
 
         // called with the scenery status (MainScnStatus.cs); the first call starts the tool
         internal void LrStart()
@@ -26,6 +39,7 @@ namespace TNBCY
             if (lrArmed) return;
             var tree = GetTree(); if (tree == null) return;
             lrArmed = true; lrFirstUs = lrLastUs = Godot.Time.GetTicksUsec();
+            AddChild(new LrWatch { Changed = () => lrSkip = LrSkipAfterAway, ProcessMode = ProcessModeEnum.Always });
             tree.ProcessFrame += LrOnFrame;
         }
 
@@ -58,7 +72,7 @@ namespace TNBCY
             }
             Vector2 screen = GetViewport().GetVisibleRect().Size;
             lrLabel.AddThemeFontSizeOverride("font_size", Mathf.Max(10, (int)(screen.Y * .021f)));
-            lrLabel.Position = new Vector2(0f, screen.Y * .725f);
+            lrLabel.Position = new Vector2(0f, screen.Y * .69f);
             lrLabel.Size = new Vector2(screen.X, screen.Y * .06f);
             lrLabel.Text = text;
         }
@@ -66,6 +80,7 @@ namespace TNBCY
         void LrOnFrame()
         {
             if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+            if (lrLabel != null && GodotObject.IsInstanceValid(lrLabel)) lrLabel.Visible = touch == null || touch.HudVisible;
             ulong now = Godot.Time.GetTicksUsec();
             double ms = (now - lrLastUs) / 1000.0;
             lrLastUs = now;
@@ -77,6 +92,7 @@ namespace TNBCY
             }
             int nodes = (int)Godot.Performance.GetMonitor(Godot.Performance.Monitor.ObjectNodeCount);
             int change = nodes - lrPrevNodes; lrPrevNodes = nodes;
+            if (lrSkip > 0) { lrSkip--; return; }
             if ((now - lrFirstUs) / 1000.0 < LrWarmUpMs || ms > LrGapMs) return;
             if (lrFrames == 0) lrNodes0 = nodes;
             lrFrames++; lrSumMs += ms;
