@@ -12,7 +12,7 @@ namespace TNBCY
     //    Forest slow = the slowest forest step of 30 ms or more so far (MainForestHD.cs), shown only when there is one.
     // It starts with the build number (Updater.ApkVersion) so a screenshot shows which build is running.
     // The long landmark note (lmkNote) and metro flyover note (mfoNote) are written to the log once instead of being drawn on the screen.
-    // A second line with the long-run numbers (MainLongRun.cs) appears after the first minute.
+    // The long-run numbers (MainLongRun.cs) are started from here and drawn lower down, clear of the boxes at the top.
     public partial class Main
     {
         object scnNotesGraph;
@@ -46,8 +46,8 @@ namespace TNBCY
             if (waiting.Count > 0) parts.Add("Waiting: " + string.Join(", ", waiting));
             if (empty.Count > 0) parts.Add("Nothing placed: " + string.Join(", ", empty));
             string slow = fstWorstMs > 0 ? " | Forest slow: " + fstWorstName + " " + (int)fstWorstMs + " ms" : "";
-            string run = LrText();
-            return head + (parts.Count == 0 ? "Scenery ok" : string.Join(" | ", parts)) + slow + (run.Length > 0 ? "\n" + run : "");
+            LrStart();
+            return head + (parts.Count == 0 ? "Scenery ok" : string.Join(" | ", parts)) + slow;
         }
     }
 }
