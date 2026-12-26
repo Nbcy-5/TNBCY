@@ -20,19 +20,24 @@ namespace TNBCY
     // v5.173: the status line stays on the screen all the time (it used to hide 30 s after every step was ok, so a screenshot taken later showed nothing), with the build number and the landmark note.
     // v5.175: also calls MfoTick (MainMetroFlyover.cs): metro flyover with a steel span over the tracks at km 0, a metro station on the left and a viaduct on pillars on the right.
     // DRAFT: also calls SecWallBigTick (MainSecWallsBig.cs): taller walls and smooth fences at Secunderabad.
+    // The status line also shows the scenery step that held one frame the longest (only when it took 50 ms or more), so the remaining freezes can be found.
     public partial class BushAuto : Node
     {
         double acc, seenAt = -1, clock;
         Label lbl; CanvasLayer layer;
         readonly Dictionary<string, string> errs = new Dictionary<string, string>();
+        string slowName = ""; ulong slowUsec; Main slowOwner;
 
         void Step(string name, System.Action a)
         {
+            ulong t0 = Time.GetTicksUsec();
             try { a(); }
             catch (System.Exception ex)
             {
                 if (!errs.ContainsKey(name)) { errs[name] = ex.Message; GD.PrintErr("BushAuto " + name + ": " + ex.Message); }
             }
+            ulong used = Time.GetTicksUsec() - t0;
+            if (used > slowUsec) { slowUsec = used; slowName = name; }
         }
 
         void ShowStatus(Main m)
@@ -56,6 +61,7 @@ namespace TNBCY
                 if (seenAt < 0) seenAt = clock;
                 bool done; string t = m.ScnStatusText(out done);
                 lbl.Visible = true;
+                if (slowUsec >= 50000) t += "\nSlowest scenery step: " + slowName + " " + (slowUsec / 1000) + " ms";
                 foreach (var kv in errs) { string msg = kv.Value; if (msg.Length > 70) msg = msg.Substring(0, 70); t += "\nERROR in " + kv.Key + ": " + msg; }
                 lbl.Text = t;
             }
@@ -80,6 +86,7 @@ namespace TNBCY
             if (main != null)
             {
                 Main m = main;
+                if (!ReferenceEquals(slowOwner, m)) { slowOwner = m; slowUsec = 0; slowName = ""; }      // a new drive starts a new measurement
                 Step("Bush", () => m.BushTick());
                 Step("Houses", () => m.TsbTick());
                 Step("Embankment look 2", () => m.EmbLook2Tick());
