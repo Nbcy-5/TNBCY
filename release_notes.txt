@@ -1,6 +1,6 @@
-TNBCY v5.194 / APK 238
+TNBCY v5.195 / APK 239
 
-- Malkajgiri town around the raised station: streets, houses, flats and a bazaar of shops.
-- Industrial area on the south side with blue roof godowns, small factories and trucks.
-- Forest around the town and along the slope.
-- Not built or run yet. Look for "Malkajgiri town built" in the output.
+- The whole Malkajgiri area is now high ground at station height, with sloping edges.
+- Town, streets, godowns, factories, trucks and forest stand on it.
+- East of the station the ground comes down gently with the line.
+- Not built or run yet. Look for "Malkajgiri town built: plateau" in the output.

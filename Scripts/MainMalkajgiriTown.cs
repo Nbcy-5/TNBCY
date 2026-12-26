@@ -5,7 +5,8 @@ namespace TNBCY
 {
     // v5.194 / APK 238: Malkajgiri town. Around the raised station: streets with houses, flats and shops of the Moula Ali kind (the meshes of MainMoulaliTown.cs),
     // on the south side beyond the east end an industrial area with blue roof godowns, small factories with chimneys and parked trucks, and forest all round and along
-    // the slope. Nothing is put near a track or on the embankment: every item is first checked against a grid of the track (MktFree).
+    // the slope. Nothing is put near a track: every item is first checked against a grid of the track (MktFree).
+    // v5.195 / APK 239: the WHOLE area is high ground, a plateau at station height (MktPlateau) with sloping edges; the streets, buildings and trees stand on it (MktGroundY).
     // Built in small steps from MksTick (MainMalkajgiriStation.cs), after the Moula Ali town (it needs that town's house meshes). Station distances: u along, v north (+) / south (-).
     // NOTE: written without a compiler or a test run: look for "Malkajgiri town built" in the Output panel.
     public partial class Main
@@ -13,6 +14,9 @@ namespace TNBCY
         int mktStage; bool mktFailed; object mktGraph;
         Node3D mktRoot;
         const float MktCell = 8f;
+        // the flat top of the plateau (station distances) and the width of its sloping edge
+        const float MktU0 = -300f, MktU1 = 1420f, MktV = 330f, MktEdge = 32f, MktBelowRail = .45f;
+        float mktDown = 3600f;                  // length over which the extension comes down (MalkajgiriRaise: edge length - 600)
         readonly HashSet<long> mktBlocked = new HashSet<long>();
         System.Random mktRng;
 
@@ -28,16 +32,79 @@ namespace TNBCY
             int s = mktStage++;
             try
             {
-                if (s == 0) { mktRoot = new Node3D(); AddChild(mktRoot); mktRng = new System.Random(5194); MktGrid(); }
+                if (s == 0) { mktRoot = new Node3D(); AddChild(mktRoot); mktRng = new System.Random(5194); MktGrid(); MktPlateau(); }
                 else if (s == 1) { MktStreets(1f); MktHouses(1f); }
                 else if (s == 2) { MktStreets(-1f); MktHouses(-1f); }
                 else if (s == 3) MktIndustry();
                 else if (s == 4) MktForestAround();
                 else if (s == 5) MktForestSlope();
-                else { try { RefreshVisibilityAnchors(); } catch (System.Exception) { } GD.Print("Malkajgiri town built: streets, houses, shops, godowns, factories and forest"); }
+                else { try { RefreshVisibilityAnchors(); } catch (System.Exception) { } GD.Print("Malkajgiri town built: plateau, streets, houses, shops, godowns, factories and forest"); }
             }
             catch (System.Exception ex) { mktFailed = true; GD.PrintErr("Malkajgiri town step " + s + ": " + ex.Message); }
         }
+
+        // ------------------------------------------------------------------ the high ground
+        // height of the plateau top at distance u: station height, coming down gently with the line east of the station
+        float MktTop(float u)
+        {
+            if (!MalkajgiriRaise.Raised) return 0f;
+            float t = Mathf.Clamp((u - 960f) / mktDown, 0f, 1f);
+            return MalkajgiriLine.DeckY * (1f - t * t * (3f - 2f * t)) - MktBelowRail;
+        }
+
+        // ground height at (u, v): the flat top inside the plateau, a slope to the low ground around it
+        float MktGroundUV(float u, float v)
+        {
+            if (!MalkajgiriRaise.Raised) return 0f;
+            float du = Mathf.Max(0f, Mathf.Max(MktU0 - u, u - MktU1)), dv = Mathf.Max(0f, Mathf.Abs(v) - MktV);
+            float d = Mathf.Sqrt(du * du + dv * dv);
+            return d >= MktEdge ? -.03f : Mathf.Lerp(MktTop(Mathf.Clamp(u, MktU0, MktU1)), -.03f, d / MktEdge);
+        }
+
+        float MktGroundY(Vector3 p)
+        {
+            Vector3 d = p - MalkajgiriLine.StPoint(0f, 0f); d.Y = 0f;
+            float y = MktGroundUV(d.Dot(MalkajgiriLine.StDir), d.Dot(MalkajgiriLine.StLeft));
+            return y > 0f ? y : -EmbDepthAt(p);
+        }
+
+        static List<float> MktCuts(float a, float b, float inA, float inB, float step)
+        {
+            var l = new List<float> { a };
+            for (float x = inA; x < inB - 1f; x += step) l.Add(x);
+            l.Add(inB); l.Add(b);
+            return l;
+        }
+
+        void MktPlateau()
+        {
+            TEdge ext;
+            if (sc.Graph.Edges.TryGetValue("mk_d_ext", out ext)) mktDown = Mathf.Max(1000f, ext.Length - 600f);
+            if (!MalkajgiriRaise.Raised) return;
+            var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            var us = MktCuts(MktU0 - MktEdge, MktU1 + MktEdge, MktU0, MktU1, 40f);
+            var vs = MktCuts(-MktV - MktEdge, MktV + MktEdge, -MktV, MktV, 33f);
+            Color[] green = { new Color(.33f, .40f, .20f), new Color(.37f, .43f, .22f), new Color(.40f, .39f, .23f) };
+            Color bank = new Color(.45f, .36f, .25f);
+            var tint = new System.Random(239);
+            for (int from = 0; from < us.Count - 1; from += 6)
+            {
+                var st = MlyStart();
+                for (int i = from; i < Mathf.Min(from + 6, us.Count - 1); i++)
+                    for (int j = 0; j < vs.Count - 1; j++)
+                    {
+                        float u0 = us[i], u1 = us[i + 1], v0 = vs[j], v1 = vs[j + 1];
+                        bool slope = u0 < MktU0 || u1 > MktU1 || v0 < -MktV || v1 > MktV;
+                        Color c = slope ? bank : green[tint.Next(green.Length)];
+                        Vector3 a = MktRaw(u0, v0), b = MktRaw(u1, v0), cc = MktRaw(u1, v1), dd = MktRaw(u0, v1);
+                        SoQuad(st, a, b, cc, dd, Vector3.Up, c);
+                    }
+                var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat, VisibilityRangeEnd = 2600f };
+                mktRoot.AddChild(mi);
+            }
+        }
+
+        Vector3 MktRaw(float u, float v) { var p = MalkajgiriLine.StPoint(u, v); p.Y = MktGroundUV(u, v); return p; }
 
         // ------------------------------------------------------------------ keeping clear of the track
         static long MktKey(int x, int z) { return ((long)x << 32) ^ (uint)z; }
@@ -48,8 +115,9 @@ namespace TNBCY
             foreach (var e in sc.Graph.Edges.Values)
                 foreach (var p in e.Pts)
                 {
-                    float r = 11f + 1.6f * Mathf.Max(0f, p.Y);                  // embankment slopes reach further where the track is high
-                    if (MalkajgiriRaise.IsStationEdge(e.Id)) r = 40f;           // the station mound and platforms
+                    // on the plateau the raised track is at ground level again, so a plain clearance is enough there
+                    float r = 13f;
+                    if (MalkajgiriRaise.IsStationEdge(e.Id)) r = 30f;           // the platforms
                     int cx = Mathf.FloorToInt(p.X / MktCell), cz = Mathf.FloorToInt(p.Z / MktCell), n = Mathf.CeilToInt(r / MktCell);
                     for (int i = -n; i <= n; i++)
                         for (int j = -n; j <= n; j++)
@@ -57,7 +125,7 @@ namespace TNBCY
                 }
         }
 
-        // true when a round spot of this radius is clear of every track and on the ground
+        // true when a round spot of this radius is clear of every track and on firm ground
         bool MktFree(Vector3 p, float radius)
         {
             for (float dx = -radius; dx <= radius + .1f; dx += Mathf.Max(1f, radius))
@@ -74,7 +142,7 @@ namespace TNBCY
         {
             if (!MktFree(a, 3f) || !MktFree(b, 3f) || !MktFree((a + b) * .5f, 3f)) return;
             Vector3 d = (b - a).Normalized(), r = Right(d);
-            a.Y = -EmbDepthAt(a) + .07f; b.Y = -EmbDepthAt(b) + .07f;
+            a.Y = MktGroundY(a) + .07f; b.Y = MktGroundY(b) + .07f;
             Color asp = new Color(.20f, .20f, .21f), sand = new Color(.46f, .42f, .35f), line = new Color(.84f, .84f, .76f);
             SoQuad(st, a - r * 2.6f, a + r * 2.6f, b + r * 2.6f, b - r * 2.6f, Vector3.Up, asp);
             SoQuad(st, a - r * 3.3f, a - r * 2.6f, b - r * 2.6f, b - r * 3.3f, Vector3.Up, sand);
@@ -120,7 +188,7 @@ namespace TNBCY
                     Vector3 toRoad = north * facing;
                     Vector3 pos = MktAt(uc, side * front);
                     if (!MktFree(pos - toRoad * 5f, 7f)) continue;
-                    pos.Y = -EmbDepthAt(pos);
+                    pos.Y = MktGroundY(pos);
                     var tf = new Transform3D(new Basis(toRoad, Vector3.Up, toRoad.Cross(Vector3.Up)), pos);
                     var key = (ScKey(pos.X, pos.Z, 300f), type * 4 + mktRng.Next(0, 4));
                     List<Transform3D> l; if (!cells.TryGetValue(key, out l)) { l = new List<Transform3D>(); cells[key] = l; }
@@ -128,7 +196,7 @@ namespace TNBCY
                     if (type == 2 && front < 60f) MktShopSigns(tf, toRoad);
                 }
             }
-            foreach (var kv in cells) MktMulti(mtHouseMesh[kv.Key.Item2], mtHouseMat, kv.Value, 600f);
+            foreach (var kv in cells) MktMulti(mtHouseMesh[kv.Key.Item2], mtHouseMat, kv.Value, 900f);
         }
 
         void MktShopSigns(Transform3D tf, Vector3 toRoad)
@@ -184,7 +252,7 @@ namespace TNBCY
                 MktGodown(new Color(.86f, .86f, .83f), blue, false), MktGodown(new Color(.74f, .70f, .60f), MtK(blue, 1.25f), false), MktGodown(new Color(.80f, .78f, .74f), blue, true)
             };
             var lists = new[] { new List<Transform3D>(), new List<Transform3D>(), new List<Transform3D>() };
-            var trucks = new SurfaceTool[] { MlyStart() };
+            var trucks = MlyStart();
             Vector3 north = MalkajgiriLine.StLeft;
             int made = 0, parked = 0;
             foreach (float v in new[] { -135f, -175f, -215f })
@@ -192,17 +260,17 @@ namespace TNBCY
                 {
                     Vector3 pos = MktAt(u, v);
                     if (!MktFree(pos - north * 7f, 15f)) continue;
-                    pos.Y = -EmbDepthAt(pos);
+                    pos.Y = MktGroundY(pos);
                     int kind = mktRng.Next(5) == 0 ? 2 : mktRng.Next(2);
                     lists[kind].Add(new Transform3D(new Basis(north, Vector3.Up, north.Cross(Vector3.Up)), pos));
                     made++;
                     Vector3 yard = pos + north * 9f;
-                    if (mktRng.Next(2) == 0 && MktFree(yard, 4f)) { MktTruck(trucks[0], yard, MalkajgiriLine.StDir); parked++; }
+                    if (mktRng.Next(2) == 0 && MktFree(yard, 4f)) { yard.Y = MktGroundY(yard); MktTruck(trucks, yard, MalkajgiriLine.StDir); parked++; }
                 }
-            for (int i = 0; i < 3; i++) MktMulti(meshes[i], mtMat, lists[i], 900f);
+            for (int i = 0; i < 3; i++) MktMulti(meshes[i], mtMat, lists[i], 1200f);
             if (parked > 0)
             {
-                var mi = new MeshInstance3D { Mesh = trucks[0].Commit(), MaterialOverride = mtMat, VisibilityRangeEnd = 500f };
+                var mi = new MeshInstance3D { Mesh = trucks.Commit(), MaterialOverride = mtMat, VisibilityRangeEnd = 700f };
                 mktRoot.AddChild(mi);
             }
             GD.Print("Malkajgiri industry: " + made + " godowns and factories");
@@ -221,7 +289,7 @@ namespace TNBCY
         void MktPlant(Dictionary<long, List<Transform3D>> cells, Vector3 p)
         {
             if (!MktFree(p, 3f)) return;
-            p.Y = -EmbDepthAt(p);
+            p.Y = MktGroundY(p);
             float k = .7f + .8f * (float)mktRng.NextDouble();
             var basis = new Basis(Vector3.Up, (float)mktRng.NextDouble() * Mathf.Tau).Scaled(new Vector3(k, k * (.85f + .4f * (float)mktRng.NextDouble()), k));
             long key = ScKey(p.X, p.Z, 260f);
@@ -245,7 +313,7 @@ namespace TNBCY
                     high.Add(new Transform3D(t.Basis, t.Origin + t.Basis.Y * 4.3f));
                 }
                 MktMulti(trunk, bark, low, 500f);
-                MktMulti(crown, leaves[c++ % 3], high, 800f);
+                MktMulti(crown, leaves[c++ % 3], high, 900f);
             }
         }
 
@@ -254,9 +322,9 @@ namespace TNBCY
             var cells = new Dictionary<long, List<Transform3D>>();
             for (int i = 0; i < 2600; i++)
             {
-                float u = -520f + (float)mktRng.NextDouble() * 2000f;
+                float u = -340f + (float)mktRng.NextDouble() * 1820f;
                 float side = mktRng.Next(2) == 0 ? 1f : -1f;
-                float v = 42f + (float)mktRng.NextDouble() * 270f;
+                float v = 34f + (float)mktRng.NextDouble() * 322f;
                 bool town = u > -250f && u < 1010f && v < 115f;                                 // streets and houses
                 bool industry = side < 0f && u > 600f && u < 1360f && v > 115f && v < 232f;     // godowns
                 if (town || industry) continue;
@@ -271,7 +339,7 @@ namespace TNBCY
             var cells = new Dictionary<long, List<Transform3D>>();
             TEdge e;
             if (!sc.Graph.Edges.TryGetValue("mk_d_ext", out e)) return;
-            for (float s = 450f; s < e.Length; s += 9f)
+            for (float s = 500f; s < e.Length; s += 9f)
             {
                 Vector3 p = e.PosAt(s), r = Right(e.DirAt(s));
                 if (p.Z < -6000f || p.X > -420f) break;
