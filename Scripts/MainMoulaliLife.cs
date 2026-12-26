@@ -193,7 +193,7 @@ namespace TNBCY
             for (int k = 0; k < kids.Count; k++)
             {
                 if ((k & 31) == 0 && Time.GetTicksUsec() - t0 > 3000) { yield return 0; t0 = Time.GetTicksUsec(); }
-                var mi = kids[k].AsGodotObject() as MultiMeshInstance3D;
+                var mi = kids[k] as MultiMeshInstance3D;
                 if (mi == null || !GodotObject.IsInstanceValid(mi) || mi.Multimesh == null || mi.Multimesh.Mesh == null) continue;
                 if (!meshes.Contains(mi.Multimesh.Mesh)) continue;
                 var mm = mi.Multimesh; if (mm.TransformFormat != MultiMesh.TransformFormatEnum.Transform3D) continue;
