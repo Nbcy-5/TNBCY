@@ -9,6 +9,7 @@ namespace TNBCY
     //    and keeps away from the station building, foot over bridge, level crossings, yard stacks, hoardings and other buildings.
     //  - Art (paint, textures, taller blocks, trees, poles, compound walls) is made in code, see TracksideArt.cs.
     //  - Everything is drawn in batches (MultiMesh per TsbCell metres) and hidden with distance.
+    //  - Far batches use a lighter copy of the building mesh, see MainTracksideFar.cs.
     //  - The model files are read in the background and turned into meshes one per call (TsbLoadStep), so that they do not all
     //    load in one frame. The placing itself (TsbBuild) still runs in one go.
     // Called from BushAuto twice a second.
@@ -22,7 +23,7 @@ namespace TNBCY
         static readonly string[] TsbFiles = { "01_Trackside_Telangana_House", "02_Railway_Staff_Quarters", "03_Dense_Indian_Residential_Building",
             "04_Trackside_Indian_Shops", "05_Old_Indian_Mixed_Use_Building" };
         const int TsbBlocks = 4;                           // taller blocks made in code (TracksideArt.cs)
-        sealed class TsbModel { public ArrayMesh Mesh; public float HalfW, HalfD; public bool Shop; }
+        sealed class TsbModel { public ArrayMesh Mesh, Light; public float HalfW, HalfD; public bool Shop; }
         // wall paints, sun faded
         static readonly Color[] TsbPaint = { new Color(.84f, .77f, .62f), new Color(.80f, .61f, .50f), new Color(.62f, .72f, .73f), new Color(.80f, .67f, .40f),
             new Color(.68f, .74f, .57f), new Color(.86f, .83f, .75f), new Color(.72f, .48f, .38f), new Color(.78f, .71f, .72f) };
@@ -102,7 +103,7 @@ namespace TNBCY
         {
             if (am.GetSurfaceCount() == 0) return;
             var bb = am.GetAabb();
-            list.Add(new TsbModel { Mesh = am, Shop = shop, HalfW = Mathf.Max(-bb.Position.X, bb.End.X), HalfD = Mathf.Max(-bb.Position.Z, bb.End.Z) });
+            list.Add(new TsbModel { Mesh = am, Light = TsbLightMesh(am), Shop = shop, HalfW = Mathf.Max(-bb.Position.X, bb.End.X), HalfD = Mathf.Max(-bb.Position.Z, bb.End.Z) });
         }
 
         // one batch = one mesh in one TsbCell cell
@@ -274,6 +275,7 @@ namespace TNBCY
                 for (int i = 0; i < b.T.Count; i++) { var t = b.T[i]; t.Origin -= mid; mm.SetInstanceTransform(i, t); mm.SetInstanceCustomData(i, b.C[i]); }
                 var node = new MultiMeshInstance3D { Multimesh = mm, Position = mid, VisibilityRangeEnd = b.Far + TsbFarPad, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 AddChild(node); tsbNodes.Add(node);
+                TsbDistant(node, b.Mesh);
             }
             hrdSeen.Clear();                    // trees and bushes are checked again against the new buildings
             RefreshVisibilityAnchors();
