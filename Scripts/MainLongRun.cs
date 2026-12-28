@@ -6,6 +6,7 @@ namespace TNBCY
     //    Run 12 min | avg 16 fps | over 100 ms: 5 | nodes 29300 (+120) | video 850 MB | C# 90 MB
     //    worst 875 ms at 5:12, 4.2 km driven, nodes +640 in that frame
     //    in view 2900: trees+bushes 400, ...                       (MainDrawCount.cs)
+    //    report: Download/TNBCY_longrun_1228_2120.txt
     //  - counting starts 60 s after the first call, so that loading is not counted
     //  - "over 100 ms" = frames that took longer than that, a freeze that can be felt
     //  - nodes (+n) = change since counting started; a number that only ever rises on a long drive points to something that is never freed
@@ -13,24 +14,29 @@ namespace TNBCY
     //    added or freed in that frame (a large number points to building or freeing as the cause)
     //  - time outside the app is not counted: the frames around leaving and coming back are skipped (and any gap of more than 30 s)
     //  - the lines are hidden together with the driving controls (eye button)
+    //  - report file: the same lines are added once a minute to a text file that can be sent on. It is written again each minute and
+    //    when the app is left. It goes to Download, else Documents, else the app's own folder (the last line shows which).
     // The same lines are written to the log every 5 minutes.
     public partial class Main
     {
-        const double LrWarmUpMs = 60000, LrSlowMs = 100, LrGapMs = 30000, LrLogEveryMs = 300000, LrShowEveryMs = 500;
+        const double LrWarmUpMs = 60000, LrSlowMs = 100, LrGapMs = 30000, LrLogEveryMs = 300000, LrShowEveryMs = 500, LrSaveEveryMs = 60000;
         const float LrJumpM = 200f;               // a camera move this long in one frame is a change of view, not driving
         const int LrSkipAfterAway = 3;            // frames not counted after the app was left or came back
         bool lrArmed, lrHasPos; int lrFrames, lrSlowCount, lrNodes0, lrPrevNodes, lrWorstNodes, lrSkip; ulong lrFirstUs, lrLastUs;
-        double lrSumMs, lrWorstMs, lrWorstAtMs, lrMetres, lrWorstAtM, lrShownMs, lrNextLogMs = LrLogEveryMs;
+        double lrSumMs, lrWorstMs, lrWorstAtMs, lrMetres, lrWorstAtM, lrShownMs, lrNextLogMs = LrLogEveryMs, lrNextSaveMs = LrSaveEveryMs;
         Vector3 lrPos; Label lrLabel;
+        readonly System.Text.StringBuilder lrReport = new System.Text.StringBuilder();
+        string lrFile, lrFileShown = "";
 
         // hears when the app is left or comes back
         public partial class LrWatch : Node
         {
-            public System.Action Changed;
+            public System.Action Changed, Left;
             public override void _Notification(int what)
             {
                 if (what == NotificationApplicationPaused || what == NotificationApplicationResumed
                     || what == NotificationApplicationFocusOut || what == NotificationApplicationFocusIn) Changed?.Invoke();
+                if (what == NotificationApplicationPaused || what == NotificationApplicationFocusOut) Left?.Invoke();
             }
         }
 
@@ -40,7 +46,7 @@ namespace TNBCY
             if (lrArmed) return;
             var tree = GetTree(); if (tree == null) return;
             lrArmed = true; lrFirstUs = lrLastUs = Godot.Time.GetTicksUsec();
-            AddChild(new LrWatch { Changed = () => lrSkip = LrSkipAfterAway, ProcessMode = ProcessModeEnum.Always });
+            AddChild(new LrWatch { Changed = () => lrSkip = LrSkipAfterAway, Left = () => LrSave(false), ProcessMode = ProcessModeEnum.Always });
             tree.ProcessFrame += LrOnFrame;
         }
 
@@ -60,9 +66,46 @@ namespace TNBCY
 
         static string LrSigned(int n) { return (n >= 0 ? "+" : "") + n; }
 
+        // Writes the whole report. addNow: first add the present numbers to it.
+        void LrSave(bool addNow)
+        {
+            try
+            {
+                if (addNow)
+                {
+                    string now = LrText();
+                    if (now.Length > 0) lrReport.Append(now).Append("\n\n");
+                }
+                if (lrReport.Length == 0) return;
+                if (lrFile != null && LrWrite(lrFile)) return;
+                string name = "TNBCY_longrun_" + System.DateTime.Now.ToString("MMdd_HHmm") + ".txt";
+                string[] folders = { OS.GetSystemDir(OS.SystemDir.Downloads), OS.GetSystemDir(OS.SystemDir.Documents), "user://" };
+                foreach (var dir in folders)
+                {
+                    if (string.IsNullOrEmpty(dir)) continue;
+                    string path = dir.EndsWith("/") ? dir + name : dir + "/" + name;
+                    if (!LrWrite(path)) continue;
+                    lrFile = path;
+                    lrFileShown = dir == "user://" ? "app folder only (" + name + ")" : dir.TrimEnd('/').GetFile() + "/" + name;
+                    return;
+                }
+                lrFileShown = "could not be saved";
+            }
+            catch (System.Exception ex) { GD.PrintErr("Long run report: " + ex.Message); }
+        }
+
+        bool LrWrite(string path)
+        {
+            using var f = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Write);
+            if (f == null) return false;
+            f.StoreString(lrReport.ToString());
+            return true;
+        }
+
         void LrShow()
         {
             string text = LrText(); if (text.Length == 0) return;
+            if (lrFileShown.Length > 0) text += "\nreport: " + lrFileShown;
             if (lrLabel == null || !GodotObject.IsInstanceValid(lrLabel))
             {
                 var layer = new CanvasLayer { Layer = 5 };
@@ -103,6 +146,7 @@ namespace TNBCY
             if (ms > lrWorstMs) { lrWorstMs = ms; lrWorstAtMs = lrSumMs; lrWorstAtM = lrMetres; lrWorstNodes = change; }
             if (shown) { try { DcStep(); } catch (System.Exception ex) { dcWalk.Clear(); GD.PrintErr("Draw count: " + ex.Message); } }
             if (lrSumMs - lrShownMs >= LrShowEveryMs) { lrShownMs = lrSumMs; LrShow(); }
+            if (lrSumMs >= lrNextSaveMs) { lrNextSaveMs += LrSaveEveryMs; LrSave(true); }
             if (lrSumMs >= lrNextLogMs) { lrNextLogMs += LrLogEveryMs; GD.Print("Long run: " + LrText()); }
         }
     }
