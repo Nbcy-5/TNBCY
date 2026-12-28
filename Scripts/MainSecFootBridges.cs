@@ -7,6 +7,7 @@ namespace TNBCY
     // with stairs to all six platform blocks. They replace the short middle bridge (RTSecBuildFob), which is hidden.
     // Colours after the reference photo: blue and white striped roof, white panels, grey-blue steel.
     // Also: the platform roof edges are grey-blue instead of green, and the roof gap left by the old bridge is filled.
+    // The searches through the game's objects and the two bridges are spread over several frames, so they cause no long freeze.
     public partial class BushAuto
     {
         public override void _EnterTree()
@@ -38,27 +39,73 @@ namespace TNBCY
             {
                 if (st.Edge.Id != "d0" || !RTIsSec(st)) continue;
                 fob2Done = true;
-                if (secFobOk) fob2Old = Fob2FindOld(this);
-                if (fob2Old != null) fob2Old.Visible = false;
-                Fob2RoofEdges();
-                if (secFobOk) Fob2FillGap();
-                // platform runs from Offset + 10 back 620 m; each bridge is 45 m in from an end, stairs toward the middle
-                Fob2Build(d0, Mathf.Clamp(st.Offset - 35f, 60f, d0.Length - 60f), 1f);
-                Fob2Build(d0, Mathf.Clamp(st.Offset - 565f, 60f, d0.Length - 60f), -1f);
-                RefreshVisibilityAnchors();
+                Fob2Run(d0, st.Offset);
                 return;
             }
         }
 
-        Node3D Fob2FindOld(Node n)
+        async void Fob2Run(TEdge d0, float offset)
         {
-            foreach (Node ch in n.GetChildren())
+            try
             {
-                if (ch is MeshInstance3D mi && mi.MaterialOverride == fxVert && mi.GetParent() is Node3D p && p.GlobalPosition.DistanceTo(ToGlobal(secFobC)) < .1f) return p;
-                var found = Fob2FindOld(ch);
-                if (found != null) return found;
+                if (secFobOk) Fob2FindOld();
+                Fob2RoofEdges();
+                if (!await Fob2NextFrame()) return;
+                if (secFobOk) Fob2FillGap();
+                if (!await Fob2NextFrame()) return;
+                // platform runs from Offset + 10 back 620 m; each bridge is 45 m in from an end, stairs toward the middle
+                Fob2Build(d0, Mathf.Clamp(offset - 35f, 60f, d0.Length - 60f), 1f);
+                if (!await Fob2NextFrame()) return;
+                Fob2Build(d0, Mathf.Clamp(offset - 565f, 60f, d0.Length - 60f), -1f);
+                if (!await Fob2NextFrame()) return;
+                RefreshVisibilityAnchors();
             }
-            return null;
+            catch (System.Exception ex) { GD.PrintErr("Foot bridges: " + ex.Message); }
+        }
+
+        // false = the drive was left, so stop
+        async System.Threading.Tasks.Task<bool> Fob2NextFrame()
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            return GodotObject.IsInstanceValid(this) && IsInsideTree();
+        }
+
+        // Looks at every object under 'root' (parents before children), about 3 ms of work per frame. visit returns true to stop.
+        async void Fob2Walk(Node root, System.Func<Node, bool> visit)
+        {
+            try
+            {
+                var todo = new Stack<Node>(); todo.Push(root);
+                ulong t0 = Time.GetTicksUsec(); int seen = 0;
+                while (todo.Count > 0)
+                {
+                    if ((++seen & 63) == 0 && Time.GetTicksUsec() - t0 > 3000)
+                    {
+                        if (!await Fob2NextFrame()) return;
+                        t0 = Time.GetTicksUsec();
+                    }
+                    Node n = todo.Pop();
+                    if (!GodotObject.IsInstanceValid(n)) continue;
+                    if (visit(n)) return;
+                    var kids = n.GetChildren();
+                    for (int i = kids.Count - 1; i >= 0; i--) todo.Push(kids[i]);
+                }
+            }
+            catch (System.Exception ex) { GD.PrintErr("Object search: " + ex.Message); }
+        }
+
+        // finds the old middle bridge and hides it (SecTwoFobTick keeps it hidden)
+        void Fob2FindOld()
+        {
+            Vector3 at = ToGlobal(secFobC);
+            Fob2Walk(this, n =>
+            {
+                if (n is MeshInstance3D mi && mi.MaterialOverride == fxVert && mi.GetParent() is Node3D p && p.GlobalPosition.DistanceTo(at) < .1f)
+                {
+                    fob2Old = p; p.Visible = false; return true;
+                }
+                return false;
+            });
         }
 
         // The green strips along the platform roofs are the shed valances (shdVal): give their MultiMesh the grey-blue.
@@ -67,14 +114,13 @@ namespace TNBCY
             if (shdVal.Count == 0) return;
             var keys = new HashSet<Vector3I>();
             foreach (var t in shdVal) keys.Add(Fob2Key(t.Origin));
-            Fob2Paint(this, keys, Mat(Fob2Steel));
-        }
-
-        void Fob2Paint(Node n, HashSet<Vector3I> keys, Material m)
-        {
-            if (n is MultiMeshInstance3D mi && mi.Multimesh != null && mi.Multimesh.InstanceCount > 0 && keys.Contains(Fob2Key(mi.Multimesh.GetInstanceTransform(0).Origin)))
-                mi.MaterialOverride = m;
-            foreach (Node ch in n.GetChildren()) Fob2Paint(ch, keys, m);
+            Material m = Mat(Fob2Steel);
+            Fob2Walk(this, n =>
+            {
+                if (n is MultiMeshInstance3D mi && mi.Multimesh != null && mi.Multimesh.InstanceCount > 0 && keys.Contains(Fob2Key(mi.Multimesh.GetInstanceTransform(0).Origin)))
+                    mi.MaterialOverride = m;
+                return false;
+            });
         }
 
         // Copies the roof, columns, lights and benches from 30 m back into the space that was left for the old bridge.
@@ -118,19 +164,23 @@ namespace TNBCY
 
         static Vector3I Fob2Key(Vector3 p) => new Vector3I(Mathf.RoundToInt(p.X * 20f), Mathf.RoundToInt(p.Y * 20f), Mathf.RoundToInt(p.Z * 20f));
 
-        void Fob2Hide(Node n, HashSet<Vector3I> hide)
+        // Also used by the platform repaint (MainPlatformPaint.cs). The hiding happens over the next few frames.
+        void Fob2Hide(Node root, HashSet<Vector3I> hide)
         {
-            if (n is MultiMeshInstance3D mi && mi.Multimesh != null)
+            Fob2Walk(root, n =>
             {
-                var mm = mi.Multimesh;
-                for (int i = 0; i < mm.InstanceCount; i++)
+                if (n is MultiMeshInstance3D mi && mi.Multimesh != null)
                 {
-                    var t = mm.GetInstanceTransform(i);
-                    if (hide.Contains(Fob2Key(t.Origin)))
-                        mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.One * .001f), new Vector3(t.Origin.X, -20f, t.Origin.Z)));
+                    var mm = mi.Multimesh;
+                    for (int i = 0; i < mm.InstanceCount; i++)
+                    {
+                        var t = mm.GetInstanceTransform(i);
+                        if (hide.Contains(Fob2Key(t.Origin)))
+                            mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.One * .001f), new Vector3(t.Origin.X, -20f, t.Origin.Z)));
+                    }
                 }
-            }
-            foreach (Node ch in n.GetChildren()) Fob2Hide(ch, hide);
+                return false;
+            });
         }
 
         // Local frame: x = across the tracks, y up, +z = backwards along the down line. g = side the stairs go down to.
