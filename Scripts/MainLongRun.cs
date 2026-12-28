@@ -4,9 +4,8 @@ namespace TNBCY
 {
     // Long-run test tool (read only, changes nothing in the game). Small lines above the bottom driving read-out:
     //    Run 12 min | avg 16 fps | over 100 ms: 5 | nodes 29300 (+120) | video 850 MB | C# 90 MB
-    //    worst 875 ms at 5:12, 4.2 km driven, nodes +640 in that frame
+    //    worst 875 ms at 5:12, 4.2 km driven, nodes +640 in that frame | saved: Download/TNBCY_longrun_1228_2120.txt
     //    in view 2900: trees+bushes 400, ...                       (MainDrawCount.cs)
-    //    report: Download/TNBCY_longrun_1228_2120.txt
     //  - counting starts 60 s after the first call, so that loading is not counted
     //  - "over 100 ms" = frames that took longer than that, a freeze that can be felt
     //  - nodes (+n) = change since counting started; a number that only ever rises on a long drive points to something that is never freed
@@ -15,7 +14,8 @@ namespace TNBCY
     //  - time outside the app is not counted: the frames around leaving and coming back are skipped (and any gap of more than 30 s)
     //  - the lines are hidden together with the driving controls (eye button)
     //  - report file: the same lines are added once a minute to a text file that can be sent on. It is written again each minute and
-    //    when the app is left. It goes to Download, else Documents, else the app's own folder (the last line shows which).
+    //    when the app is left. It goes to Download, else Documents, else the app's own folder ("saved:" shows which).
+    //    The minute writes run in the background, so that a slow storage does not hold up a frame.
     // The same lines are written to the log every 5 minutes.
     public partial class Main
     {
@@ -26,7 +26,9 @@ namespace TNBCY
         double lrSumMs, lrWorstMs, lrWorstAtMs, lrMetres, lrWorstAtM, lrShownMs, lrNextLogMs = LrLogEveryMs, lrNextSaveMs = LrSaveEveryMs;
         Vector3 lrPos; Label lrLabel;
         readonly System.Text.StringBuilder lrReport = new System.Text.StringBuilder();
-        string lrFile, lrFileShown = "";
+        readonly object lrLock = new object();
+        string[] lrFolders; string lrName, lrFile; volatile string lrFileShown = "";
+        System.Threading.Tasks.Task lrWriting;
 
         // hears when the app is left or comes back
         public partial class LrWatch : Node
@@ -46,7 +48,10 @@ namespace TNBCY
             if (lrArmed) return;
             var tree = GetTree(); if (tree == null) return;
             lrArmed = true; lrFirstUs = lrLastUs = Godot.Time.GetTicksUsec();
-            AddChild(new LrWatch { Changed = () => lrSkip = LrSkipAfterAway, Left = () => LrSave(false), ProcessMode = ProcessModeEnum.Always });
+            // the engine is asked for the folders here, once, on the main thread
+            lrName = "TNBCY_longrun_" + System.DateTime.Now.ToString("MMdd_HHmm") + ".txt";
+            lrFolders = new[] { OS.GetSystemDir(OS.SystemDir.Downloads), OS.GetSystemDir(OS.SystemDir.Documents), ProjectSettings.GlobalizePath("user://") };
+            AddChild(new LrWatch { Changed = () => lrSkip = LrSkipAfterAway, Left = LrSaveNow, ProcessMode = ProcessModeEnum.Always });
             tree.ProcessFrame += LrOnFrame;
         }
 
@@ -66,46 +71,58 @@ namespace TNBCY
 
         static string LrSigned(int n) { return (n >= 0 ? "+" : "") + n; }
 
-        // Writes the whole report. addNow: first add the present numbers to it.
-        void LrSave(bool addNow)
+        // once a minute: add the present numbers and write the whole report in the background
+        void LrSaveMinute()
         {
-            try
+            string now = LrText(); if (now.Length == 0) return;
+            lrReport.Append(now).Append("\n\n");
+            if (lrWriting != null && !lrWriting.IsCompleted) return;       // the last write is still going: the next one has everything
+            string all = lrReport.ToString();
+            lrWriting = System.Threading.Tasks.Task.Run(() => LrWrite(all));
+        }
+
+        // when the app is left: write at once, as a background job may not get to finish
+        void LrSaveNow()
+        {
+            if (lrReport.Length == 0) return;
+            LrWrite(lrReport.ToString());
+        }
+
+        // may run on a background thread: only .NET file calls here
+        void LrWrite(string all)
+        {
+            lock (lrLock)
             {
-                if (addNow)
+                if (lrFile != null && LrTryWrite(lrFile, all)) return;
+                for (int i = 0; i < lrFolders.Length; i++)
                 {
-                    string now = LrText();
-                    if (now.Length > 0) lrReport.Append(now).Append("\n\n");
-                }
-                if (lrReport.Length == 0) return;
-                if (lrFile != null && LrWrite(lrFile)) return;
-                string name = "TNBCY_longrun_" + System.DateTime.Now.ToString("MMdd_HHmm") + ".txt";
-                string[] folders = { OS.GetSystemDir(OS.SystemDir.Downloads), OS.GetSystemDir(OS.SystemDir.Documents), "user://" };
-                foreach (var dir in folders)
-                {
+                    string dir = lrFolders[i];
                     if (string.IsNullOrEmpty(dir)) continue;
-                    string path = dir.EndsWith("/") ? dir + name : dir + "/" + name;
-                    if (!LrWrite(path)) continue;
+                    string path = System.IO.Path.Combine(dir, lrName);
+                    if (!LrTryWrite(path, all)) continue;
                     lrFile = path;
-                    lrFileShown = dir == "user://" ? "app folder only (" + name + ")" : dir.TrimEnd('/').GetFile() + "/" + name;
+                    lrFileShown = i == lrFolders.Length - 1 ? "app folder only (" + lrName + ")" : System.IO.Path.GetFileName(dir.TrimEnd('/')) + "/" + lrName;
                     return;
                 }
                 lrFileShown = "could not be saved";
             }
-            catch (System.Exception ex) { GD.PrintErr("Long run report: " + ex.Message); }
         }
 
-        bool LrWrite(string path)
+        static bool LrTryWrite(string path, string all)
         {
-            using var f = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Write);
-            if (f == null) return false;
-            f.StoreString(lrReport.ToString());
-            return true;
+            try { System.IO.File.WriteAllText(path, all); return true; }
+            catch (System.Exception) { return false; }
         }
 
         void LrShow()
         {
             string text = LrText(); if (text.Length == 0) return;
-            if (lrFileShown.Length > 0) text += "\nreport: " + lrFileShown;
+            string saved = lrFileShown;
+            if (saved.Length > 0)         // at the end of the "worst" line: a line of its own would cover the driving read-out
+            {
+                int first = text.IndexOf('\n'), end = text.IndexOf('\n', first + 1);
+                text = text.Insert(end < 0 ? text.Length : end, " | saved: " + saved);
+            }
             if (lrLabel == null || !GodotObject.IsInstanceValid(lrLabel))
             {
                 var layer = new CanvasLayer { Layer = 5 };
@@ -146,7 +163,7 @@ namespace TNBCY
             if (ms > lrWorstMs) { lrWorstMs = ms; lrWorstAtMs = lrSumMs; lrWorstAtM = lrMetres; lrWorstNodes = change; }
             if (shown) { try { DcStep(); } catch (System.Exception ex) { dcWalk.Clear(); GD.PrintErr("Draw count: " + ex.Message); } }
             if (lrSumMs - lrShownMs >= LrShowEveryMs) { lrShownMs = lrSumMs; LrShow(); }
-            if (lrSumMs >= lrNextSaveMs) { lrNextSaveMs += LrSaveEveryMs; LrSave(true); }
+            if (lrSumMs >= lrNextSaveMs) { lrNextSaveMs += LrSaveEveryMs; LrSaveMinute(); }
             if (lrSumMs >= lrNextLogMs) { lrNextLogMs += LrLogEveryMs; GD.Print("Long run: " + LrText()); }
         }
     }
