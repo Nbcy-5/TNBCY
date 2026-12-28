@@ -6,8 +6,7 @@ namespace TNBCY
     // Autoload: ten times a second it lets Main keep sleeper pieces for reuse.
     public partial class SleeperPoolAuto : Node
     {
-        double acc, checkAcc;
-        Label check;                       // on-screen track check (test)
+        double acc;
 
         public override void _Process(double delta)
         {
@@ -25,17 +24,6 @@ namespace TNBCY
                 m.LzCatchUp(delta);              // every frame
                 if (!tenth) return;
                 m.SlpTick();
-                checkAcc += .1;
-                if (checkAcc < 1.0) return;
-                checkAcc = 0;
-                if (check == null)
-                {
-                    var layer = new CanvasLayer { Layer = 50 }; AddChild(layer);
-                    check = new Label { HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore, AnchorRight = 1f, AnchorTop = .61f, AnchorBottom = .61f };
-                    check.AddThemeColorOverride("font_outline_color", Colors.Black); check.AddThemeConstantOverride("outline_size", 4);
-                    layer.AddChild(check);
-                }
-                check.Text = m.RailCheck();
             }
             catch (System.Exception ex) { GD.PrintErr("SleeperPoolAuto: " + ex.Message); }
         }
@@ -132,44 +120,6 @@ namespace TNBCY
                 LzBuild(j);
                 if (Time.GetTicksUsec() - t0 >= LzCatchUpUsec) break;
             }
-        }
-
-        // Test readout: are the rail / ballast pieces within 400 m there, and how far behind is the building?
-        public string RailCheck()
-        {
-            if (!lzReady || cam == null) return "";
-            Vector3 c = cam.GlobalPosition;
-            var covered = new HashSet<MeshInstance3D>();             // hidden pieces that have a joined copy on screen
-            foreach (var q in tjSquares.Values)
-            {
-                bool ok = q.Joined.Count > 0;
-                foreach (var n in q.Joined) if (!GodotObject.IsInstanceValid(n) || !((MeshInstance3D)n).Visible) ok = false;
-                if (ok) foreach (var mi in q.Hidden) if (GodotObject.IsInstanceValid(mi)) covered.Add(mi);
-            }
-            int near = 0, missing = 0, empty = 0, hidden = 0;
-            foreach (var s in lzBgSpecs)
-            {
-                if (StrmDist(c, s.Piece.Ctr) > 400f) continue;
-                near++;
-                if (s.Piece.Nodes == null) { missing++; continue; }
-                int meshes = 0; bool gone = false;
-                foreach (var n in s.Piece.Nodes)
-                {
-                    var mi = n as MeshInstance3D;
-                    if (mi == null || !GodotObject.IsInstanceValid(mi) || mi.Mesh == null || mi.Mesh.GetSurfaceCount() == 0) continue;
-                    meshes++;
-                    if (!mi.Visible && !covered.Contains(mi)) gone = true;
-                }
-                if (meshes == 0) empty++; else if (gone) hidden++;
-            }
-            int queue = 0; float nearest = 1e9f;
-            foreach (var j in lzPieces)
-            {
-                if (j.Nodes != null) continue;
-                float d = StrmDist(c, j.Ctr);
-                if (d < LzInDist(j)) { queue++; nearest = Mathf.Min(nearest, d); }
-            }
-            return $"Rail check 400 m: {near} pieces, missing {missing}, empty {empty}, hidden {hidden} | waiting {queue}" + (queue > 0 ? $", nearest {nearest:0} m" : "");
         }
 
         // One extra lazy piece per group of neighbouring sleeper pieces, for the far levels.
