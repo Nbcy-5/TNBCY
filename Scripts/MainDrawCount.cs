@@ -4,20 +4,23 @@ using System.Collections.Generic;
 namespace TNBCY
 {
     // Test tool (read only, changes nothing in the game): about every 20 s it counts which things are in view and within their
-    // distance limit, grouped by kind, to show where the draw calls come from. Shown as a third line of the long-run readout (MainLongRun.cs):
+    // distance limit, grouped by kind, to show where the draw calls come from. Shown under the long-run readout (MainLongRun.cs):
     //    in view 2900: trees+bushes 400, grass 150, houses 80, ..., other batches 900, other single 1100, text 80
+    //    single: box 160m 400, array 900m 300, Train array 250, ...        (the biggest parts of "other single")
+    // A part of the second line is: the name of the nearest named parent (if any), the kind of mesh, and the distance limit (if any).
     // One count = one mesh surface in one node. It is an estimate: shadow passes and hidden-behind-something are not considered,
     // so it will not equal the DC number. The walk over the scene is spread over many frames (DcPerFrame nodes each).
     public partial class Main
     {
-        const int DcPerFrame = 700;
+        const int DcPerFrame = 700, DcTop = 6;
         const ulong DcEveryUs = 20000000;
         static readonly string[] DcNames = { "trees+bushes", "grass", "houses", "landmarks", "fences", "streets", "other batches", "other single", "text" };
-        sealed class DcAt { public Node N; public int Next, Kind; }
+        sealed class DcAt { public Node N; public int Next, Kind; public string Owner; }
 
         readonly Stack<DcAt> dcWalk = new Stack<DcAt>();
         readonly Dictionary<ulong, int> dcRoots = new Dictionary<ulong, int>();
         readonly HashSet<ulong> dcTreeMesh = new HashSet<ulong>(), dcGrassMesh = new HashSet<ulong>();
+        readonly Dictionary<string, int> dcSingles = new Dictionary<string, int>();
         readonly int[] dcSum = new int[9];
         Godot.Collections.Array<Plane> dcPlanes; Vector3 dcEye; ulong dcNextUs; string dcText = "";
 
@@ -29,7 +32,7 @@ namespace TNBCY
 
         void DcBegin()
         {
-            dcRoots.Clear(); dcTreeMesh.Clear(); dcGrassMesh.Clear(); System.Array.Clear(dcSum, 0, dcSum.Length);
+            dcRoots.Clear(); dcTreeMesh.Clear(); dcGrassMesh.Clear(); dcSingles.Clear(); System.Array.Clear(dcSum, 0, dcSum.Length);
             foreach (var m in fstTree) dcTreeMesh.Add(m.Mesh.GetInstanceId());
             foreach (var m in fstBush) dcTreeMesh.Add(m.Mesh.GetInstanceId());
             foreach (var m in fstSmall) dcGrassMesh.Add(m.Mesh.GetInstanceId());
@@ -39,7 +42,7 @@ namespace TNBCY
             foreach (var n in sfNodes) DcRoot(n, 4);
             foreach (var n in scnNodes) DcRoot(n, 5);
             dcPlanes = cam.GetFrustum(); dcEye = cam.GlobalPosition;
-            dcWalk.Push(new DcAt { N = this, Kind = -1 });
+            dcWalk.Push(new DcAt { N = this, Kind = -1, Owner = "" });
         }
 
         // called every frame by the long-run tool
@@ -60,13 +63,21 @@ namespace TNBCY
                 Node ch = at.N.GetChild(at.Next++);
                 var n3 = ch as Node3D; if (n3 != null && !n3.Visible) continue;
                 int kind; if (!dcRoots.TryGetValue(ch.GetInstanceId(), out kind)) kind = at.Kind;
-                var gi = ch as GeometryInstance3D; if (gi != null) DcCount(gi, kind);
-                if (ch.GetChildCount() > 0) dcWalk.Push(new DcAt { N = ch, Kind = kind });
+                int children = ch.GetChildCount();
+                string owner = at.Owner;
+                var gi = ch as GeometryInstance3D;
+                if (children > 0 || gi != null)
+                {
+                    string name = ch.Name.ToString();
+                    if (name.Length > 0 && name[0] != '@') owner = name.Length > 14 ? name.Substring(0, 14) : name;       // automatic names start with @
+                }
+                if (gi != null) DcCount(gi, kind, owner);
+                if (children > 0) dcWalk.Push(new DcAt { N = ch, Kind = kind, Owner = owner });
             }
             if (dcWalk.Count == 0) DcFinish();
         }
 
-        void DcCount(GeometryInstance3D gi, int kind)
+        void DcCount(GeometryInstance3D gi, int kind, string owner)
         {
             Aabb box = gi.GlobalTransform * gi.GetAabb();
             Vector3 c = box.GetCenter(), ext = box.Size * .5f;
@@ -91,6 +102,10 @@ namespace TNBCY
             var mi = gi as MeshInstance3D;
             int surfaces = mi != null ? (mi.Mesh == null ? 0 : mi.Mesh.GetSurfaceCount()) : 1;
             dcSum[kind < 0 ? 7 : kind] += surfaces;
+            if (kind >= 0 || surfaces == 0) return;
+            string shape = mi != null ? mi.Mesh.GetClass().Replace("Mesh", "").ToLowerInvariant() : gi.GetClass();
+            string key = (owner.Length > 0 ? owner + " " : "") + shape + (gi.VisibilityRangeEnd > 0f ? " " + (int)gi.VisibilityRangeEnd + "m" : "");
+            int have; dcSingles.TryGetValue(key, out have); dcSingles[key] = have + surfaces;
         }
 
         void DcFinish()
@@ -99,6 +114,11 @@ namespace TNBCY
             var parts = new List<string>();
             for (int i = 0; i < dcSum.Length; i++) if (dcSum[i] > 0) parts.Add(DcNames[i] + " " + dcSum[i]);
             dcText = "in view " + total + ": " + string.Join(", ", parts);
+            var singles = new List<KeyValuePair<string, int>>(dcSingles);
+            singles.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var top = new List<string>();
+            for (int i = 0; i < singles.Count && i < DcTop; i++) top.Add(singles[i].Key + " " + singles[i].Value);
+            if (top.Count > 0) dcText += "\nsingle: " + string.Join(", ", top);
             GD.Print("Draw count: " + dcText);
         }
     }
