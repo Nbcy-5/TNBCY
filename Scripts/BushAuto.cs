@@ -14,7 +14,7 @@ namespace TNBCY
     // v5.162: also calls OtTick (MainOuterTracks.cs): buffer stops and stabled rakes on the two outer sidings.
     // v5.164: also calls CorTick (MainSecCorridor.cs): service road and street lamps from km 2.5 to the road tunnel.
     // v5.166: also calls CutTick (MainCutting.cs): the rail cutting on the approach to Moula Ali.
-    // v5.169: also calls LmkTick (MainSecLandmarks.cs): factory, party office, memorial hall and 4-5 storey blocks from Secunderabad to the road tunnel.
+    // v5.169: also calls LmkTickSliced (MainLandmarkSteps.cs): factory, party office, memorial hall and 4-5 storey blocks from Secunderabad to the road tunnel.
     // v5.170: every step now runs on its own (Step): before, all the calls were in one try block, so ONE step that threw an error every tick stopped every step after it, for ever.
     //         The first error of each step is written to the log and shown on the screen, together with a scenery status line (ScnStatusText, MainScnStatus.cs).
     // v5.173: the status line stays on the screen all the time (it used to hide 30 s after every step was ok, so a screenshot taken later showed nothing), with the build number and the landmark note.
@@ -101,7 +101,7 @@ namespace TNBCY
                 Step("Up siding", () => m.UtTick());
                 Step("Outer sidings", () => m.OtTick());
                 Step("Cutting", () => m.CutTick());
-                Step("Landmarks", () => m.LmkTick());
+                Step("Landmarks", () => m.LmkTickSliced());
                 Step("Metro flyover", () => m.MfoTick());
             }
             ShowStatus(main);
