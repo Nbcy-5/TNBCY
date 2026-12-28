@@ -16,10 +16,14 @@ namespace TNBCY
     //  - report file: the same lines are added once a minute to a text file that can be sent on. It is written again each minute and
     //    when the app is left. It goes to Download, else Documents, else the app's own folder ("saved:" shows which).
     //    The minute writes run in the background, so that a slow storage does not hold up a frame.
+    //  - the report also has one "freeze" line for every frame over 250 ms, with the "Peak frame" timers of MainStreaming.cs for it.
+    //    When those timers are all small, the time went somewhere that they do not measure.
     // The same lines are written to the log every 5 minutes.
     public partial class Main
     {
         const double LrWarmUpMs = 60000, LrSlowMs = 100, LrGapMs = 30000, LrLogEveryMs = 300000, LrShowEveryMs = 500, LrSaveEveryMs = 60000;
+        const double LrBigMs = 250, LrTimerWaitMs = 6000;      // the timers are summed up every 4 s
+        const int LrMaxFreezeLines = 100;
         const float LrJumpM = 200f;               // a camera move this long in one frame is a change of view, not driving
         const int LrSkipAfterAway = 3;            // frames not counted after the app was left or came back
         bool lrArmed, lrHasPos; int lrFrames, lrSlowCount, lrNodes0, lrPrevNodes, lrWorstNodes, lrSkip; ulong lrFirstUs, lrLastUs;
@@ -29,6 +33,7 @@ namespace TNBCY
         readonly object lrLock = new object();
         string[] lrFolders; string lrName, lrFile; volatile string lrFileShown = "";
         System.Threading.Tasks.Task lrWriting;
+        string lrPending; double lrPendingMs, lrPendingUntil; int lrFreezeLines;     // a freeze that still waits for its timers
 
         // hears when the app is left or comes back
         public partial class LrWatch : Node
@@ -61,15 +66,44 @@ namespace TNBCY
             int nodes = (int)Godot.Performance.GetMonitor(Godot.Performance.Monitor.ObjectNodeCount);
             int video = (int)(Godot.Performance.GetMonitor(Godot.Performance.Monitor.RenderVideoMemUsed) / 1048576.0);
             int heap = (int)(System.GC.GetTotalMemory(false) / 1048576L);
-            int at = (int)(lrWorstAtMs / 1000.0);
             return "Run " + (int)(lrSumMs / 60000.0) + " min | avg " + (int)System.Math.Round(lrFrames * 1000.0 / lrSumMs) + " fps | over 100 ms: " + lrSlowCount
                 + " | nodes " + nodes + " (" + LrSigned(nodes - lrNodes0) + ") | video " + video + " MB | C# " + heap + " MB"
-                + "\nworst " + (int)lrWorstMs + " ms at " + (at / 60) + ":" + (at % 60).ToString("00") + ", "
+                + "\nworst " + (int)lrWorstMs + " ms at " + LrClock(lrWorstAtMs) + ", "
                 + (lrWorstAtM / 1000.0).ToString("0.0") + " km driven, nodes " + LrSigned(lrWorstNodes) + " in that frame"
                 + (dcText.Length > 0 ? "\n" + dcText : "");
         }
 
         static string LrSigned(int n) { return (n >= 0 ? "+" : "") + n; }
+        static string LrClock(double ms) { int at = (int)(ms / 1000.0); return (at / 60) + ":" + (at % 60).ToString("00"); }
+
+        // notes every big freeze, and adds the "Peak frame" timers once they have been summed up
+        void LrFreezes(double ms, int change)
+        {
+            if (lrPending != null)
+            {
+                bool found = LrPeakIs(hitchText, lrPendingMs);
+                if (found || lrSumMs >= lrPendingUntil || ms > LrBigMs) LrFreezeDone(found ? hitchText : "no timer reading");
+            }
+            if (ms <= LrBigMs || lrFreezeLines >= LrMaxFreezeLines) return;
+            lrFreezeLines++; lrPendingMs = ms; lrPendingUntil = lrSumMs + LrTimerWaitMs;
+            lrPending = "freeze " + (int)ms + " ms at " + LrClock(lrSumMs) + ", " + (lrMetres / 1000.0).ToString("0.0")
+                + " km driven, nodes " + LrSigned(change) + " in that frame";
+        }
+
+        void LrFreezeDone(string timers)
+        {
+            lrReport.Append(lrPending).Append(" | ").Append(timers).Append("\n\n");
+            lrPending = null;
+        }
+
+        // true when the "Peak frame 915ms | ..." text is about a frame of this length
+        static bool LrPeakIs(string text, double ms)
+        {
+            const string head = "Peak frame ";
+            if (text == null || !text.StartsWith(head, System.StringComparison.Ordinal)) return false;
+            int end = text.IndexOf("ms", head.Length, System.StringComparison.Ordinal), peak;
+            return end > 0 && int.TryParse(text.Substring(head.Length, end - head.Length), out peak) && System.Math.Abs(peak - ms) <= 30;
+        }
 
         // once a minute: add the present numbers and write the whole report in the background
         void LrSaveMinute()
@@ -84,6 +118,7 @@ namespace TNBCY
         // when the app is left: write at once, as a background job may not get to finish
         void LrSaveNow()
         {
+            if (lrPending != null) LrFreezeDone("no timer reading");
             if (lrReport.Length == 0) return;
             LrWrite(lrReport.ToString());
         }
@@ -161,6 +196,7 @@ namespace TNBCY
             lrFrames++; lrSumMs += ms;
             if (ms > LrSlowMs) lrSlowCount++;
             if (ms > lrWorstMs) { lrWorstMs = ms; lrWorstAtMs = lrSumMs; lrWorstAtM = lrMetres; lrWorstNodes = change; }
+            LrFreezes(ms, change);
             if (shown) { try { DcStep(); } catch (System.Exception ex) { dcWalk.Clear(); GD.PrintErr("Draw count: " + ex.Message); } }
             if (lrSumMs - lrShownMs >= LrShowEveryMs) { lrShownMs = lrSumMs; LrShow(); }
             if (lrSumMs >= lrNextSaveMs) { lrNextSaveMs += LrSaveEveryMs; LrSaveMinute(); }
