@@ -87,7 +87,8 @@ namespace TNBCY
             {
                 Main m = main;
                 if (!ReferenceEquals(slowOwner, m)) { slowOwner = m; slowUsec = 0; slowName = ""; }      // a new drive starts a new measurement
-                Step("Bush", () => m.BushTick());
+                Step("Embankment", () => m.BushEmbStep());
+                Step("Bush", () => m.BushTickSliced());
                 Step("Houses", () => m.TsbTick());
                 Step("Embankment look 2", () => m.EmbLook2Tick());
                 Step("Embankment extras", () => m.EmbExtraTick());
