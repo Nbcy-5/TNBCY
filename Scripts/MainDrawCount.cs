@@ -6,8 +6,9 @@ namespace TNBCY
     // Test tool (read only, changes nothing in the game): about every 20 s it counts which things are in view and within their
     // distance limit, grouped by kind, to show where the draw calls come from. Shown under the long-run readout (MainLongRun.cs):
     //    in view 2900: trees+bushes 400, grass 150, houses 80, ..., other batches 900, other single 1100, text 80
-    //    single: box 160m 400, array 900m 300, Train array 250, ...        (the biggest parts of "other single")
-    // A part of the second line is: the name of the nearest named parent (if any), the kind of mesh, and the distance limit (if any).
+    //    single: box #404550 <1m 400, array vert 5-20m 300, ...        (the biggest parts of "other single")
+    // A part of the second line is: the name of the nearest named parent (if any), the kind of mesh, its material
+    // (#rrggbb = plain colour, tex = picture, vert = vertex colours, shader) and its longest side.
     // One count = one mesh surface in one node. It is an estimate: shadow passes and hidden-behind-something are not considered,
     // so it will not equal the DC number. The walk over the scene is spread over many frames (DcPerFrame nodes each).
     public partial class Main
@@ -104,8 +105,22 @@ namespace TNBCY
             dcSum[kind < 0 ? 7 : kind] += surfaces;
             if (kind >= 0 || surfaces == 0) return;
             string shape = mi != null ? mi.Mesh.GetClass().Replace("Mesh", "").ToLowerInvariant() : gi.GetClass();
-            string key = (owner.Length > 0 ? owner + " " : "") + shape + (gi.VisibilityRangeEnd > 0f ? " " + (int)gi.VisibilityRangeEnd + "m" : "");
+            string look = mi != null ? DcLook(mi) : "";
+            Vector3 s = box.Size; float side = Mathf.Max(s.X, Mathf.Max(s.Y, s.Z));
+            string size = side < 1f ? "<1m" : side < 5f ? "1-5m" : side < 20f ? "5-20m" : side < 100f ? "20-100m" : ">100m";
+            string key = (owner.Length > 0 ? owner + " " : "") + shape + (look.Length > 0 ? " " + look : "") + " " + size;
             int have; dcSingles.TryGetValue(key, out have); dcSingles[key] = have + surfaces;
+        }
+
+        // what the first surface is painted with
+        static string DcLook(MeshInstance3D mi)
+        {
+            var mat = mi.MaterialOverride ?? mi.GetActiveMaterial(0);
+            if (mat is ShaderMaterial) return "shader";
+            var bm = mat as BaseMaterial3D; if (bm == null) return "plain";
+            if (bm.VertexColorUseAsAlbedo) return "vert";
+            if (bm.AlbedoTexture != null) return "tex";
+            return "#" + bm.AlbedoColor.ToHtml(false);
         }
 
         void DcFinish()
