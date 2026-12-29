@@ -10,29 +10,38 @@ namespace TNBCY
     //  - above it the track is carried by a concrete bridge deck with parapets and, every 24 m, a pier (a pier is left out where another track runs close by,
     //    so the line the bridge crosses stays free);
     //  - where the two meet, a cap closes the open end of the embankment.
-    // Old edges are all flat (MaxY = 0), so nothing is built for them. Started from NtTick (twice a second), built once per track graph, inside try / catch.
+    // Old edges are all flat (MaxY = 0), so nothing is built for them. Started from NtTick (twice a second), built once per track graph, inside try / catch,
+    // ONE edge per tick (mjJobs).
     // v5.180: on the Malkajgiri flyover (edges mk_*, MalkajgiriLine.InFlyover) the generic piers are left out: the flyover has its own pillars and truss (MainRailFlyover.cs).
     // v5.192: beyond that flyover (MalkajgiriRaise.cs) the raised line stands on a wide solid embankment, one for both tracks, and the station on one flat mound.
     public partial class Main
     {
         object mjGraph;
+        readonly Queue<System.Action> mjJobs = new Queue<System.Action>();
         const float MjBridgeMinY = 5.5f, MjSample = 4f, MjTopHalf = 2.2f, MjSlope = 1.6f, MjDeckHalf = 2.7f, MjDeckThick = .9f, MjPierEvery = 24f;
         const float MjPairHalf = 7.5f, MjStationHalf = 19f;
 
-        internal void MjTick()
+        // false = there is more to build: call again
+        internal bool MjTick()
         {
-            if (sc == null || sc.Graph == null) return;
-            if (ReferenceEquals(mjGraph, sc.Graph)) return;
-            mjGraph = sc.Graph;
-            int n = 0;
-            foreach (var e in sc.Graph.Edges.Values)
+            if (sc == null || sc.Graph == null) return false;
+            if (!ReferenceEquals(mjGraph, sc.Graph))
             {
-                if (e.Virtual || e.MaxY < .3f || MalkajgiriRaise.IsStationEdge(e.Id)) continue;
-                try { MjBuildEdge(e); n++; } catch (System.Exception ex) { GD.PrintErr("Raised track " + e.Id + ": " + ex.Message); }
+                mjGraph = sc.Graph; mjJobs.Clear();
+                int n = 0;
+                foreach (var e in sc.Graph.Edges.Values)
+                {
+                    if (e.Virtual || e.MaxY < .3f || MalkajgiriRaise.IsStationEdge(e.Id)) continue;
+                    var edge = e;
+                    mjJobs.Enqueue(() => { try { MjBuildEdge(edge); } catch (System.Exception ex) { GD.PrintErr("Raised track " + edge.Id + ": " + ex.Message); } });
+                    n++;
+                }
+                if (MalkajgiriRaise.Raised)
+                    mjJobs.Enqueue(() => { try { MjStationMound(); } catch (System.Exception ex) { GD.PrintErr("Malkajgiri station mound: " + ex.Message); } });
+                if (n > 0) GD.Print("Raised track: embankment / bridge to build for " + n + " edge(s)");
             }
-            if (MalkajgiriRaise.Raised)
-                try { MjStationMound(); } catch (System.Exception ex) { GD.PrintErr("Malkajgiri station mound: " + ex.Message); }
-            if (n > 0) GD.Print("Raised track: embankment / bridge built for " + n + " edge(s)");
+            if (mjJobs.Count > 0) mjJobs.Dequeue()();
+            return mjJobs.Count == 0;
         }
 
         static void MjQuad(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 nrm, Color ca, Color cb, Color cc, Color cd)
