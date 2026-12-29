@@ -118,8 +118,8 @@ namespace TNBCY
             Box(parent, (a + b) * .5f, Basis.LookingAt(d / len, Vector3.Up), new Vector3(t, t, len), m);
         }
 
-        // Start-up: your train is built at once. The other trains are queued here and built just after loading has finished,
-        // one at a time while the service details screen is open. A resumed session has no such screen, so they are all built together.
+        // Start-up: your train is built at once. The other trains are queued here, one coach per step, and built just after
+        // loading has finished (and during the drive for stabled rakes), one coach per frame so no single frame builds a whole train.
         readonly Queue<System.Action> lateTrains = new Queue<System.Action>();
         bool lateTrainsRunning;
 
@@ -128,13 +128,19 @@ namespace TNBCY
             var vis = new TrainVis { T = T };
             if (sc == null || T == sc.Train) { FillTrain(vis, locoCol, coachCol); return vis; }
             int buildQ = quality;      // same graphics level as if it were built during loading (loco weathering depends on it)
-            lateTrains.Enqueue(() =>
+            int count = T.Cars.Count;
+            lodDone.Add(vis);      // the LOD tick waits until the whole train is there
+            for (int n = 0; n < count; n++)
             {
-                int now = quality; quality = buildQ;
-                try { FillTrain(vis, locoCol, coachCol); UpdateTrain(vis, false, 1f); }
-                catch (System.Exception ex) { GD.PrintErr("Late train build failed: " + ex.Message); }
-                finally { quality = now; lodDone.Remove(vis); }      // the LOD tick may have seen the train while it was still empty
-            });
+                int i = n;
+                lateTrains.Enqueue(() =>
+                {
+                    int now = quality; quality = buildQ;
+                    try { FillCar(vis, i, locoCol, coachCol); UpdateTrain(vis, false, 1f); }
+                    catch (System.Exception ex) { GD.PrintErr("Late train build failed: " + ex.Message); }
+                    finally { quality = now; if (i == count - 1) lodDone.Remove(vis); }
+                });
+            }
             if (!lateTrainsRunning) BuildLateTrains();
             return vis;
         }
@@ -143,53 +149,49 @@ namespace TNBCY
         {
             lateTrainsRunning = true;
             var tree = GetTree();
-            await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-            if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
-            bool spread = briefingOverlay != null && briefingOverlay.Visible;
-            while (lateTrains.Count > 0)
+            while (true)
             {
+                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+                if (lateTrains.Count == 0) break;
                 lateTrains.Dequeue()();
-                if (!spread) continue;
-                for (int f = 0; f < 4; f++)      // a few frames between trains, so the screen stays responsive
-                {
-                    await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-                    if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
-                }
             }
             lateTrainsRunning = false;
         }
 
         void FillTrain(TrainVis vis, Color? locoCol, Color? coachCol)
         {
+            for (int i = 0; i < vis.T.Cars.Count; i++) FillCar(vis, i, locoCol, coachCol);
+        }
+
+        void FillCar(TrainVis vis, int i, Color? locoCol, Color? coachCol)
+        {
             var T = vis.T;
             if (carMat == null) carMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = .55f, Metallic = .12f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             LoadLocoCatalog();
-            for (int i = 0; i < T.Cars.Count; i++)
+            var c = T.Cars[i]; var v = c.Spec; float L = c.Length; string nm = (v.name ?? "").ToLowerInvariant();
+            bool loco = v.powered && nm.Contains("loco"), pant = v.powered && !nm.Contains("demu") && !nm.Contains("diesel");
+            bool setCoach = !loco && !v.powered && !string.IsNullOrEmpty(v.coachSet);      // v5.93: coaches of a coach set keep their own livery
+            var col = new Color(((v.colorRgb >> 16) & 255) / 255f, ((v.colorRgb >> 8) & 255) / 255f, (v.colorRgb & 255) / 255f);
+            if (loco && locoCol.HasValue) col = locoCol.Value; else if (!loco && !setCoach && coachCol.HasValue) col = coachCol.Value;
+            LocoSpec ls = null; Node3D car = null; bool modelCoach = false;
+            if (loco && !string.IsNullOrEmpty(v.model) && locoCat.TryGetValue(v.model, out ls)) car = BuildLocoNode(ls);   // 3D model from Assets/Locos
+            if (car == null && !loco && !v.powered && !string.IsNullOrEmpty(v.modelCoach)) { car = BuildModelCoachCar(v.modelCoach); modelCoach = car != null; }   // v5.118: 3D model from Assets/Coaches (null = model not installed, built-in coach below)
+            if (car == null) { ls = null; car = new MeshInstance3D { Mesh = setCoach ? LhbCoachMesh(v, L) : CarMesh(v, L, col, loco), MaterialOverride = carMat }; }
+            AddChild(car); vis.Cars.Add(car);
+            if (ls != null) AddWheels(vis, car, i, ls.wheelR, ls.axles.ToArray());
+            else if (modelCoach) { }      // v5.118: the coach model brings its own bogies and wheels
+            else if (loco) AddWheels(vis, car, i, .546f, new[] { -L * .37f - 2.1f, -L * .37f, -L * .37f + 2.1f, L * .37f - 2.1f, L * .37f, L * .37f + 2.1f });
+            else
             {
-                var c = T.Cars[i]; var v = c.Spec; float L = c.Length; string nm = (v.name ?? "").ToLowerInvariant();
-                bool loco = v.powered && nm.Contains("loco"), pant = v.powered && !nm.Contains("demu") && !nm.Contains("diesel");
-                bool setCoach = !loco && !v.powered && !string.IsNullOrEmpty(v.coachSet);      // v5.93: coaches of a coach set keep their own livery
-                var col = new Color(((v.colorRgb >> 16) & 255) / 255f, ((v.colorRgb >> 8) & 255) / 255f, (v.colorRgb & 255) / 255f);
-                if (loco && locoCol.HasValue) col = locoCol.Value; else if (!loco && !setCoach && coachCol.HasValue) col = coachCol.Value;
-                LocoSpec ls = null; Node3D car = null; bool modelCoach = false;
-                if (loco && !string.IsNullOrEmpty(v.model) && locoCat.TryGetValue(v.model, out ls)) car = BuildLocoNode(ls);   // 3D model from Assets/Locos
-                if (car == null && !loco && !v.powered && !string.IsNullOrEmpty(v.modelCoach)) { car = BuildModelCoachCar(v.modelCoach); modelCoach = car != null; }   // v5.118: 3D model from Assets/Coaches (null = model not installed, built-in coach below)
-                if (car == null) { ls = null; car = new MeshInstance3D { Mesh = setCoach ? LhbCoachMesh(v, L) : CarMesh(v, L, col, loco), MaterialOverride = carMat }; }
-                AddChild(car); vis.Cars.Add(car);
-                if (ls != null) AddWheels(vis, car, i, ls.wheelR, ls.axles.ToArray());
-                else if (modelCoach) { }      // v5.118: the coach model brings its own bogies and wheels
-                else if (loco) AddWheels(vis, car, i, .546f, new[] { -L * .37f - 2.1f, -L * .37f, -L * .37f + 2.1f, L * .37f - 2.1f, L * .37f, L * .37f + 2.1f });
-                else
-                {
-                    float bc = v.bogieCentreM > .5f ? v.bogieCentreM : L * .37f;      // v5.94: coach sets can set their own bogie spacing
-                    AddWheels(vis, car, i, .4575f, new[] { -bc - 1.25f, -bc + 1.25f, bc - 1.25f, bc + 1.25f });
-                }
-                if (pant)
-                {
-                    float baseY = ls != null ? RailTop + ls.roofY : 1.05f + (loco ? 3.4f : 3.0f) + .1f;
-                    var pn = new MeshInstance3D { Mesh = PantMesh(6.32f - baseY), MaterialOverride = carMat, Position = new Vector3(0f, baseY, ls != null ? ls.pantZ : -3.6f) };
-                    car.AddChild(pn); vis.Pants.Add(pn);
-                }
+                float bc = v.bogieCentreM > .5f ? v.bogieCentreM : L * .37f;      // v5.94: coach sets can set their own bogie spacing
+                AddWheels(vis, car, i, .4575f, new[] { -bc - 1.25f, -bc + 1.25f, bc - 1.25f, bc + 1.25f });
+            }
+            if (pant)
+            {
+                float baseY = ls != null ? RailTop + ls.roofY : 1.05f + (loco ? 3.4f : 3.0f) + .1f;
+                var pn = new MeshInstance3D { Mesh = PantMesh(6.32f - baseY), MaterialOverride = carMat, Position = new Vector3(0f, baseY, ls != null ? ls.pantZ : -3.6f) };
+                car.AddChild(pn); vis.Pants.Add(pn);
             }
         }
 
