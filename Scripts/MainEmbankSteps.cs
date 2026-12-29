@@ -183,15 +183,21 @@ namespace TNBCY
         {
             try
             {
-                ulong tList = Time.GetTicksUsec();
                 var zones = new List<Aabb>();
                 foreach (var e in embParts) zones.Add(new Aabb(new Vector3(e.box.X, -60f, e.box.Y), new Vector3(e.box.Z, 120f, e.box.W)));
                 int moved = 0;
                 var list = new List<MultiMeshInstance3D>();
-                foreach (Node ch in GetChildren()) { var m0 = ch as MultiMeshInstance3D; if (m0 != null) list.Add(m0); }
+                // looked through over several frames; a child skipped because others were removed meanwhile is caught by the next pass
+                ulong tList = Time.GetTicksUsec();
+                for (int i = 0; i < GetChildCount(); i++)
+                {
+                    var m0 = GetChild(i) as MultiMeshInstance3D; if (m0 != null) list.Add(m0);
+                    if ((i & 63) == 63 && Time.GetTicksUsec() - tList > EmbSliceUs) { if (!await BushFrame(graph)) return; tList = Time.GetTicksUsec(); }
+                }
+                tList = Time.GetTicksUsec();
                 foreach (var tile in tlsTiles)
                     foreach (var gi in tile.Nodes) { var m1 = gi as MultiMeshInstance3D; if (m1 != null && GodotObject.IsInstanceValid(m1) && m1.GetParent() == null) list.Add(m1); }
-                EmbTime("list of things to lower", tList);
+                EmbTime("list of hidden things to lower", tList);
                 ulong t = Time.GetTicksUsec();
                 foreach (var mmi in list)
                 {
