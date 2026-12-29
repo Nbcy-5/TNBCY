@@ -10,11 +10,12 @@ namespace TNBCY
     // The coaches only stand there (they are not part of the timetable). A coach whose 3D model file is missing is drawn as the built-in coach.
     // These pieces are added after the route tiles were collected, so they stay in the scene all the time.
     // v5.171: the four stabled rakes (these two and the two of Moula Ali, MainMoulali.cs) are no longer built in one frame (about 2.5 s): each one is queued
-    //    (ntLater / mlyLater) and NtTick builds ONE rake per tick (twice a second). The wall, buffer stops and the rest are built as before.
-    // Started from EmbTick (twice a second). Everything is inside try / catch, so a fault here can never stop the game.
+    //    (ntLater / mlyLater) and NtTick builds ONE rake per tick (twice a second).
+    // The Moula Ali scenery, the raised track and the wall / buffer stops here are built in three separate ticks, not all in the first one.
+    // Started from EmbTickSliced (twice a second). Everything is inside try / catch, so a fault here can never stop the game.
     public partial class Main
     {
-        object ntGraph; bool ntBuilt; readonly List<TrainVis> ntRakes = new List<TrainVis>();
+        object ntGraph; bool ntBuilt; int ntStage; readonly List<TrainVis> ntRakes = new List<TrainVis>();
         readonly Queue<System.Action> ntLater = new Queue<System.Action>();      // v5.171: rakes still to be built
 
         static readonly string[] NtIcf = { "okha_blue_slr", "okha_blue_second", "okha_blue_slp", "okha_blue_ac2_cum_ac1", "okha_blue_pantry", "okha_blue_slp", "okha_blue_second", "okha_blue_slr" };
@@ -23,12 +24,29 @@ namespace TNBCY
         internal void NtTick()
         {
             if (sc == null || sc.Graph == null) return;
-            MlyTick();                                                  // DRAFT: Moula Ali sketch rebuild scenery (Scripts/MainMoulali.cs); never throws
-            try { MjTick(); } catch (System.Exception ex) { GD.PrintErr("Raised track: " + ex.Message); }      // DRAFT (raised track): embankment and bridge under raised edges (Scripts/MainMalkajgiri.cs); builds nothing while every edge is flat
-            if (!ReferenceEquals(ntGraph, sc.Graph)) { ntGraph = sc.Graph; ntRakes.Clear(); ntLater.Clear(); ntBuilt = false; }
-            if (!ntBuilt) { ntBuilt = true; NtBuild(); return; }      // one try only
-            if (mlyLater.Count > 0) { NtRunLater(mlyLater.Dequeue()); return; }      // v5.171: one stabled rake per tick
+            if (!ReferenceEquals(ntGraph, sc.Graph)) { ntGraph = sc.Graph; ntRakes.Clear(); ntLater.Clear(); ntBuilt = false; ntStage = 0; }
+            ulong t0 = Time.GetTicksUsec();
+            if (ntStage == 0)
+            {
+                ntStage = 1;
+                MlyTick();                                              // DRAFT: Moula Ali sketch rebuild scenery (Scripts/MainMoulali.cs); never throws
+                EmbTime("Moula Ali walls, bridge and sheds", t0);
+                return;
+            }
+            if (ntStage == 1)
+            {
+                ntStage = 2;
+                // DRAFT (raised track): embankment and bridge under raised edges (Scripts/MainMalkajgiri.cs); builds once per route, nothing while every edge is flat
+                try { MjTick(); } catch (System.Exception ex) { GD.PrintErr("Raised track: " + ex.Message); }
+                EmbTime("raised track", t0);
+                return;
+            }
+            if (!ntBuilt) { ntBuilt = true; NtBuild(); EmbTime("new tracks wall and buffer stops", t0); return; }      // one try only
+            // one stabled rake per tick, and nothing else from here in that tick
+            if (mlyLater.Count > 0) { NtRunLater(mlyLater.Dequeue()); return; }
             if (ntLater.Count > 0) { NtRunLater(ntLater.Dequeue()); return; }
+            MlyTick();                                                  // town steps and trees of Moula Ali
+            EmbTime("Moula Ali town or trees", t0);
             foreach (var v in ntRakes) UpdateTrain(v, false, 1f);      // keeps the coach wheels placed when the camera comes near
         }
 
@@ -38,6 +56,7 @@ namespace TNBCY
             ulong t0 = Time.GetTicksUsec();
             try { job(); } catch (System.Exception ex) { GD.PrintErr("Stabled rake: " + ex.Message); }
             StartTimerAuto.Acc("stabled rake (one per tick)", t0);      // timer line (only while the start-up timer is running)
+            EmbTime("one stabled rake", t0);
         }
 
         void NtBuild()
