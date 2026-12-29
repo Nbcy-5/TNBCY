@@ -13,7 +13,7 @@ namespace TNBCY
         internal void BushEmbStep()
         {
             if (sc == null || sc.Graph == null || !secDone) return;
-            try { EmbTick(); } catch (System.Exception ex) { embGiveUp = true; GD.PrintErr("Embankment tick: " + ex.Message); }
+            try { EmbTickSliced(); } catch (System.Exception ex) { embGiveUp = true; GD.PrintErr("Embankment tick: " + ex.Message); }
         }
 
         internal void BushTickSliced()
