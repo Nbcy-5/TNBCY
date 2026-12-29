@@ -20,6 +20,7 @@ namespace TNBCY
     // v5.173: the status line stays on the screen all the time (it used to hide 30 s after every step was ok, so a screenshot taken later showed nothing), with the build number and the landmark note.
     // v5.175: also calls MfoTick (MainMetroFlyover.cs): metro flyover with a steel span over the tracks at km 0, a metro station on the left and a viaduct on pillars on the right.
     // DRAFT: also calls SecWallBigTick (MainSecWallsBig.cs): taller walls and smooth fences at Secunderabad.
+    // DRAFT: also calls SpPreTick (MainSecThroatSteps.cs): the throat scenery built over several frames.
     // The status line also shows the scenery step that held one frame the longest (only when it took 50 ms or more), so the remaining freezes can be found.
     public partial class BushAuto : Node
     {
@@ -103,6 +104,7 @@ namespace TNBCY
                 Step("Cutting", () => m.CutTick());
                 Step("Landmarks", () => m.LmkTickSliced());
                 Step("Metro flyover", () => m.MfoTick());
+                Step("Throat build", () => m.SpPreTick());
             }
             ShowStatus(main);
         }
