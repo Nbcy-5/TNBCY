@@ -7,10 +7,22 @@ namespace TNBCY
     // The embankment of MainEmbank.cs, spread over many frames: the whole build used to run in one frame (about 0.8 to 0.9 s on the phone).
     // Same shape, same meshes, same mask. BushEmbStep calls EmbTickSliced (EmbTick, EmbBuild, EmbBuildPart and EmbSink in MainEmbank.cs
     // are no longer called; change the embankment build here). EmbBuildMesh, EmbMask, EmbApply and the shape values are still in MainEmbank.cs.
+    // A part that holds one frame for EmbSlowMs or more is noted in the long-run report file ("embankment part: ...").
     public partial class Main
     {
         const ulong EmbSliceUs = 6000UL;           // about this much work per frame
+        const ulong EmbSlowMs = 50UL;
         object embBuildingFor, embSinkingFor;      // the route graph a sliced job is running for (null = no job)
+        int embNotes;
+
+        void EmbTime(string what, ulong t0)
+        {
+            ulong ms = (Time.GetTicksUsec() - t0) / 1000UL;
+            if (ms < EmbSlowMs || embNotes >= 40) return;
+            embNotes++;
+            lrReport.Append("embankment part: " + what + " " + ms + " ms\n\n");
+            GD.Print("Embankment part: " + what + " " + ms + " ms");
+        }
 
         internal void EmbTickSliced()
         {
@@ -32,11 +44,19 @@ namespace TNBCY
             {
                 foreach (var e in embParts) if (e.task == null || !e.task.IsCompleted) return;
                 foreach (var e in embParts)
-                {
                     if (e.task.IsFaulted) { GD.PrintErr("Embankment mask failed"); embGiveUp = true; EmbDropMesh(); return; }
-                    if (e.tex == null) e.tex = ImageTexture.CreateFromImage(Image.CreateFromData(e.w, e.h, false, Image.Format.R8, e.task.Result));
+                foreach (var e in embParts)
+                {
+                    if (e.tex != null) continue;
+                    ulong tTex = Time.GetTicksUsec();         // one mask picture per tick
+                    e.tex = ImageTexture.CreateFromImage(Image.CreateFromData(e.w, e.h, false, Image.Format.R8, e.task.Result));
+                    EmbTime("mask picture", tTex);
+                    return;
                 }
-                if (EmbApply())
+                ulong tApply = Time.GetTicksUsec();
+                bool applied = EmbApply();
+                EmbTime("put on the ground", tApply);
+                if (applied)
                 {
                     embReady = true; embLast = Time.GetTicksMsec(); embPasses = 1;
                     embSinkingFor = sc.Graph; EmbSinkSteps(sc.Graph);
@@ -59,13 +79,19 @@ namespace TNBCY
             try
             {
                 if (!await BushFrame(graph)) return;
+                ulong t0 = Time.GetTicksUsec();
                 var rc = new RouteCentre(sc.Graph);
+                EmbTime("route centre", t0);
                 if (!await BushFrame(graph)) return;
+                t0 = Time.GetTicksUsec();
                 var allPts = new List<Vector3>();
                 foreach (var ed in sc.Graph.Edges.Values) { if (ed == null || ed.Virtual) continue; allPts.AddRange(ed.Pts); }
                 allPts.Sort((a, b) => a.Z.CompareTo(b.Z));
+                EmbTime("track points", t0);
                 if (!await BushFrame(graph)) return;
+                t0 = Time.GetTicksUsec();
                 var plan = EmbPlan(rc);
+                EmbTime("plan", t0);
                 if (!await BushFrame(graph)) return;
                 foreach (var (sa, sb) in plan)
                 {
@@ -143,7 +169,9 @@ namespace TNBCY
                     foreach (var m in e.meshes) if (GodotObject.IsInstanceValid(m)) m.QueueFree();
                     return null;
                 }
+                ulong tMesh = Time.GetTicksUsec();
                 EmbBuildMesh(e, k0, Mathf.Min(n - 1, k0 + 250));
+                EmbTime("one mesh piece", tMesh);
             }
 
             e.task = Task.Run(() => EmbMask(e));
@@ -155,6 +183,7 @@ namespace TNBCY
         {
             try
             {
+                ulong tList = Time.GetTicksUsec();
                 var zones = new List<Aabb>();
                 foreach (var e in embParts) zones.Add(new Aabb(new Vector3(e.box.X, -60f, e.box.Y), new Vector3(e.box.Z, 120f, e.box.W)));
                 int moved = 0;
@@ -162,6 +191,7 @@ namespace TNBCY
                 foreach (Node ch in GetChildren()) { var m0 = ch as MultiMeshInstance3D; if (m0 != null) list.Add(m0); }
                 foreach (var tile in tlsTiles)
                     foreach (var gi in tile.Nodes) { var m1 = gi as MultiMeshInstance3D; if (m1 != null && GodotObject.IsInstanceValid(m1) && m1.GetParent() == null) list.Add(m1); }
+                EmbTime("list of things to lower", tList);
                 ulong t = Time.GetTicksUsec();
                 foreach (var mmi in list)
                 {
@@ -177,6 +207,8 @@ namespace TNBCY
                         var g = new Aabb(ab.Position + off, ab.Size);
                         if (!zones.Exists(z => g.Intersects(z))) continue;
                     }
+                    // one batch is lowered in one go: other code must never see it half lowered
+                    ulong tOne = Time.GetTicksUsec();
                     int cnt = mm.InstanceCount;
                     for (int i = 0; i < cnt; i++)
                     {
@@ -186,10 +218,13 @@ namespace TNBCY
                         tr.Origin = new Vector3(tr.Origin.X, tr.Origin.Y - d, tr.Origin.Z);
                         mm.SetInstanceTransform(i, tr); moved++;
                     }
+                    EmbTime("lowering one batch of " + cnt, tOne);
                 }
                 if (moved > 0)
                 {
+                    ulong tAnchor = Time.GetTicksUsec();
                     try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Embankment anchors: " + ex.Message); }
+                    EmbTime("anchors", tAnchor);
                     GD.Print("Embankment: " + moved + " trees, bushes and stones moved down with the ground");
                 }
                 embSinkingFor = null;
