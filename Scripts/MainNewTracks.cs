@@ -11,7 +11,7 @@ namespace TNBCY
     // These pieces are added after the route tiles were collected, so they stay in the scene all the time.
     // v5.171: the four stabled rakes (these two and the two of Moula Ali, MainMoulali.cs) are no longer built in one frame (about 2.5 s): each one is queued
     //    (ntLater / mlyLater) and NtTick builds ONE rake per tick (twice a second).
-    // The Moula Ali scenery, the raised track and the wall / buffer stops here are built in three separate ticks, not all in the first one.
+    // The Moula Ali scenery, the raised track and the wall / buffer stops here are built in separate ticks, not all in the first one.
     // Started from EmbTickSliced (twice a second). Everything is inside try / catch, so a fault here can never stop the game.
     public partial class Main
     {
@@ -28,16 +28,17 @@ namespace TNBCY
             ulong t0 = Time.GetTicksUsec();
             if (ntStage == 0)
             {
-                ntStage = 1;
-                MlyTick();                                              // DRAFT: Moula Ali sketch rebuild scenery (Scripts/MainMoulali.cs); never throws
+                // DRAFT: Moula Ali sketch rebuild scenery (Scripts/MainMoulali.cs); never throws. One group per tick.
+                if (MlyTick()) ntStage = 1;
                 EmbTime("Moula Ali walls, bridge and sheds", t0);
                 return;
             }
             if (ntStage == 1)
             {
-                ntStage = 2;
-                // DRAFT (raised track): embankment and bridge under raised edges (Scripts/MainMalkajgiri.cs); builds once per route, nothing while every edge is flat
-                try { MjTick(); } catch (System.Exception ex) { GD.PrintErr("Raised track: " + ex.Message); }
+                // DRAFT (raised track): embankment and bridge under raised edges (Scripts/MainMalkajgiri.cs); one edge per tick, nothing while every edge is flat
+                bool done = true;
+                try { done = MjTick(); } catch (System.Exception ex) { GD.PrintErr("Raised track: " + ex.Message); }
+                if (done) ntStage = 2;
                 EmbTime("raised track", t0);
                 return;
             }

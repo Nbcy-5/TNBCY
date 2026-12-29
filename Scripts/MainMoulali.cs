@@ -13,27 +13,32 @@ namespace TNBCY
     // v5.149: walls, tank and sheds are weathered (MainMoulaliLook.cs); two foot over bridges with real steps.
     // v5.159: the station building on the Up side and the town at both ends (roads, lamps, poles, walls, fences, houses): MainMoulaliTown.cs, built in five steps by MtTownStep.
     // v5.171: the two stabled rakes are queued in mlyLater and built one per tick by NtTick (MainNewTracks.cs), not together with the walls in one frame.
+    // The walls, bridges, sheds, tank and rail ends are built one group per tick (mlySteps), not all in one frame.
     // FIX: MtTreeTick (MainMoulaliLife.cs) plants the street trees as real Forest HD trees and takes plants off the town roads.
     // Built once, twice a second tick (MlyTick is called from NtTick). Everything is inside try / catch, so a fault here can never stop the game.
     public partial class Main
     {
         object mlyGraph; bool mlyBuilt; readonly List<TrainVis> mlyRakes = new List<TrainVis>();
         readonly Queue<System.Action> mlyLater = new Queue<System.Action>();      // v5.171: rakes still to be built
+        readonly Queue<System.Action> mlySteps = new Queue<System.Action>();      // scenery groups still to be built
         const float MlyZ0 = -7012f, MlyZ1 = -7682f;            // both platforms stand between these two z values
         static readonly Color MlyCement = new Color(.60f, .59f, .56f);
 
-        internal void MlyTick()
+        // false = the walls and buildings are not all built yet: call again
+        internal bool MlyTick()
         {
             try
             {
-                if (sc == null || sc.Graph == null) return;
-                if (!ReferenceEquals(mlyGraph, sc.Graph)) { mlyGraph = sc.Graph; mlyRakes.Clear(); mlyLater.Clear(); mlyBuilt = false; mtEnabled = false; mtStage = 0; mtTreePts = null; mtTreesDone = false; mtTreeWait = 0; mtClean = 0; }
-                if (!mlyBuilt) { mlyBuilt = true; MlyBuild(); return; }      // one try only
+                if (sc == null || sc.Graph == null) return false;
+                if (!ReferenceEquals(mlyGraph, sc.Graph)) { mlyGraph = sc.Graph; mlyRakes.Clear(); mlyLater.Clear(); mlySteps.Clear(); mlyBuilt = false; mtEnabled = false; mtStage = 0; mtTreePts = null; mtTreesDone = false; mtTreeWait = 0; mtClean = 0; }
+                if (!mlyBuilt) { mlyBuilt = true; MlyBuild(); return mlySteps.Count == 0; }      // one try only
+                if (mlySteps.Count > 0) { mlySteps.Dequeue()(); return mlySteps.Count == 0; }
                 MtTownStep();                                                // one step of the town per tick (the building, then the roads and houses of each side)
                 try { MtTreeTick(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali trees tick: " + ex.Message); }
                 foreach (var v in mlyRakes) UpdateTrain(v, false, 1f);       // keeps the coach wheels placed when the camera comes near
             }
             catch (System.Exception ex) { GD.PrintErr("Moula Ali scenery: " + ex.Message); }
+            return true;
         }
 
         void MlyBuild()
@@ -42,14 +47,23 @@ namespace TNBCY
             if (!MoulaliStation.Applied) return;
             if (!sc.Graph.Edges.TryGetValue(MoulaliStation.EdgeY1, out y1) || !sc.Graph.Edges.TryGetValue(MoulaliStation.EdgeY2, out y2)) return;     // the rebuild is not in this route
             mtEnabled = true;
-            try { MlyWalls(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali walls: " + ex.Message); }
-            try { MlyFootbridge(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali foot over bridge: " + ex.Message); }
-            try
+            mlySteps.Enqueue(() => { try { MlyWalls(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali walls: " + ex.Message); } });
+            mlySteps.Enqueue(() => { try { MlyFootbridge(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali foot over bridge: " + ex.Message); } });
+            mlySteps.Enqueue(() =>
             {
-                MlyShed(-314f, -304f, -7110f, -7390f, 6.5f, new Color(.52f, .46f, .40f), new Color(.30f, .33f, .36f));      // loco shed, west of the second coach track
-                MlyShed(-277f, -288.5f, -7150f, -7400f, 5.5f, MlyCement, new Color(.32f, .35f, .38f));                       // workshop shed, between the first coach track and the wall
-            }
-            catch (System.Exception ex) { GD.PrintErr("Moula Ali sheds: " + ex.Message); }
+                try
+                {
+                    MlyShed(-314f, -304f, -7110f, -7390f, 6.5f, new Color(.52f, .46f, .40f), new Color(.30f, .33f, .36f));      // loco shed, west of the second coach track
+                    MlyShed(-277f, -288.5f, -7150f, -7400f, 5.5f, MlyCement, new Color(.32f, .35f, .38f));                       // workshop shed, between the first coach track and the wall
+                }
+                catch (System.Exception ex) { GD.PrintErr("Moula Ali sheds: " + ex.Message); }
+            });
+            mlySteps.Enqueue(() => MlyBuildEnd(y1, y2));
+        }
+
+        // water tank and rail ends, then the two rakes are queued
+        void MlyBuildEnd(TEdge y1, TEdge y2)
+        {
             try { MlyTank(); } catch (System.Exception ex) { GD.PrintErr("Moula Ali water tank: " + ex.Message); }
             try { NtBuffer(y1); NtBuffer(y2); } catch (System.Exception ex) { GD.PrintErr("Moula Ali buffer stops: " + ex.Message); }
             try
