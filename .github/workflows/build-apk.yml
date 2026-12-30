@@ -112,16 +112,6 @@ jobs:
           "$GODOT" --headless --path . --import || true
           dotnet build TNBCY.csproj
 
-      # Symbol upload must never block or fail the APK.
-      - name: Upload C# debug symbols to Sentry
-        continue-on-error: true
-        timeout-minutes: 3
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY }}
-        run: |
-          curl https://cli.sentry.dev/install -fsS | bash
-          sentry debug-file upload tnbcy/tnbcy .godot/mono/temp/bin --type portablepdb
-
       # v5.106: the big .glb models (Assets/Locos, Assets/Coaches) go into assets.pck, a download inside the game, and out of the APK.
       # If this step fails the APK is built WITH the models (safe fallback) and no pack is published.
       - name: Build HD models pack
@@ -174,6 +164,17 @@ jobs:
           mkdir -p Builds
           "$GODOT" --headless --path . --install-android-build-template --export-debug "Android" Builds/TNBCY.apk
           ls -lh Builds/TNBCY.apk
+
+      # Must run AFTER the export: the export recompiles the C#, and Sentry needs the symbols that match the APK.
+      # Symbol upload must never block or fail the APK.
+      - name: Upload C# debug symbols to Sentry
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY }}
+        run: |
+          curl https://cli.sentry.dev/install -fsS | bash
+          sentry debug-file upload tnbcy/tnbcy .godot/mono/temp/bin --type portablepdb
 
       - name: Build content pack (optional)
         continue-on-error: true
