@@ -14,6 +14,7 @@ namespace TNBCY
 
         void BatchCoach(Node3D root, string id)
         {
+            if (!bcWatching) BcWatchParked();
             var parts = new List<MeshInstance3D>(); var places = new List<Transform3D>();
             BcCollect(root, Transform3D.Identity, parts, places);
             if (parts.Count == 0) return;
@@ -44,6 +45,91 @@ namespace TNBCY
                 if (!(mi.GetActiveMaterial(s) is BaseMaterial3D m) || m.Transparency != BaseMaterial3D.TransparencyEnum.Disabled) return false;
             }
             return true;
+        }
+
+        // ------------------------------------------------------------------ parked trains
+        // Parked rakes never move. Once one is complete, parts that use the same mesh (bodies of the same coach type, bogies,
+        // wheels) are drawn by one MultiMesh each. Same meshes, same places. One group per rake, so it is still hidden and
+        // culled by area. The coach nodes themselves stay.
+        bool bcWatching;
+        readonly HashSet<TrainVis> bcParked = new HashSet<TrainVis>();
+
+        async void BcWatchParked()
+        {
+            bcWatching = true;
+            while (true)
+            {
+                var tree = GetTree(); if (tree == null) break;
+                await ToSignal(tree.CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
+                if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+                try
+                {
+                    var next = BcNextRake();                    // one rake per second, so no long frame
+                    if (next != null) { bcParked.Add(next); BcGroupRake(next); }
+                }
+                catch (System.Exception ex) { GD.PrintErr("parked batch: " + ex.Message); }
+            }
+            bcWatching = false;
+        }
+
+        TrainVis BcNextRake()
+        {
+            foreach (var list in new[] { mlyRakes, ntRakes, otRakes, utRakes })
+                foreach (var v in list)
+                    if (!bcParked.Contains(v) && v.Cars.Count == v.T.Cars.Count && v.Cars.Count > 1) return v;
+            return null;
+        }
+
+        void BcGroupRake(TrainVis vis)
+        {
+            var groups = new Dictionary<(ulong, ulong, float, float, int), List<MeshInstance3D>>();
+            foreach (var car in vis.Cars) if (GodotObject.IsInstanceValid(car) && car.Visible) BcLeaves(car, groups);
+            int joined = 0;
+            foreach (var items in groups.Values)
+            {
+                if (items.Count < 2) continue;
+                var first = items[0];
+                Vector3 mid = Vector3.Zero;
+                foreach (var mi in items) mid += mi.GlobalTransform.Origin;
+                mid /= items.Count;
+                float reach = 0f;
+                foreach (var mi in items) reach = Mathf.Max(reach, mi.GlobalTransform.Origin.DistanceTo(mid));
+                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = first.Mesh };
+                mm.InstanceCount = items.Count;
+                var at = new Transform3D(Basis.Identity, mid);
+                for (int i = 0; i < items.Count; i++) mm.SetInstanceTransform(i, at.AffineInverse() * items[i].GlobalTransform);
+                var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = first.MaterialOverride, CastShadow = first.CastShadow };
+                // distance limits are kept; widened by the size of the group so nothing disappears earlier than before
+                if (first.VisibilityRangeEnd > 0f) node.VisibilityRangeEnd = first.VisibilityRangeEnd + reach;
+                AddChild(node);
+                node.GlobalTransform = at;
+                foreach (var mi in items) mi.Visible = false;
+                joined += items.Count;
+            }
+            GD.Print("Parked batch: " + joined + " parts joined");
+        }
+
+        static void BcLeaves(Node n, Dictionary<(ulong, ulong, float, float, int), List<MeshInstance3D>> groups)
+        {
+            foreach (Node ch in n.GetChildren())
+            {
+                if (ch is Node3D n3 && !n3.Visible) continue;
+                if (ch is MeshInstance3D mi && mi.Mesh != null && mi.GetChildCount() == 0 && mi.Skin == null && mi.MaterialOverlay == null
+                    && mi.Transparency <= 0f && mi.VisibilityRangeBegin <= 0f && mi.GlobalTransform.Basis.Determinant() > 0f && !BcOwnPaint(mi))
+                {
+                    var key = (mi.Mesh.GetInstanceId(), mi.MaterialOverride?.GetInstanceId() ?? 0UL, mi.VisibilityRangeBegin, mi.VisibilityRangeEnd, (int)mi.CastShadow);
+                    if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<MeshInstance3D>();
+                    list.Add(mi);
+                }
+                BcLeaves(ch, groups);
+            }
+        }
+
+        // a material set on this one node (not on the mesh) cannot be shared by a MultiMesh
+        static bool BcOwnPaint(MeshInstance3D mi)
+        {
+            for (int s = 0; s < mi.GetSurfaceOverrideMaterialCount(); s++) if (mi.GetSurfaceOverrideMaterial(s) != null) return true;
+            return false;
         }
 
         // Two materials with the same text here draw exactly the same.
