@@ -546,7 +546,7 @@ namespace TNBCY
             if (sc != null && startT > 8f && Settings.Gfx == 0)
             {
                 if (avg > .030f && quality > 0) { ApplyQuality(quality - 1); stableUp = 0; Toast("Graphics set to " + QualityNames[quality] + " to keep it smooth", true); }
-                else if (avg < .0165f && quality < 2) { if (++stableUp >= 4) { ApplyQuality(quality + 1); stableUp = 0; } }
+                else if (avg < .0175f && quality < 2) { if (++stableUp >= 4) { ApplyQuality(quality + 1); stableUp = 0; } }
                 else stableUp = 0;
             }
             frameAcc = 0f; frameN = 0; fpsT = 0f;
