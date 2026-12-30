@@ -5,12 +5,18 @@ on:
   push:
     branches: [main]
 
+# A newer push replaces the build that is still running, so multi-part commits don't queue up.
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   GODOT_VERSION: "4.7.2"
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -22,6 +28,23 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "9.0.x"
+
+      - name: Cache Gradle and NuGet downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.nuget/packages
+          key: deps-${{ env.GODOT_VERSION }}-${{ hashFiles('TNBCY.csproj', 'export_presets.cfg') }}
+          restore-keys: deps-${{ env.GODOT_VERSION }}-
+
+      - name: Cache imported assets
+        uses: actions/cache@v5
+        with:
+          path: .godot/imported
+          key: import-${{ env.GODOT_VERSION }}-${{ hashFiles('Assets/**') }}
+          restore-keys: import-${{ env.GODOT_VERSION }}-
 
       - name: Install Android SDK parts
         run: |
@@ -83,27 +106,21 @@ jobs:
           echo "Sentry SDK 2.6.1 installed."
 
       - name: Import project and build C#
+        timeout-minutes: 15
         run: |
           export GODOT_SILENCE_ROOT_WARNING=1
           "$GODOT" --headless --path . --import || true
           dotnet build TNBCY.csproj
 
-      - name: Install Android Gradle template
-        run: |
-          set -euo pipefail
-          export GODOT_SILENCE_ROOT_WARNING=1
-          "$GODOT" --headless --path . --install-android-build-template
-          test -f android/build/build.gradle
-          echo "Godot Android Gradle template installed."
-
-      - name: Install Sentry CLI
-        run: curl https://cli.sentry.dev/install -fsS | bash
-
+      # Symbol upload must never block or fail the APK.
       - name: Upload C# debug symbols to Sentry
+        continue-on-error: true
+        timeout-minutes: 3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY }}
         run: |
-          sentry debug-file upload tnbcy/tnbcy .godot/mono/temp/bin --type portablepdb --wait
+          curl https://cli.sentry.dev/install -fsS | bash
+          sentry debug-file upload tnbcy/tnbcy .godot/mono/temp/bin --type portablepdb
 
       # v5.106: the big .glb models (Assets/Locos, Assets/Coaches) go into assets.pck, a download inside the game, and out of the APK.
       # If this step fails the APK is built WITH the models (safe fallback) and no pack is published.
@@ -145,6 +162,7 @@ jobs:
           grep -n '^exclude_filter' export_presets.cfg
 
       - name: Export APK
+        timeout-minutes: 25
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ env.KS_PATH }}
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: tnbcy
@@ -154,7 +172,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p Builds
-          "$GODOT" --headless --path . --export-debug "Android" Builds/TNBCY.apk
+          "$GODOT" --headless --path . --install-android-build-template --export-debug "Android" Builds/TNBCY.apk
           ls -lh Builds/TNBCY.apk
 
       - name: Build content pack (optional)
