@@ -40,3 +40,12 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 textures/default_filters/anisotropic_filtering_level=4
+
+[sentry]
+
+options/auto_init=true
+options/dsn="https://b8baed6cdfc833d797c34b97beb12b5b@o4512691133546496.ingest.de.sentry.io/4512691244564560"
+options/environment="development"
+options/release="TNBCY@5.195"
+options/tracing/traces_sample_rate=0.1
+schema_version=5
