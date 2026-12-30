@@ -15,6 +15,7 @@ SmoothAuto="*res://Scripts/SmoothAuto.cs"
 LzBgAuto="*res://Scripts/LzBgAuto.cs"
 SleeperPoolAuto="*res://Scripts/SleeperPoolAuto.cs"
 StartTimerAuto="*res://Scripts/StartTimerAuto.cs"
+ReportOnly="*res://Scripts/ReportOnly.cs"
 
 [display]
 window/size/viewport_width=1280
