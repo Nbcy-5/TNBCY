@@ -9,8 +9,27 @@ namespace TNBCY
     //  * Small fixed objects that share a material are joined into 80 m blocks, so they are drawn in far fewer calls.
     public partial class Main
     {
-        ArrayMesh ltNear, ltFar; int ltKids = -1; ulong ltStart; bool ltMergeStarted;
+        ArrayMesh ltNear, ltFar; ulong ltStart; bool ltMergeStarted;
         readonly HashSet<ulong> ltSeen = new HashSet<ulong>();
+
+        // MultiMesh pieces are noted as they are added to the scene, so no tick has to fetch the whole child list (about 40,000 objects).
+        bool ltHooked;
+        readonly Queue<MultiMeshInstance3D> ltNew = new Queue<MultiMeshInstance3D>();          // waiting for LtSwapParts
+        readonly HashSet<MultiMeshInstance3D> ltMms = new HashSet<MultiMeshInstance3D>();      // all of them, for the hoarding clearance
+
+        void LtHook()
+        {
+            if (ltHooked) return;
+            ltHooked = true;
+            ChildEnteredTree += LtNote;
+            foreach (var ch in GetChildren()) LtNote(ch);      // once, for what is already there
+        }
+
+        void LtNote(Node n)
+        {
+            if (!(n is MultiMeshInstance3D mmi)) return;
+            ltNew.Enqueue(mmi); ltMms.Add(mmi);
+        }
 
         int ltQuietKids = -1; ulong ltQuietSince;
 
@@ -42,8 +61,9 @@ namespace TNBCY
             {
                 ltHrdNext = now + 3000; ltHrdKids = GetChildCount();
                 HrdRefreshClasses();
-                foreach (var ch in GetChildren())
-                    if (ch is MultiMeshInstance3D mi && !hrdSeen.Contains(mi.GetInstanceId())) ltHrdQ.Enqueue(mi);
+                ltMms.RemoveWhere(m => !GodotObject.IsInstanceValid(m));
+                foreach (var mi in ltMms)
+                    if (mi.GetParent() == this && !hrdSeen.Contains(mi.GetInstanceId())) ltHrdQ.Enqueue(mi);
             }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (ltHrdQ.Count > 0 && sw.Elapsed.TotalMilliseconds < 4)
@@ -62,6 +82,7 @@ namespace TNBCY
             if (sc == null || cam == null) return;
             if (ltStart == 0) ltStart = Time.GetTicksMsec();
             hrbDone = true;                                  // the two building blocks are removed for good
+            LtHook();
             LtQuiet(); LtHrdSweep();
             try { LzJoinTick(); } catch (System.Exception ex) { GD.PrintErr("Track join failed: " + ex.Message); }   // v5.135 (MainTrackJoin.cs)
             // streamed 3D chips: never built
@@ -71,7 +92,7 @@ namespace TNBCY
                 foreach (var b in rtChipBlocks) if (b.Node != null && GodotObject.IsInstanceValid(b.Node)) b.Node.QueueFree();
                 rtChipBlocks.Clear(); rtChipLive = 0;
             }
-            if (GetChildCount() != ltKids) { ltKids = GetChildCount(); LtSwapParts(); }
+            LtSwapParts();
             // join objects only after the scenery steps have finished moving and replacing things
             if (!ltMergeStarted && Time.GetTicksMsec() - ltStart > 90000UL) { ltMergeStarted = true; LtMerge(); }
         }
@@ -123,9 +144,10 @@ namespace TNBCY
         {
             if (rtSleeperN26 == null) return;
             if (ltNear == null) { ltNear = LtSleeper(7, 4, true); ltFar = LtSleeper(5, 1, false); }
-            foreach (var ch in GetChildren())
+            while (ltNew.Count > 0)
             {
-                if (!(ch is MultiMeshInstance3D mmi) || mmi.Multimesh == null || !ltSeen.Add(mmi.GetInstanceId())) continue;
+                var mmi = ltNew.Dequeue();
+                if (!GodotObject.IsInstanceValid(mmi) || mmi.Multimesh == null || !ltSeen.Add(mmi.GetInstanceId())) continue;
                 var mesh = mmi.Multimesh.Mesh;
                 if (mesh is SphereMesh sm && sm.RadialSegments == 6 && sm.Rings == 3) mmi.Visible = false;
                 else if (mesh == rtSleeperN26) mmi.Multimesh.Mesh = ltNear;
