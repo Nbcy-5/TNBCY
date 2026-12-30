@@ -76,7 +76,7 @@ jobs:
 
       - name: Upload C# debug symbols to Sentry
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY }}
         run: |
           sentry debug-file upload tnbcy/tnbcy .godot/mono/temp/bin --type portablepdb --wait
 
