@@ -6,4 +6,10 @@
     <AssemblyName>TNBCY</AssemblyName>
   </PropertyGroup>
   <Import Project="addons/sentry/dotnet/Sentry.Godot.props" Condition="Exists('addons/sentry/dotnet/Sentry.Godot.props')" />
+  <PropertyGroup Condition="'$(SENTRY_AUTH_TOKEN)' != ''">
+    <SentryOrg>tnbcy</SentryOrg>
+    <SentryProject>tnbcy</SentryProject>
+    <SentryUploadSymbols>true</SentryUploadSymbols>
+    <SentryUploadSources>false</SentryUploadSources>
+  </PropertyGroup>
 </Project>
