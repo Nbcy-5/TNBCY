@@ -21,6 +21,7 @@ namespace TNBCY
     // v5.175: also calls MfoTick (MainMetroFlyover.cs): metro flyover with a steel span over the tracks at km 0, a metro station on the left and a viaduct on pillars on the right.
     // DRAFT: also calls SecWallBigTick (MainSecWallsBig.cs): taller walls and smooth fences at Secunderabad.
     // DRAFT: also calls SpPreTick (MainSecThroatSteps.cs): the throat scenery built over several frames.
+    // Houses and taller walls are spread over frames: while one of them is unfinished, the steps after it wait, so the order stays the same.
     // The status line also shows the scenery step that held one frame the longest (only when it took 50 ms or more), so the remaining freezes can be found.
     public partial class BushAuto : Node
     {
@@ -39,6 +40,29 @@ namespace TNBCY
             }
             ulong used = Time.GetTicksUsec() - t0;
             if (used > slowUsec) { slowUsec = used; slowName = name; }
+        }
+
+        void RunSteps(Main m)
+        {
+            Step("Embankment", () => m.BushEmbStep());
+            Step("Bush", () => m.BushTickSliced());
+            Step("Houses", () => m.TsbTick());
+            if (m.TsbBusy) return;
+            Step("Embankment look 2", () => m.EmbLook2Tick());
+            Step("Embankment extras", () => m.EmbExtraTick());
+            Step("Old walls", () => m.SoTickSliced());
+            Step("Fences", () => m.SecFenceTick());
+            Step("Taller walls", () => m.SecWallBigTick());
+            if (m.WbBusy) return;
+            Step("Streets", () => m.ScnTick());
+            Step("Corridor road", () => m.CorTick());
+            Step("Km marks", () => m.KmMarkTick());
+            Step("Up siding", () => m.UtTick());
+            Step("Outer sidings", () => m.OtTick());
+            Step("Cutting", () => m.CutTick());
+            Step("Landmarks", () => m.LmkTickSliced());
+            Step("Metro flyover", () => m.MfoTick());
+            Step("Throat build", () => m.SpPreTick());
         }
 
         void ShowStatus(Main m)
@@ -86,25 +110,8 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("BushAuto: " + ex.Message); }
             if (main != null)
             {
-                Main m = main;
-                if (!ReferenceEquals(slowOwner, m)) { slowOwner = m; slowUsec = 0; slowName = ""; }      // a new drive starts a new measurement
-                Step("Embankment", () => m.BushEmbStep());
-                Step("Bush", () => m.BushTickSliced());
-                Step("Houses", () => m.TsbTick());
-                Step("Embankment look 2", () => m.EmbLook2Tick());
-                Step("Embankment extras", () => m.EmbExtraTick());
-                Step("Old walls", () => m.SoTickSliced());
-                Step("Fences", () => m.SecFenceTick());
-                Step("Taller walls", () => m.SecWallBigTick());
-                Step("Streets", () => m.ScnTick());
-                Step("Corridor road", () => m.CorTick());
-                Step("Km marks", () => m.KmMarkTick());
-                Step("Up siding", () => m.UtTick());
-                Step("Outer sidings", () => m.OtTick());
-                Step("Cutting", () => m.CutTick());
-                Step("Landmarks", () => m.LmkTickSliced());
-                Step("Metro flyover", () => m.MfoTick());
-                Step("Throat build", () => m.SpPreTick());
+                if (!ReferenceEquals(slowOwner, main)) { slowOwner = main; slowUsec = 0; slowName = ""; }      // a new drive starts a new measurement
+                RunSteps(main);
             }
             ShowStatus(main);
         }

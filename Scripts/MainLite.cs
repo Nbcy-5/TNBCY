@@ -177,11 +177,23 @@ namespace TNBCY
                 var scaled = new Dictionary<GeometryInstance3D, float>();
                 for (int i = 0; i < farNodes.Count; i++) if (GodotObject.IsInstanceValid(farNodes[i])) scaled[farNodes[i]] = farBase[i];
 
+                // the child list and the lazy set are taken in the same frame: pieces added later are not in the list
+                var kids = (Godot.Collections.Array)GetChildren();
                 var lazy = TjOwnedNodes();      // v5.135: a lazy track piece joined here could never be freed again
                 var groups = new Dictionary<string, LtGroup>();
-                foreach (var ch in GetChildren())
+                var sort = System.Diagnostics.Stopwatch.StartNew();
+                for (int k = 0; k < kids.Count; k++)
                 {
-                    if (!(ch is MeshInstance3D mi) || lazy.Contains(mi) || train.Contains(mi) || mi.Mesh == null || mi.GetChildCount() > 0 || mi.GetScript().VariantType != Variant.Type.Nil) continue;
+                    // sorting is spread over frames
+                    if ((k & 31) == 0 && sort.Elapsed.TotalMilliseconds > 6)
+                    {
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                        if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return;
+                        sort.Restart();
+                    }
+                    var mi = kids[k].AsGodotObject() as MeshInstance3D;
+                    if (mi == null || !GodotObject.IsInstanceValid(mi) || mi.GetParent() != this) continue;
+                    if (lazy.Contains(mi) || train.Contains(mi) || mi.Mesh == null || mi.GetChildCount() > 0 || mi.GetScript().VariantType != Variant.Type.Nil) continue;
                     int cl; if (!cluster.TryGetValue(mi, out cl)) cl = -1;
                     if ((cl < 0 && !mi.Visible) || mi.VisibilityRangeBegin > 0f || mi.Mesh.GetSurfaceCount() != 1 || mi.Transparency > 0f) continue;
                     var mat = mi.MaterialOverride ?? mi.GetSurfaceOverrideMaterial(0) ?? mi.Mesh.SurfaceGetMaterial(0);
