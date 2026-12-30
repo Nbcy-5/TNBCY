@@ -6,7 +6,7 @@ namespace TNBCY
     // v5.116: tiny autoload node, the same idea as FarFix. Twice a second it asks the game screen (Main) to place the hedge bushes (MainBushes.cs).
     // Does nothing once they are placed, and any fault is caught, so it can never stop the game.
     // v5.146: also calls EmbExtraTick (MainEmbankLook.cs): poles on the ground, bushes on the slope.
-    // v5.148: also calls SecOldTick (MainSecOldWalls.cs): old brick walls, road and street lamps at Secunderabad.
+    // v5.148: also calls SoTickSliced (MainSecOldWallsSteps.cs): old brick walls, road and street lamps at Secunderabad.
     // v5.149: also calls EmbLook2Tick (MainEmbankBlend.cs, before EmbExtraTick) and SecFenceTick (MainSecFences.cs).
     // v5.154: also calls ScnTick (MainScnRules.cs): the between-the-tracks rule, streets and lamps in the building areas, night lights.
     // v5.156: also calls KmMarkTick (MainKmMarks.cs): km posts, station beacons and the km readout (a review aid, switched in the pause menu).
@@ -93,7 +93,7 @@ namespace TNBCY
                 Step("Houses", () => m.TsbTick());
                 Step("Embankment look 2", () => m.EmbLook2Tick());
                 Step("Embankment extras", () => m.EmbExtraTick());
-                Step("Old walls", () => m.SecOldTick());
+                Step("Old walls", () => m.SoTickSliced());
                 Step("Fences", () => m.SecFenceTick());
                 Step("Taller walls", () => m.SecWallBigTick());
                 Step("Streets", () => m.ScnTick());
