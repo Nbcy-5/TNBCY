@@ -78,9 +78,12 @@ jobs:
           cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
 
       - name: Import project and build C#
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           export GODOT_SILENCE_ROOT_WARNING=1
           "$GODOT" --headless --path . --import || true
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then echo "Sentry PDB symbol upload enabled"; else echo "SENTRY_AUTH_TOKEN unset; PDB symbol upload skipped"; fi
           dotnet build TNBCY.csproj
 
       # v5.106: the big .glb models (Assets/Locos, Assets/Coaches) go into assets.pck, a download inside the game, and out of the APK.
