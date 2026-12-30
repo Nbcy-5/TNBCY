@@ -5,5 +5,4 @@
     <RootNamespace>TNBCY</RootNamespace>
     <AssemblyName>TNBCY</AssemblyName>
   </PropertyGroup>
-  <Import Project="addons/sentry/dotnet/Sentry.Godot.props" Condition="Exists('addons/sentry/dotnet/Sentry.Godot.props')" />
 </Project>
