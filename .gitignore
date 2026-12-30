@@ -3,3 +3,6 @@ Builds/
 bin/
 obj/
 *.keystore
+
+# Downloaded official Sentry Godot SDK (pinned by tools/install-sentry.sh)
+addons/sentry/
