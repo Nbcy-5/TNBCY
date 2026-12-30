@@ -95,6 +95,8 @@ namespace TNBCY
             catch (System.Exception ex) { GD.PrintErr("coach model transform: " + ex.Message); }
             try { FitCoachWheels(holder, inst, s); }       // v5.124: turning wheels on the rails
             catch (System.Exception ex) { GD.PrintErr("coach wheels: " + ex.Message); }
+            try { BatchCoach(lift, id); }                  // fewer draw calls (MainBatchCoaches.cs)
+            catch (System.Exception ex) { GD.PrintErr("coach batch: " + ex.Message); }
             return holder;
         }
     }
