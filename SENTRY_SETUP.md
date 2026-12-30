@@ -25,3 +25,9 @@ Sentry's Android integration requires Godot's Gradle build system. The Android e
 ## Important
 
 The DSN is a public client key intended to be embedded in the game; it is not an authentication token. Never place a Sentry auth token in the game or repository.
+
+## Readable C# stack traces
+
+Sentry needs the .NET Portable PDB debug symbols to show C# file names and line numbers, especially for Android release builds. The project is configured to upload PDB symbols automatically during the build when the `SENTRY_AUTH_TOKEN` environment variable is present. Source files are not uploaded.
+
+To enable this, create an organization auth token in Sentry with the minimum permissions required for debug-file uploads, then save it in GitHub under **Settings → Secrets and variables → Actions** as `SENTRY_AUTH_TOKEN`. The workflow checks only whether the secret is present; it never prints or commits its value. Do not paste the token into chat or the repository.
