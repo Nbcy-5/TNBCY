@@ -4,15 +4,27 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 env:
   GODOT_VERSION: "4.7.2"
+  SENTRY_GODOT_VERSION: "2.4.0"
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
+      - name: Cache Sentry Godot SDK
+        uses: actions/cache@v4
+        with:
+          path: addons/sentry
+          key: sentry-godot-${{ env.SENTRY_GODOT_VERSION }}
+
+      - name: Install Sentry Godot SDK
+        run: bash tools/install-sentry.sh
 
       - uses: actions/setup-java@v5
         with:
@@ -120,7 +132,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p Builds
-          "$GODOT" --headless --path . --export-debug "Android" Builds/TNBCY.apk
+          "$GODOT" --headless --path . --install-android-build-template --export-debug "Android" Builds/TNBCY.apk
           ls -lh Builds/TNBCY.apk
 
       - name: Build content pack (optional)
