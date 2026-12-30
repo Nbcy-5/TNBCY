@@ -71,6 +71,15 @@ jobs:
           "$GODOT" --headless --path . --import || true
           dotnet build TNBCY.csproj
 
+      - name: Install Sentry CLI
+        run: curl https://cli.sentry.dev/install -fsS | bash
+
+      - name: Upload C# debug symbols to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          sentry debug-file upload tnbcy/tnbcy .godot/mono/temp/bin --type portablepdb --wait
+
       # v5.106: the big .glb models (Assets/Locos, Assets/Coaches) go into assets.pck, a download inside the game, and out of the APK.
       # If this step fails the APK is built WITH the models (safe fallback) and no pack is published.
       - name: Build HD models pack
