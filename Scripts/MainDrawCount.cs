@@ -84,6 +84,8 @@ namespace TNBCY
         void DcVisit(DcAt at, Node ch)
         {
             var n3 = ch as Node3D; if (n3 != null && !n3.Visible) return;
+            // a viewport with its own 3D world (the menu's model viewer) is never seen by the game camera
+            if (ch is SubViewport sv && sv.OwnWorld3D) return;
             int kind; if (!dcRoots.TryGetValue(ch.GetInstanceId(), out kind)) kind = at.Kind;
             int children = ch.GetChildCount();
             string owner = at.Owner;
