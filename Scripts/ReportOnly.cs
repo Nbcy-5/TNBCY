@@ -11,10 +11,16 @@ namespace TNBCY
         readonly List<Label> labels = new List<Label>();
         readonly System.Text.StringBuilder events = new System.Text.StringBuilder();
         readonly System.Text.StringBuilder samples = new System.Text.StringBuilder();
+        readonly System.Text.StringBuilder freezes = new System.Text.StringBuilder();
         readonly object fileLock = new object();
         System.Threading.Tasks.Task writing;
         string path, fallback, status = "", startUp = "", fps = "";
         double acc, sinceSample, sinceSave;
+
+        // the values at the end of the previous frame, to show what changed during a slow one
+        ulong lastUsec;
+        int gc0, gc1, gc2, freezeCount;
+        long nodes, objects, resources;
 
         public override void _Ready()
         {
@@ -47,8 +53,37 @@ namespace TNBCY
 
         static string Clock() { return System.DateTime.Now.ToString("HH:mm:ss"); }
 
+        static long Count(Performance.Monitor m) { return (long)Performance.GetMonitor(m); }
+
+        // one line for every frame of 200 ms or more: did memory clean-up run, and what was added?
+        void WatchFreeze()
+        {
+            ulong now = Time.GetTicksUsec();
+            double ms = lastUsec == 0 ? 0 : (now - lastUsec) / 1000.0;
+            lastUsec = now;
+            int g0 = System.GC.CollectionCount(0), g1 = System.GC.CollectionCount(1), g2 = System.GC.CollectionCount(2);
+            long n = Count(Performance.Monitor.ObjectNodeCount);
+            long o = Count(Performance.Monitor.ObjectCount);
+            long r = Count(Performance.Monitor.ObjectResourceCount);
+            // over 5 s is the app coming back from the background, not a freeze
+            if (ms >= 200 && ms < 5000 && freezeCount < 200)
+            {
+                freezeCount++;
+                freezes.Append(Clock()).Append(' ').Append((int)ms).Append(" ms | memory clean-ups ")
+                    .Append(g0 - gc0).Append('/').Append(g1 - gc1).Append('/').Append(g2 - gc2)
+                    .Append(" | nodes ").Append((n - nodes).ToString("+0;-0;0"))
+                    .Append(" | objects ").Append((o - objects).ToString("+0;-0;0"))
+                    .Append(" | meshes and materials ").Append((r - resources).ToString("+0;-0;0"))
+                    .Append(" | video ").Append(Count(Performance.Monitor.RenderVideoMemUsed) / 1048576).Append(" MB")
+                    .Append(" | draw calls ").Append(Count(Performance.Monitor.RenderTotalDrawCallsInFrame))
+                    .Append('\n');
+            }
+            gc0 = g0; gc1 = g1; gc2 = g2; nodes = n; objects = o; resources = r;
+        }
+
         public override void _Process(double delta)
         {
+            WatchFreeze();
             acc += delta; sinceSample += delta; sinceSave += delta;
             if (acc < .1) return;
             acc = 0;
@@ -90,6 +125,7 @@ namespace TNBCY
             if (path == null) return;
             var main = GetTree().CurrentScene as Main;
             string all = "STATUS AND START-UP\n" + events + "\nFPS SAMPLES (every 10 s)\n" + samples
+                + "\nFREEZE DETAILS (200 ms or more)\n" + freezes
                 + "\nLONG RUN AND FREEZES\n" + (main != null ? main.ReportLongRun() : "");
             if (!background) { Write(all); return; }
             if (writing != null && !writing.IsCompleted) return;
