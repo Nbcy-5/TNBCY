@@ -65,7 +65,7 @@ jobs:
           EOF
           cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
 
-      - name: Install Sentry Godot SDK and Android Gradle template
+      - name: Install Sentry Godot SDK
         env:
           SENTRY_SDK_VERSION: "2.6.1"
           SENTRY_SDK_BUILD: "0806611"
@@ -80,16 +80,21 @@ jobs:
           test -f "$RUNNER_TEMP/sentry-godot/addons/sentry/dotnet/Sentry.Godot.props"
           mkdir -p addons
           cp -a "$RUNNER_TEMP/sentry-godot/addons/sentry" addons/sentry
-          export GODOT_SILENCE_ROOT_WARNING=1
-          "$GODOT" --headless --path . --install-android-build-template
-          test -f android/build/build.gradle
-          echo "Sentry SDK 2.6.1 and Godot Android Gradle template installed."
+          echo "Sentry SDK 2.6.1 installed."
 
       - name: Import project and build C#
         run: |
           export GODOT_SILENCE_ROOT_WARNING=1
           "$GODOT" --headless --path . --import || true
           dotnet build TNBCY.csproj
+
+      - name: Install Android Gradle template
+        run: |
+          set -euo pipefail
+          export GODOT_SILENCE_ROOT_WARNING=1
+          "$GODOT" --headless --path . --install-android-build-template
+          test -f android/build/build.gradle
+          echo "Godot Android Gradle template installed."
 
       - name: Install Sentry CLI
         run: curl https://cli.sentry.dev/install -fsS | bash
