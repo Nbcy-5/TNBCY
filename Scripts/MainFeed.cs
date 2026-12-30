@@ -39,7 +39,6 @@ namespace TNBCY
         void FdSync()
         {
             int kids = GetChildCount();
-            if (ltNear != null) ltKids = kids;
             if (fstReady) smKids = kids;
             if (hrdPlaced) ltHrdKids = kids;
         }
