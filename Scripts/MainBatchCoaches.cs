@@ -66,10 +66,63 @@ namespace TNBCY
                 {
                     var next = BcNextRake();                    // one rake per second, so no long frame
                     if (next != null) { bcParked.Add(next); BcGroupRake(next); }
+                    if (rzReady && bcBoardsFor != sc) { bcBoardsFor = sc; BcBoards(); }
                 }
                 catch (System.Exception ex) { GD.PrintErr("parked batch: " + ex.Message); }
             }
             bcWatching = false;
+        }
+
+        // ------------------------------------------------------------------ neutral section boards and their posts
+        // RzBoard (MainRealism.cs) gives every post and plate its own material, so LtMerge cannot join them.
+        // Boxes of the same size and colour in one 300 m square become one MultiMesh.
+        Scenario bcBoardsFor;
+
+        void BcBoards()
+        {
+            var groups = new Dictionary<(Vector3, uint, int, int), List<MeshInstance3D>>();
+            foreach (var ch in GetChildren())
+            {
+                if (!(ch is MeshInstance3D mi) || !(mi.Mesh is BoxMesh box) || !(mi.MaterialOverride is StandardMaterial3D m) || mi.GetChildCount() > 0) continue;
+                Vector3 z = box.Size; Color c = m.AlbedoColor;
+                bool post = z.IsEqualApprox(new Vector3(.10f, 2.6f, .10f)) && c.IsEqualApprox(new Color(.25f, .25f, .27f));
+                bool plate = Mathf.IsEqualApprox(z.Z, .05f) && c.IsEqualApprox(new Color(.95f, .80f, .10f));
+                if (!post && !plate) continue;
+                Vector3 at = mi.GlobalPosition;
+                var key = (z, c.ToRgba32(), Mathf.FloorToInt(at.X / 300f), Mathf.FloorToInt(at.Z / 300f));
+                if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<MeshInstance3D>();
+                list.Add(mi);
+            }
+            int joined = 0;
+            foreach (var items in groups.Values)
+            {
+                if (items.Count < 2) continue;
+                BcMulti(items, 1500f);
+                foreach (var mi in items) mi.Mesh = null;      // not Visible: distance hiding could switch that on again
+                joined += items.Count;
+            }
+            GD.Print("Board batch: " + joined + " boxes joined");
+        }
+
+        // one MultiMesh in place of boxes or parts that share mesh and material; farEnd is used when they had no distance limit
+        void BcMulti(List<MeshInstance3D> items, float farEnd)
+        {
+            var first = items[0];
+            Vector3 mid = Vector3.Zero;
+            foreach (var mi in items) mid += mi.GlobalTransform.Origin;
+            mid /= items.Count;
+            float reach = 0f;
+            foreach (var mi in items) reach = Mathf.Max(reach, mi.GlobalTransform.Origin.DistanceTo(mid));
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = first.Mesh };
+            mm.InstanceCount = items.Count;
+            var at = new Transform3D(Basis.Identity, mid);
+            for (int i = 0; i < items.Count; i++) mm.SetInstanceTransform(i, at.AffineInverse() * items[i].GlobalTransform);
+            var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = first.MaterialOverride, CastShadow = first.CastShadow };
+            // distance limits are kept; widened by the size of the group so nothing disappears earlier than before
+            float end = first.VisibilityRangeEnd > 0f ? first.VisibilityRangeEnd : farEnd;
+            if (end > 0f) node.VisibilityRangeEnd = end + reach;
+            AddChild(node);
+            node.GlobalTransform = at;
         }
 
         TrainVis BcNextRake()
@@ -88,21 +141,7 @@ namespace TNBCY
             foreach (var items in groups.Values)
             {
                 if (items.Count < 2) continue;
-                var first = items[0];
-                Vector3 mid = Vector3.Zero;
-                foreach (var mi in items) mid += mi.GlobalTransform.Origin;
-                mid /= items.Count;
-                float reach = 0f;
-                foreach (var mi in items) reach = Mathf.Max(reach, mi.GlobalTransform.Origin.DistanceTo(mid));
-                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = first.Mesh };
-                mm.InstanceCount = items.Count;
-                var at = new Transform3D(Basis.Identity, mid);
-                for (int i = 0; i < items.Count; i++) mm.SetInstanceTransform(i, at.AffineInverse() * items[i].GlobalTransform);
-                var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = first.MaterialOverride, CastShadow = first.CastShadow };
-                // distance limits are kept; widened by the size of the group so nothing disappears earlier than before
-                if (first.VisibilityRangeEnd > 0f) node.VisibilityRangeEnd = first.VisibilityRangeEnd + reach;
-                AddChild(node);
-                node.GlobalTransform = at;
+                BcMulti(items, 0f);
                 foreach (var mi in items) mi.Visible = false;
                 joined += items.Count;
             }
