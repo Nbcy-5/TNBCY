@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Keep this version in sync with the SENTRY_GODOT_VERSION in build-apk.yml.
-VERSION="${SENTRY_GODOT_VERSION:-2.4.0}"
+VERSION="2.4.0"
 DEST="addons/sentry"
 PROPS="$DEST/dotnet/Sentry.Godot.props"
 
