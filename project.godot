@@ -7,9 +7,6 @@ config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 config/icon="res://icon.png"
 config/quit_on_go_back=false
 
-[debug]
-file_logging/enable_file_logging=true
-
 [autoload]
 
 FarFix="*res://Scripts/FarFix.cs"
@@ -37,12 +34,6 @@ theme/custom_font="res://fonts/Poppins-Medium.ttf"
 [input_devices]
 pointing/emulate_mouse_from_touch=true
 pointing/emulate_touch_from_mouse=true
-
-[sentry]
-options/auto_init=true
-options/dsn="https://b8baed6cdfc833d797c34b97beb12b5b@o4512691133546496.ingest.de.sentry.io/4512691244564560"
-schema_version=5
-godot_logger/logs=143
 
 [rendering]
 renderer/rendering_method="gl_compatibility"
