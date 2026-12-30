@@ -473,7 +473,7 @@ void fragment() {
             vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa;
             if (sun != null) { sun.ShadowEnabled = shadow[quality] > 0f; sun.DirectionalShadowMaxDistance = Mathf.Max(30f, shadow[quality]); }
             visScale = vis[quality];
-            for (int i = 0; i < farNodes.Count; i++) farNodes[i].VisibilityRangeEnd = farBase[i] * visScale;
+            for (int i = 0; i < farNodes.Count; i++) if (GodotObject.IsInstanceValid(farNodes[i])) farNodes[i].VisibilityRangeEnd = farBase[i] * visScale;
         }
 
         void FillMM(List<Transform3D> list, Material m)
