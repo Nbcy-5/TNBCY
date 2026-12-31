@@ -5,6 +5,7 @@ namespace TNBCY
 {
     // Autoload. Only the first line of the FPS read-out stays on the screen; the other test read-outs are hidden
     // and written to one text file, TNBCY_report_MMdd_HHmm.txt, in Download (else the app's own folder).
+    // The same report (newest part of each section) is also sent to Sentry when the game is left.
     // It changes only how the read-out labels are drawn. To get them back, remove its line in project.godot.
     public partial class ReportOnly : Node
     {
@@ -16,6 +17,7 @@ namespace TNBCY
         System.Threading.Tasks.Task writing;
         string path, fallback, status = "", startUp = "", fps = "";
         double acc, sinceSample, sinceSave;
+        int sentLength;     // length of the samples already sent to Sentry
 
         // the values at the end of the previous frame, to show what changed during a slow one
         ulong lastUsec;
@@ -117,7 +119,32 @@ namespace TNBCY
 
         public override void _Notification(int what)
         {
-            if (what == NotificationApplicationPaused || what == NotificationApplicationFocusOut) Save(false);
+            if (what == NotificationApplicationPaused || what == NotificationApplicationFocusOut)
+            {
+                Save(false);
+                Send();
+            }
+        }
+
+        static string Tail(string s, int max) { return s.Length <= max ? s : s.Substring(s.Length - max); }
+
+        // One Sentry event per visit to the game, only if there are new FPS samples. Kept under Sentry's message limit.
+        void Send()
+        {
+            if (samples.Length == sentLength || !Engine.HasSingleton("SentrySDK")) return;
+            var sentry = Engine.GetSingleton("SentrySDK");
+            var ev = sentry.Call("create_event").AsGodotObject();
+            if (ev == null) return;
+            var main = GetTree().CurrentScene as Main;
+            string text = "TNBCY drive report\n\nSTATUS AND START-UP\n" + Tail(events.ToString(), 1500)
+                + "\nFPS SAMPLES (every 10 s)\n" + Tail(samples.ToString(), 3000)
+                + "\nFREEZE DETAILS\n" + Tail(freezes.ToString(), 2000)
+                + "\nLONG RUN AND FREEZES\n" + Tail(main != null ? main.ReportLongRun() : "", 1200);
+            ev.Set("message", text);
+            ev.Set("level", 1);                                             // info, not an error
+            ev.Set("fingerprint", new string[] { "tnbcy-drive-report" });   // keeps all reports in one issue, if the SDK supports it
+            sentry.Call("capture_event", ev);
+            sentLength = samples.Length;
         }
 
         void Save(bool background)
