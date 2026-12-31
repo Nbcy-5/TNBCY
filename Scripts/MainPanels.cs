@@ -5,12 +5,15 @@ namespace TNBCY
 {
     // Driver screen panels (route map top left, train information top right): building them and feeding them from the live game.
     //
-    // NOTE FOR THE FUTURE: many more stations will come. The route map reads the route's "stations" and "stationKm"
-    // from Data/routes.json, so add new stations there; no code change is needed here.
+    // v5.201: distances belong to the train's own trip (where it starts to where it is going), measured along the track,
+    // not to the length of the whole route. The two ends come from the train's "routeSection" in Data/trains.json
+    // ("Moula Ali → Secunderabad Jn"). Stations in between come from the route's "stations" and "stationKm" in Data/routes.json.
     public partial class Main : Node3D
     {
         RouteMapPanel hudRouteMap; TrainInfoPanel hudTrainInfo;
         string hudAiNo = "", hudAiName = "";     // number and name of the opposing (AI) service
+
+        float hudStartOdo, hudDestOdo; ulong hudTripNext; string hudDestKey = "";
 
         void HudBuildPanels(Control root)
         {
@@ -30,34 +33,91 @@ namespace TNBCY
             return i > 0 ? s.Substring(0, i) : s;
         }
 
-        // called when a run starts: the map lists the route's stations in the order this train meets them
+        // Walks the track ahead the way the switches are set. Returns the odometer value at the end of the track, and fills
+        // "marks" with the odometer value of each station ahead (a stop mark wins over a platform without a stop).
+        float HudScanAhead(Dictionary<string, float> marks)
+        {
+            var T = sc.Train; var e = T.FrontSeg.Edge; float acc = T.Odo - T.FrontOffset;
+            var seen = new HashSet<TEdge>(); var stops = new HashSet<string>();
+            while (e != null && seen.Add(e))
+            {
+                foreach (var stn in sc.Graph.Stations)
+                {
+                    if (stn.Edge != e) continue;
+                    float at = acc + stn.Offset;
+                    if (at < T.Odo - 40f) continue;
+                    string key = HudMapKey(stn.Name);
+                    bool have = marks.TryGetValue(key, out float old);
+                    if (stn.Stop) { if (!stops.Contains(key) || at < old) { marks[key] = at; stops.Add(key); } }
+                    else if (!have) marks[key] = at;
+                }
+                acc += e.Length;
+                e = e.To.Outs.Count > 0 ? e.To.Outs[e.To.Sel] : null;
+            }
+            return acc;
+        }
+
+        // called when a run starts (before a saved session is restored): the map lists this train's own stations
         void HudSetupRoute(RouteInfo route)
         {
-            var names = new List<string>(); var kms = new List<float>(); float total = 0f;
-            if (route != null && route.stations != null && route.stations.Count >= 2)
+            var names = new List<string>(); var kms = new List<float>();
+            hudStartOdo = sc.Train.Odo; hudDestOdo = 0f; hudTripNext = 0; hudDestKey = "";
+            var all = route != null ? route.stations : null;
+            string from = "", to = "";
+            var option = trainsList.Find(x => x != null && x.file == curConsist);
+            string section = option != null ? option.routeSection ?? "" : "";
+            int arrow = section.IndexOf('→');
+            if (arrow > 0)
             {
-                int n = route.stations.Count;
-                bool haveKm = route.stationKm != null && route.stationKm.Count == n;
-                float span = haveKm ? route.stationKm[n - 1] - route.stationKm[0] : (route.km > 0f ? route.km : n - 1);
-                if (span <= 0f) span = n - 1;
-                bool reverse = false;
-                var origin = sc.Graph.Stations.Find(x => !x.Stop && x.Edge == sc.Train.FrontSeg.Edge);   // the platform this train starts at
-                if (origin != null)
-                {
-                    string o = HudMapKey(origin.Name);
-                    reverse = o == HudMapKey(route.stations[n - 1]) && o != HudMapKey(route.stations[0]);
-                }
-                total = span;
-                for (int i = 0; i < n; i++)
-                {
-                    int src = reverse ? n - 1 - i : i;
-                    float k = haveKm ? route.stationKm[src] - route.stationKm[0] : span * src / (n - 1);
-                    names.Add(route.stations[src]);
-                    kms.Add(reverse ? span - k : k);
-                }
+                from = section.Substring(0, arrow).Trim();
+                to = section.Substring(arrow + 1);
+                int bracket = to.IndexOf('(');
+                if (bracket >= 0) to = to.Substring(0, bracket);
+                to = to.Trim();
             }
-            hudRouteMap.Names = names; hudRouteMap.Km = kms; hudRouteMap.TotalKm = total; hudRouteMap.Open = true;
+            if ((from.Length == 0 || to.Length == 0) && all != null && all.Count >= 2) { from = all[0]; to = all[all.Count - 1]; }
+            if (from.Length > 0 && to.Length > 0)
+            {
+                hudDestKey = HudMapKey(to);
+                var marks = new Dictionary<string, float>();
+                float end = HudScanAhead(marks);
+                hudDestOdo = marks.TryGetValue(hudDestKey, out float d) ? d : end;
+                float total = Mathf.Max(.1f, (hudDestOdo - hudStartOdo) / 1000f);
+                names.Add(from); kms.Add(0f);
+                if (all != null && route.stationKm != null && route.stationKm.Count == all.Count)
+                {
+                    int a = all.FindIndex(x => HudMapKey(x) == HudMapKey(from)), b = all.FindIndex(x => HudMapKey(x) == hudDestKey);
+                    if (a >= 0 && b >= 0 && a != b)
+                    {
+                        int step = b > a ? 1 : -1;
+                        for (int i = a + step; i != b; i += step)
+                        {
+                            float frac = (route.stationKm[i] - route.stationKm[a]) / (route.stationKm[b] - route.stationKm[a]);
+                            float k = marks.TryGetValue(HudMapKey(all[i]), out float m) ? (m - hudStartOdo) / 1000f : frac * total;
+                            names.Add(all[i]); kms.Add(Mathf.Clamp(k, kms[kms.Count - 1], total));
+                        }
+                    }
+                }
+                names.Add(to); kms.Add(total);
+            }
+            hudRouteMap.Names = names; hudRouteMap.Km = kms; hudRouteMap.TotalKm = kms.Count > 0 ? kms[kms.Count - 1] : 0f; hudRouteMap.Open = true;
             hudTrainInfo.TrainName = curConsistName ?? "";
+        }
+
+        // once a second: the switches may have been changed, so measure the way to the destination again
+        void HudTripMeasure()
+        {
+            if (hudDestKey.Length == 0 || Time.GetTicksMsec() < hudTripNext) return;
+            hudTripNext = Time.GetTicksMsec() + 1000;
+            var marks = new Dictionary<string, float>();
+            float end = HudScanAhead(marks);
+            if (marks.TryGetValue(hudDestKey, out float d)) hudDestOdo = d;
+            else if (!(hudDestOdo > 0f && sc.Train.Odo >= hudDestOdo - 100f)) hudDestOdo = end;    // keep the mark once the train has reached it
+            var kms = hudRouteMap.Km; int n = kms.Count;
+            if (n < 2) return;
+            float total = Mathf.Max(.1f, (hudDestOdo - hudStartOdo) / 1000f);
+            kms[n - 1] = total; hudRouteMap.TotalKm = total;
+            for (int i = 1; i < n - 1; i++) kms[i] = Mathf.Min(kms[i], total);
         }
 
         // v5.33: metres from the front of the train to a signal, along the way the switches are set now (same walk as TrackGraph.NextSignal). -1 = not found.
@@ -79,7 +139,15 @@ namespace TNBCY
             foreach (var tag in swTags.Values) if (tag.Visible) tag.Visible = false;      // the yellow switch names over the track are hidden
             if (hudRouteMap == null || hudTrainInfo == null || sc == null) return;
             var T = sc.Train;
-            hudRouteMap.ProgressKm = km; hudRouteMap.SpeedKmh = spd; hudRouteMap.LimitKmh = lim;
+            HudTripMeasure();
+            float done = Mathf.Max(0f, (T.Odo - hudStartOdo) / 1000f);
+            hudRouteMap.ProgressKm = done; hudRouteMap.SpeedKmh = spd; hudRouteMap.LimitKmh = lim;
+
+            // the bottom line is written by Main._Process with the route length: put this train's trip there instead
+            float routeKm = sc.Net.routeLengthM / 1000f;
+            if (routeKm > 0f && hudRouteMap.TotalKm > 0f)
+                infoL.Text = infoL.Text.Replace(km.ToString("0.0") + " / " + routeKm.ToString("0.0") + " km",
+                    done.ToString("0.0") + " / " + hudRouteMap.TotalKm.ToString("0.0") + " km");
 
             var s1 = sc.Graph.NextSignal(T.FrontSeg.Edge, T.FrontOffset);
             var s2 = s1 != null ? sc.Graph.NextSignal(s1.Edge, s1.Offset) : null;
