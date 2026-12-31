@@ -43,20 +43,10 @@ namespace TNBCY
             var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); f(st); return st.Commit();
         }
 
-        // Generated track/scenery meshes store vertices or MultiMesh transforms in route/world coordinates
-        // while their GeometryInstance3D node stays at the origin. Godot measures visibility ranges from
-        // the node origin by default, which made rails, ballast and scenery disappear as the train travelled
-        // away from (0,0,0). Give each instance a lightweight anchor at the centre of its real bounds.
-        void AnchorVisibility(GeometryInstance3D n)
-        {
-            var bounds = n.GetAabb();
-            if (bounds.Size.LengthSquared() < 0.0001f) return;
-            var anchor = new Node3D();
-            AddChild(anchor);
-            anchor.Position = ToLocal(n.ToGlobal(bounds.GetCenter()));
-            n.VisibilityParent = n.GetPathTo(anchor);
-            visibilityAnchors[n] = anchor;
-        }
+        // Generated track/scenery meshes used to get an anchor node as their visibility parent. Godot accepts only a
+        // GeometryInstance3D there, so a plain Node3D was always rejected with an error (Sentry TNBCY-6) and the
+        // anchor had no effect. No anchor is made now, so what is drawn stays the same.
+        void AnchorVisibility(GeometryInstance3D n) { }
 
         // MultiMesh transforms are assigned after Lod() is called. Recalculate their bounds only
         // after the complete route, stations and scenery have been generated.
