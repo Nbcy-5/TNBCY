@@ -71,8 +71,8 @@ namespace TNBCY
         // ------------------------------------------------------------------ track joining (v5.138, order fixed in v5.139)
         // Joining adds objects, so it runs here, before any count is noted. LiteTick's own call is switched off:
         // after a slow frame it joined again and made the sleeper check look through every object.
-        // Lag test: joining is switched OFF (the pieces stay as they are). Set FdJoinOn to true to switch it on again.
-        static readonly bool FdJoinOn = false;
+        // v5.196: joining is ON again for a phone test. Set FdJoinOn to false to switch it off.
+        static readonly bool FdJoinOn = true;
         ulong fdJoinNext;
         void FdTrackJoin()
         {
