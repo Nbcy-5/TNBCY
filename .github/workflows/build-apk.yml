@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The headless Godot runs below load the Sentry SDK. Block its ingest host on this machine only, so builds send no events.
+      # The symbol upload uses a different Sentry host, and the APK is not changed.
+      - name: Keep the build machine out of Sentry
+        run: echo "127.0.0.1 o4512691133546496.ingest.de.sentry.io" | sudo tee -a /etc/hosts
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
