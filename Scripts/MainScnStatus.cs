@@ -46,6 +46,7 @@ namespace TNBCY
             if (waiting.Count > 0) parts.Add("Waiting: " + string.Join(", ", waiting));
             if (empty.Count > 0) parts.Add("Nothing placed: " + string.Join(", ", empty));
             string slow = fstWorstMs > 0 ? " | Forest slow: " + fstWorstName + " " + (int)fstWorstMs + " ms" : "";
+            if (tsbNote.Length > 0) slow += " | " + tsbNote;
             LrStart();
             return head + (parts.Count == 0 ? "Scenery ok" : string.Join(" | ", parts)) + slow;
         }
