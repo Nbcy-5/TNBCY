@@ -1,5 +1,5 @@
-TNBCY v5.198 / APK 242
+TNBCY v5.199 / APK 243
 
-- The drive report now shows the train, the camera view and the distance, so runs can be compared.
-- Test: drive at least 2 minutes, then leave the game and reopen it.
+- Distance now follows your train's own trip (start to destination), not the whole route.
+- The route map shows the distance between stations.
 - Not built or run yet.
