@@ -64,6 +64,7 @@ namespace TNBCY
         public override void _Draw()
         {
             float w = Size.X, h = Size.Y, hz = h * .50f, cx = w * .5f, unit = w * .14f;
+            if (w < 1f || h < 1f) return;   // nothing to draw yet, and a zero size makes empty polygons
             Sky(0f, hz * .55f, new Color(.03f, .07f, .16f), new Color(.10f, .15f, .33f));
             Sky(hz * .55f, hz * .85f, new Color(.10f, .15f, .33f), new Color(.58f, .30f, .40f));
             Sky(hz * .85f, hz, new Color(.58f, .30f, .40f), new Color(1f, .66f, .32f));
@@ -72,7 +73,11 @@ namespace TNBCY
             for (int layer = 0; layer < 2; layer++)
             {
                 var pts = new List<Vector2> { new Vector2(0f, hz + 2f) }; float amp = layer == 0 ? 46f : 28f, ph = layer == 0 ? 1.3f : 4.1f;
-                for (int i = 0; i <= 40; i++) { float x = w * i / 40f; pts.Add(new Vector2(x, hz - amp * (.5f + .5f * Mathf.Sin(x * .0042f + ph)) - amp * .35f * Mathf.Sin(x * .011f + ph * 2f))); }
+                for (int i = 0; i <= 40; i++)
+                {
+                    float x = w * i / 40f, rise = amp * (.5f + .5f * Mathf.Sin(x * .0042f + ph)) + amp * .35f * Mathf.Sin(x * .011f + ph * 2f);
+                    pts.Add(new Vector2(x, hz - Mathf.Max(0f, rise)));   // never below the base line, or the outline crosses itself (TNBCY-1)
+                }
                 pts.Add(new Vector2(w, hz + 2f));
                 DrawColoredPolygon(pts.ToArray(), layer == 0 ? new Color(.16f, .15f, .27f) : new Color(.08f, .10f, .17f));
             }
