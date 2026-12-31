@@ -40,6 +40,7 @@ pointing/emulate_touch_from_mouse=true
 
 [sentry]
 options/auto_init=true
+options/skip_auto_init_on_editor_play=true
 options/dsn="https://b8baed6cdfc833d797c34b97beb12b5b@o4512691133546496.ingest.de.sentry.io/4512691244564560"
 schema_version=5
 godot_logger/logs=0
