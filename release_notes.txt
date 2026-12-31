@@ -1,5 +1,6 @@
-TNBCY v5.196 / APK 240
+TNBCY v5.197 / APK 241
 
-- Track joining is on again, to lower draw calls from long track pieces.
-- Test: watch for new freezes, and for missing or flickering ballast and far rails.
+- Track joining is off again.
+- Timers on the house building stages, to find a start-up freeze.
+- Test: drive at least 2 minutes, then leave the game and reopen it.
 - Not built or run yet.

@@ -34,6 +34,10 @@ namespace TNBCY
         readonly List<Node> tsbNodes = new List<Node>();
         internal bool TsbBusy => tsbBusy;
 
+        // v5.197: milliseconds of each house building stage that had no timer. Shown on the scenery status line (MainScnStatus.cs).
+        string tsbNote = "";
+        void TsbLap(string name, ulong t0) { tsbNote += " " + name + " " + (Time.GetTicksUsec() - t0) / 1000UL; }
+
         internal void TsbTick()
         {
             if (tsbOff || tsbBusy || sc == null || sc.Graph == null || !secDone) return;
@@ -136,6 +140,8 @@ namespace TNBCY
         {
             try
             {
+                tsbNote = "Houses ms:";
+                ulong lap = Time.GetTicksUsec();
                 TStation stn = null;
                 foreach (var st in sc.Graph.Stations)
                     if (st != null && st.Edge != null && !st.Edge.Virtual && RTIsSec(st) && st.Edge.Id == "d0") { stn = st; break; }
@@ -175,17 +181,24 @@ namespace TNBCY
                     onD0.Add(e == stn.Edge ? s : -1f);
                     s += 5f;
                 }
+                TsbLap("line", lap);
                 if (!await BushFrame(graph)) return;
 
+                lap = Time.GetTicksUsec();
                 float lo, b0, b1; SbmPlan(stn, out lo, out b0, out b1);
                 float platSide = stn.Side == "L" ? -1f : 1f;
                 var grid = BwlTrackGrid();
+                TsbLap("grid", lap);
                 if (!await BushFrame(graph)) return;
+                lap = Time.GetTicksUsec();
                 var xings = BushCrossings(); var stacks = BushStacks();
                 var placed = new List<Vector4>();               // x, z, radius
                 tsbBatches.Clear();
+                TsbLap("lists", lap);
                 if (!await BushFrame(graph)) return;
+                lap = Time.GetTicksUsec();
                 Mesh wallMesh = TsbArt.Compound(), pole = TsbArt.Pole(), wire = TsbArt.Wire(), coconut = TsbArt.Coconut(), neem = TsbArt.Neem();
+                TsbLap("meshes", lap);
                 if (!await BushFrame(graph)) return;
                 var rng = new RandomNumberGenerator { Seed = 5140 };
                 // 0-4 the model files, 5 flats, 6 shop house, 7 old apartments, 8 small block
@@ -310,8 +323,10 @@ namespace TNBCY
                     TsbDistant(node, b.Mesh);
                 }
                 if (!await BushFrame(graph)) return;
+                lap = Time.GetTicksUsec();
                 hrdSeen.Clear();                    // trees and bushes are checked again against the new buildings
                 RefreshVisibilityAnchors();
+                TsbLap("end", lap);
                 GD.Print("Trackside buildings: " + count + " placed");
             }
             catch (System.Exception ex) { tsbOff = true; GD.PrintErr("Trackside buildings: " + ex.Message); }
