@@ -16,6 +16,7 @@ namespace TNBCY
         readonly object fileLock = new object();
         System.Threading.Tasks.Task writing;
         string path, fallback, status = "", startUp = "", fps = "";
+        string train = "";   // v5.198: train and route of the last run seen, so that two reports can be compared
         double acc, sinceSample, sinceSave;
         int sampleCount;
         bool reportSent;    // one Sentry report per app run, to save the monthly event limit
@@ -112,7 +113,10 @@ namespace TNBCY
             if (sinceSample >= 10 && fps.Length > 0)
             {
                 sinceSample = 0;
-                samples.Append(Clock()).Append(' ').Append(fps.Replace("\n", " | ")).Append('\n');
+                var game = GetTree().CurrentScene as Main;
+                string who = game != null ? game.ReportRunTrain() : "";
+                if (who.Length > 0 && who != train) { train = who; events.Append(Clock()).Append(" TRAIN ").Append(who).Append("\n\n"); }
+                samples.Append(Clock()).Append(game != null ? game.ReportRunSpot() : "").Append(' ').Append(fps.Replace("\n", " | ")).Append('\n');
                 sampleCount++;
                 fps = "";
             }
@@ -138,7 +142,7 @@ namespace TNBCY
             var ev = sentry.Call("create_event").AsGodotObject();
             if (ev == null) return;
             var main = GetTree().CurrentScene as Main;
-            string text = "TNBCY drive report\n\nSTATUS AND START-UP\n" + Tail(events.ToString(), 1500)
+            string text = "TNBCY drive report\nTRAIN " + train + "\n\nSTATUS AND START-UP\n" + Tail(events.ToString(), 1500)
                 + "\nFPS SAMPLES (every 10 s)\n" + Tail(samples.ToString(), 3000)
                 + "\nFREEZE DETAILS\n" + Tail(freezes.ToString(), 2000)
                 + "\nLONG RUN AND FREEZES\n" + Tail(main != null ? main.ReportLongRun() : "", 1200);
@@ -153,7 +157,7 @@ namespace TNBCY
         {
             if (path == null) return;
             var main = GetTree().CurrentScene as Main;
-            string all = "STATUS AND START-UP\n" + events + "\nFPS SAMPLES (every 10 s)\n" + samples
+            string all = "TRAIN " + train + "\n\nSTATUS AND START-UP\n" + events + "\nFPS SAMPLES (every 10 s)\n" + samples
                 + "\nFREEZE DETAILS (200 ms or more)\n" + freezes
                 + "\nLONG RUN AND FREEZES\n" + (main != null ? main.ReportLongRun() : "");
             if (!background) { Write(all); return; }
@@ -178,5 +182,15 @@ namespace TNBCY
     public partial class Main
     {
         internal string ReportLongRun() { return lrReport.ToString(); }
+
+        // v5.198: empty while no run is loaded
+        internal string ReportRunTrain() { return sc == null ? "" : curConsistName + " | " + curRouteName; }
+
+        internal string ReportRunSpot()
+        {
+            if (sc == null) return "";
+            string view = activeMode == 0 ? "Cab" : activeMode == 1 ? "Chase" : activeMode == 2 ? "Front" : activeMode == 3 ? "Side" : activeMode == 5 ? "Free" : "Top";
+            return " " + view + " " + (sc.Train.Odo / 1000f).ToString("0.0") + " km |";
+        }
     }
 }
