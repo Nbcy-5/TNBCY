@@ -5,7 +5,7 @@ namespace TNBCY
 {
     // Autoload. Only the first line of the FPS read-out stays on the screen; the other test read-outs are hidden
     // and written to one text file, TNBCY_report_MMdd_HHmm.txt, in Download (else the app's own folder).
-    // The same report (newest part of each section) is also sent to Sentry when the game is left.
+    // The same report (newest part of each section) is also sent to Sentry once per app run, when the game is left.
     // It changes only how the read-out labels are drawn. To get them back, remove its line in project.godot.
     public partial class ReportOnly : Node
     {
@@ -17,7 +17,8 @@ namespace TNBCY
         System.Threading.Tasks.Task writing;
         string path, fallback, status = "", startUp = "", fps = "";
         double acc, sinceSample, sinceSave;
-        int sentLength;     // length of the samples already sent to Sentry
+        int sampleCount;
+        bool reportSent;    // one Sentry report per app run, to save the monthly event limit
 
         // the values at the end of the previous frame, to show what changed during a slow one
         ulong lastUsec;
@@ -112,6 +113,7 @@ namespace TNBCY
             {
                 sinceSample = 0;
                 samples.Append(Clock()).Append(' ').Append(fps.Replace("\n", " | ")).Append('\n');
+                sampleCount++;
                 fps = "";
             }
             if (sinceSave >= 30) { sinceSave = 0; Save(true); }
@@ -128,10 +130,10 @@ namespace TNBCY
 
         static string Tail(string s, int max) { return s.Length <= max ? s : s.Substring(s.Length - max); }
 
-        // One Sentry event per visit to the game, only if there are new FPS samples. Kept under Sentry's message limit.
+        // One Sentry event per app run, after at least a minute of FPS samples. Kept under Sentry's message limit.
         void Send()
         {
-            if (samples.Length == sentLength || !Engine.HasSingleton("SentrySDK")) return;
+            if (reportSent || sampleCount < 6 || !Engine.HasSingleton("SentrySDK")) return;
             var sentry = Engine.GetSingleton("SentrySDK");
             var ev = sentry.Call("create_event").AsGodotObject();
             if (ev == null) return;
@@ -144,7 +146,7 @@ namespace TNBCY
             ev.Set("level", 1);                                             // info, not an error
             ev.Set("fingerprint", new string[] { "tnbcy-drive-report" });   // keeps all reports in one issue, if the SDK supports it
             sentry.Call("capture_event", ev);
-            sentLength = samples.Length;
+            reportSent = true;
         }
 
         void Save(bool background)
