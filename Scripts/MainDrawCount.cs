@@ -25,6 +25,8 @@ namespace TNBCY
         readonly Dictionary<ulong, int> dcRoots = new Dictionary<ulong, int>();
         readonly HashSet<ulong> dcTreeMesh = new HashSet<ulong>(), dcGrassMesh = new HashSet<ulong>();
         readonly Dictionary<string, int> dcSingles = new Dictionary<string, int>(), dcBatches = new Dictionary<string, int>();
+        readonly HashSet<ulong> dcSleeperMesh = new HashSet<ulong>();
+        int dcSleepers, dcFittings;       // the track part of "other batches"
         readonly int[] dcSum = new int[9];
         Godot.Collections.Array<Plane> dcPlanes; Vector3 dcEye; ulong dcNextUs, dcDoneUs, dcTextUs; string dcText = "", dcBody = "", dcError = "";
 
@@ -38,6 +40,9 @@ namespace TNBCY
         {
             dcError = "";
             dcRoots.Clear(); dcTreeMesh.Clear(); dcGrassMesh.Clear(); dcSingles.Clear(); dcBatches.Clear(); System.Array.Clear(dcSum, 0, dcSum.Length);
+            dcSleepers = dcFittings = 0; dcSleeperMesh.Clear();
+            foreach (var m in new[] { rtSleeperLod, rtSleeperN26, rtSleeperMid, rtSleeperFar1, rtSleeperFar2 })
+                if (m != null) dcSleeperMesh.Add(m.GetInstanceId());
             foreach (var m in fstTree) dcTreeMesh.Add(m.Mesh.GetInstanceId());
             foreach (var m in fstBush) dcTreeMesh.Add(m.Mesh.GetInstanceId());
             foreach (var m in fstSmall) dcGrassMesh.Add(m.Mesh.GetInstanceId());
@@ -144,7 +149,12 @@ namespace TNBCY
                 int parts = mm.Mesh.GetSurfaceCount();
                 dcSum[kind < 0 ? 6 : kind] += parts;
                 if (kind < 0 && parts > 0)
-                    DcAdd(dcBatches, owner, mm.Mesh, DcLook(mmi.MaterialOverride ?? mm.Mesh.SurfaceGetMaterial(0)), box.Size, parts);
+                {
+                    string label = owner;
+                    if (dcSleeperMesh.Contains(id)) { dcSleepers += parts; label = "sleeper"; }
+                    else if (fitMesh != null && id == fitMesh.GetInstanceId()) { dcFittings += parts; label = "fitting"; }
+                    DcAdd(dcBatches, label, mm.Mesh, DcLook(mmi.MaterialOverride ?? mm.Mesh.SurfaceGetMaterial(0)), box.Size, parts);
+                }
                 return;
             }
             if (gi is Label3D) { dcSum[8] += 1; return; }
@@ -190,6 +200,7 @@ namespace TNBCY
             var parts = new List<string>();
             for (int i = 0; i < dcSum.Length; i++) if (dcSum[i] > 0) parts.Add(DcNames[i] + " " + dcSum[i]);
             dcBody = "in view " + total + ": " + string.Join(", ", parts);
+            dcBody += "\ntrack in other batches: sleepers " + dcSleepers + ", rail fittings " + dcFittings;
             DcLine("single", dcSingles);
             DcLine("batch", dcBatches);
             GD.Print("Draw count: " + dcBody);

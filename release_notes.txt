@@ -1,5 +1,5 @@
-TNBCY v5.199 / APK 243
+TNBCY v5.200 / APK 244
 
-- The draw count now lists the biggest items inside "other batches".
-- No FPS change expected. Drive with the readout on and send a screenshot.
+- The draw count now shows how many "other batches" are sleepers and rail fittings.
+- No FPS change expected. Drive with the readout on and save the report.
 - Not built or run yet.
