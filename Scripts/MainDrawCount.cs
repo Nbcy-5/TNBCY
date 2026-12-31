@@ -7,6 +7,7 @@ namespace TNBCY
     // distance limit, grouped by kind, to show where the draw calls come from. Shown under the long-run readout (MainLongRun.cs):
     //    in view 2900: trees+bushes 400, grass 150, houses 80, ..., other batches 900, other single 1100, text 80
     //    single: box #404550 <1m 400, array vert 5-20m 300, ...        (the biggest parts of "other single")
+    //    batch: ...                                                 (the biggest parts of "other batches")
     // A part of the second line is: the name of the nearest named parent (if any), the kind of mesh, its material
     // (#rrggbb = plain colour, tex = picture, vert = vertex colours, shader) and its longest side.
     // One count = one mesh surface in one node. It is an estimate: shadow passes and hidden-behind-something are not considered,
@@ -23,7 +24,7 @@ namespace TNBCY
         readonly Stack<DcAt> dcWalk = new Stack<DcAt>();
         readonly Dictionary<ulong, int> dcRoots = new Dictionary<ulong, int>();
         readonly HashSet<ulong> dcTreeMesh = new HashSet<ulong>(), dcGrassMesh = new HashSet<ulong>();
-        readonly Dictionary<string, int> dcSingles = new Dictionary<string, int>();
+        readonly Dictionary<string, int> dcSingles = new Dictionary<string, int>(), dcBatches = new Dictionary<string, int>();
         readonly int[] dcSum = new int[9];
         Godot.Collections.Array<Plane> dcPlanes; Vector3 dcEye; ulong dcNextUs, dcDoneUs, dcTextUs; string dcText = "", dcBody = "", dcError = "";
 
@@ -36,7 +37,7 @@ namespace TNBCY
         void DcBegin()
         {
             dcError = "";
-            dcRoots.Clear(); dcTreeMesh.Clear(); dcGrassMesh.Clear(); dcSingles.Clear(); System.Array.Clear(dcSum, 0, dcSum.Length);
+            dcRoots.Clear(); dcTreeMesh.Clear(); dcGrassMesh.Clear(); dcSingles.Clear(); dcBatches.Clear(); System.Array.Clear(dcSum, 0, dcSum.Length);
             foreach (var m in fstTree) dcTreeMesh.Add(m.Mesh.GetInstanceId());
             foreach (var m in fstBush) dcTreeMesh.Add(m.Mesh.GetInstanceId());
             foreach (var m in fstSmall) dcGrassMesh.Add(m.Mesh.GetInstanceId());
@@ -140,7 +141,10 @@ namespace TNBCY
                 var mm = mmi.Multimesh; if (mm == null || mm.Mesh == null || mm.InstanceCount == 0) return;
                 ulong id = mm.Mesh.GetInstanceId();
                 if (dcTreeMesh.Contains(id)) kind = 0; else if (dcGrassMesh.Contains(id)) kind = 1;
-                dcSum[kind < 0 ? 6 : kind] += mm.Mesh.GetSurfaceCount();
+                int parts = mm.Mesh.GetSurfaceCount();
+                dcSum[kind < 0 ? 6 : kind] += parts;
+                if (kind < 0 && parts > 0)
+                    DcAdd(dcBatches, owner, mm.Mesh, DcLook(mmi.MaterialOverride ?? mm.Mesh.SurfaceGetMaterial(0)), box.Size, parts);
                 return;
             }
             if (gi is Label3D) { dcSum[8] += 1; return; }
@@ -148,23 +152,36 @@ namespace TNBCY
             int surfaces = mi != null ? (mi.Mesh == null ? 0 : mi.Mesh.GetSurfaceCount()) : 1;
             dcSum[kind < 0 ? 7 : kind] += surfaces;
             if (kind >= 0 || surfaces == 0) return;
-            string shape = mi != null ? mi.Mesh.GetClass().Replace("Mesh", "").ToLowerInvariant() : gi.GetClass();
-            string look = mi != null ? DcLook(mi) : "";
-            Vector3 s = box.Size; float side = Mathf.Max(s.X, Mathf.Max(s.Y, s.Z));
+            string look = mi != null ? DcLook(mi.MaterialOverride ?? mi.GetActiveMaterial(0)) : "";
+            DcAdd(dcSingles, owner, mi?.Mesh, look, box.Size, surfaces);
+        }
+
+        static void DcAdd(Dictionary<string, int> into, string owner, Mesh mesh, string look, Vector3 s, int count)
+        {
+            string shape = mesh != null ? mesh.GetClass().Replace("Mesh", "").ToLowerInvariant() : "other";
+            float side = Mathf.Max(s.X, Mathf.Max(s.Y, s.Z));
             string size = side < 1f ? "<1m" : side < 5f ? "1-5m" : side < 20f ? "5-20m" : side < 100f ? "20-100m" : ">100m";
             string key = (owner.Length > 0 ? owner + " " : "") + shape + (look.Length > 0 ? " " + look : "") + " " + size;
-            int have; dcSingles.TryGetValue(key, out have); dcSingles[key] = have + surfaces;
+            int have; into.TryGetValue(key, out have); into[key] = have + count;
         }
 
         // what the first surface is painted with
-        static string DcLook(MeshInstance3D mi)
+        static string DcLook(Material mat)
         {
-            var mat = mi.MaterialOverride ?? mi.GetActiveMaterial(0);
             if (mat is ShaderMaterial) return "shader";
             var bm = mat as BaseMaterial3D; if (bm == null) return "plain";
             if (bm.VertexColorUseAsAlbedo) return "vert";
             if (bm.AlbedoTexture != null) return "tex";
             return "#" + bm.AlbedoColor.ToHtml(false);
+        }
+
+        void DcLine(string title, Dictionary<string, int> from)
+        {
+            var list = new List<KeyValuePair<string, int>>(from);
+            list.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var top = new List<string>();
+            for (int i = 0; i < list.Count && i < DcTop; i++) top.Add(list[i].Key + " " + list[i].Value);
+            if (top.Count > 0) dcBody += "\n" + title + ": " + string.Join(", ", top);
         }
 
         void DcFinish()
@@ -173,11 +190,8 @@ namespace TNBCY
             var parts = new List<string>();
             for (int i = 0; i < dcSum.Length; i++) if (dcSum[i] > 0) parts.Add(DcNames[i] + " " + dcSum[i]);
             dcBody = "in view " + total + ": " + string.Join(", ", parts);
-            var singles = new List<KeyValuePair<string, int>>(dcSingles);
-            singles.Sort((a, b) => b.Value.CompareTo(a.Value));
-            var top = new List<string>();
-            for (int i = 0; i < singles.Count && i < DcTop; i++) top.Add(singles[i].Key + " " + singles[i].Value);
-            if (top.Count > 0) dcBody += "\nsingle: " + string.Join(", ", top);
+            DcLine("single", dcSingles);
+            DcLine("batch", dcBatches);
             GD.Print("Draw count: " + dcBody);
         }
     }
