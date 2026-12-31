@@ -10,7 +10,7 @@ namespace TNBCY
     //  * v5.107: every extra download (HD models and any later pack) is listed on the DOWNLOADS screen of the home menu, see PackStore.cs; this class only passes version.json on to it.
     public partial class Updater : Node
     {
-        public const int ApkVersion = 241;   // v5.197: track joining off, house building timers   // keep equal to version/code in the Android export preset
+        public const int ApkVersion = 242;   // v5.198: train, camera and position in the drive report   // keep equal to version/code in the Android export preset
         const int ContentScale = 100;      // content version = app version * 100 + patch number (content_patch.txt)
         static int BuiltInContent { get { return ApkVersion * ContentScale; } }
         const string CfgPath = "user://update.cfg", PackFile = "content.pck", PackPath = "user://content.pck";

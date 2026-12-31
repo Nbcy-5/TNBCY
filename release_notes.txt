@@ -1,6 +1,5 @@
-TNBCY v5.197 / APK 241
+TNBCY v5.198 / APK 242
 
-- Track joining is off again.
-- Timers on the house building stages, to find a start-up freeze.
+- The drive report now shows the train, the camera view and the distance, so runs can be compared.
 - Test: drive at least 2 minutes, then leave the game and reopen it.
 - Not built or run yet.
