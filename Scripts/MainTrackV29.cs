@@ -81,6 +81,7 @@ namespace TNBCY
 
         static void RTSleeperTopVertex(SurfaceTool st, Vector3 p, Vector3 normal)
         {
+            st.SetUV(Vector2.Zero);      // the first vertex fixes the format, and the clips added later use UVs (Sentry TNBCY-5)
             st.SetColor(RTSleeperTopColor(p.X, p.Z)); st.SetNormal(normal); st.AddVertex(p);
         }
 
@@ -95,6 +96,7 @@ namespace TNBCY
         {
             float t = Mathf.Clamp(p.Y + .5f, 0f, 1f);
             Color side = new Color(.52f, .49f, .44f).Lerp(RTSleeperPhotoTone, RTSleeperPhotoBlend);
+            st.SetUV(Vector2.Zero);
             st.SetColor(side * (.70f + .30f * t)); st.SetNormal(normal); st.AddVertex(p);
         }
 
