@@ -1,6 +1,5 @@
-TNBCY v5.195 / APK 239
+TNBCY v5.196 / APK 240
 
-- The whole Malkajgiri area is now high ground at station height, with sloping edges.
-- Town, streets, godowns, factories, trucks and forest stand on it.
-- East of the station the ground comes down gently with the line.
-- Not built or run yet. Look for "Malkajgiri town built: plateau" in the output.
+- Track joining is on again, to lower draw calls from long track pieces.
+- Test: watch for new freezes, and for missing or flickering ballast and far rails.
+- Not built or run yet.
