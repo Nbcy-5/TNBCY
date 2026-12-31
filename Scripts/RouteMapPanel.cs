@@ -6,8 +6,7 @@ namespace TNBCY
     // Route map, top left of the driving screen: the stations of the run in travel order (start at the bottom, end at the top),
     // the train marker, distance left and an estimated time. The X button closes it, the pin button opens it again.
     //
-    // NOTE FOR THE FUTURE: many more stations will come. The map is data driven: it only reads the route's "stations" and
-    // "stationKm" lists from Data/routes.json (see Main.HudSetupRoute), so new stations need NO code change.
+    // NOTE FOR THE FUTURE: many more stations will come. The map is data driven (see Main.HudSetupRoute), so new stations need NO code change.
     // Only MaxShown stations are drawn at a time and the window follows the train, so long routes stay readable.
     public partial class RouteMapPanel : Control
     {
@@ -168,7 +167,8 @@ namespace TNBCY
                 DrawCircle(p, r + 1.6f * u, new Color(1f, 1f, 1f, .92f));
                 DrawCircle(p, r, dot);
 
-                string nm = Trunc(Names[idx], 17);
+                // v5.201: each station also shows its distance from the station before it
+                string nm = Trunc(Names[idx], 17) + (idx > 0 ? "  " + (Km[idx] - Km[idx - 1]).ToString("0.0") + " km" : "");
                 Color tc = isNext ? Ui.GoldHi : (passed ? new Color(.72f, .76f, .82f) : Colors.White);
                 var lr = new Rect2(p.X + 11f * u, p.Y - 9f * u, W(nm, fs) + 10f * u, 18f * u);
                 DrawStyleBox(chipStyle, lr);

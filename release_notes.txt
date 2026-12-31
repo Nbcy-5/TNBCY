@@ -1,5 +1,6 @@
-TNBCY v5.200 / APK 244
+TNBCY v5.201 / APK 245
 
-- The draw count now shows how many "other batches" are sleepers and rail fittings.
-- No FPS change expected. Drive with the readout on and save the report.
+- Distance now follows your train's own trip (start to destination), not the whole route.
+- The route map shows the distance between stations.
+- Includes the draw count change from APK 244.
 - Not built or run yet.
