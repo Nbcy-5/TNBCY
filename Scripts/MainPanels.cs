@@ -60,6 +60,10 @@ namespace TNBCY
         // called when a run starts (before a saved session is restored): the map lists this train's own stations
         void HudSetupRoute(RouteInfo route)
         {
+            // v5.202: long messages wrap onto a second line between the two side panels instead of running under them
+            toastL.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            Place(toastL, .3f, .3f, .7f, .3f, 0, 0, 0, 60);
+
             var names = new List<string>(); var kms = new List<float>();
             hudStartOdo = sc.Train.Odo; hudDestOdo = 0f; hudTripNext = 0; hudDestKey = "";
             var all = route != null ? route.stations : null;
@@ -148,6 +152,7 @@ namespace TNBCY
             if (routeKm > 0f && hudRouteMap.TotalKm > 0f)
                 infoL.Text = infoL.Text.Replace(km.ToString("0.0") + " / " + routeKm.ToString("0.0") + " km",
                     done.ToString("0.0") + " / " + hudRouteMap.TotalKm.ToString("0.0") + " km");
+            infoL.Text = infoL.Text.Replace("  Stop ", "  Braking ");      // v5.202: this figure is the braking distance, not the distance to the stop
 
             var s1 = sc.Graph.NextSignal(T.FrontSeg.Edge, T.FrontOffset);
             var s2 = s1 != null ? sc.Graph.NextSignal(s1.Edge, s1.Offset) : null;
