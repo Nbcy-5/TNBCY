@@ -33,15 +33,15 @@ namespace TNBCY
     // the scene and kept. The next sleeper piece to be built gets those nodes back with its own positions, so nothing is created or
     // deleted. Switch off: set SlpEnabled to false.
     //
-    // Far sleeper grouping: the close and middle sleepers stay in pieces of about 26 m. The three far levels of two neighbouring
-    // pieces (about 52 m) are made as one set, so there are fewer objects to draw. Switch off: set SpFarGroup to false.
+    // Far sleeper grouping: the close and middle sleepers stay in pieces of about 26 m. The three far levels of four neighbouring
+    // pieces (about 104 m) are made as one set, so there are fewer objects to draw. Switch off: set SpFarGroup to false.
     public partial class Main
     {
         static readonly bool SlpEnabled = true;
         static readonly bool SpFarGroup = true;
         const int SpMaxSets = 60;
-        const int SpGroupPieces = 2;           // pieces whose far levels are drawn together
-        const float SpGroupLength = 55f;       // longest first-to-last sleeper distance in a group (two full pieces are about 51 m)
+        const int SpGroupPieces = 4;           // pieces whose far levels are drawn together
+        const float SpGroupLength = 110f;      // longest first-to-last sleeper distance in a group (four full pieces are about 103 m); to undo: 2 pieces and 55 m
         const float SpFarBegin = 100f;         // the first far level starts here, measured to the centre of the group (the middle level reaches 150 m)
 
         sealed class SpSet

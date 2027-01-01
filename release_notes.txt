@@ -1,6 +1,5 @@
-TNBCY v5.201 / APK 245
+TNBCY v5.202 / APK 246
 
-- Distance now follows your train's own trip (start to destination), not the whole route.
-- The route map shows the distance between stations.
-- Includes the draw count change from APK 244.
+- Far sleepers are drawn in groups of four track pieces instead of two, to lower draw calls.
+- Same sleeper models and textures. Check the track 100-200 m ahead for gaps or flicker.
 - Not built or run yet.
