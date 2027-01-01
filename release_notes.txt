@@ -1,6 +1,5 @@
-TNBCY v5.201 / APK 245
+TNBCY v5.202 / APK 246
 
-- Distance now follows your train's own trip (start to destination), not the whole route.
-- The route map shows the distance between stations.
-- Includes the draw count change from APK 244.
+- Hoarding boards are now made a few per frame, to reduce a freeze shortly after the start.
+- The status line shows the board timing and node count.
 - Not built or run yet.

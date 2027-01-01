@@ -1,5 +1,6 @@
 using Godot;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace TNBCY
 {
@@ -13,16 +14,19 @@ namespace TNBCY
     //    centre lines. A tree, shrub or tall grass whose centre is too close to a track is removed (small weeds are kept, but not on the rail heads),
     //    and so is every plant inside the footprint of a board. This fixes the shrub / grass lying on the track at Moula Ali (the weeds of one track
     //    used to land on a track that branches off close beside it, and late planted shrubs were not tested against the loop lines).
+    //  - v5.202: the board places are worked out at once (as before), but the board models are made a few per frame. The model files are read in the background.
     // Every step has its own try / catch; nothing happens if a file or a helper is missing.
     public partial class Main
     {
         sealed class HrdDef { public string F; public PackedScene Ps; public float Cx, Cz, Back; }
         struct HrdZone { public Vector3 C, Along, Away; public float HA, A0, A1; }
+        struct HrdSpawn { public HrdDef D; public Vector3 P, Away; public float Scale; }
 
         const string HrdDir = "res://Assets/Boardings/";
         static readonly string[] HrdFiles = { "IR_Airtel", "IR_V", "ir_zomato" };
+        const int HrdPerFrame = 2;                  // boards made in one frame
 
-        bool hrdScheduled, hrdPlaced, hrdPending; int hrdTries, hrdPick; object hrdGraph;
+        bool hrdScheduled, hrdPlaced, hrdPending; int hrdTries, hrdPick, hrdGen; object hrdGraph;
         HrdDef[] hrdDefs;
         ArrayMesh hrdWallMesh; StandardMaterial3D hrdWallMat;
         Dictionary<long, List<Vector4>> hrdSegs;
@@ -30,9 +34,25 @@ namespace TNBCY
         readonly HashSet<ulong> hrdSeen = new HashSet<ulong>();
         readonly List<Node> hrdNodes = new List<Node>();
         readonly List<HrdZone> hrdZones = new List<HrdZone>();
+        readonly Queue<HrdSpawn> hrdQueue = new Queue<HrdSpawn>();
+        readonly HashSet<string> hrdAsked = new HashSet<string>();
+        string hrdNote = "";                        // shown on the scenery status line (MainScnStatus.cs)
 
         // ------------------------------------------------------------------ scheduling
-        void HrdSchedule() { if (hrdScheduled) return; hrdScheduled = true; HrdWait(2.0); }
+        void HrdSchedule()
+        {
+            if (hrdScheduled) return; hrdScheduled = true;
+            try
+            {
+                foreach (var f in HrdFiles)
+                {
+                    string path = HrdDir + f + ".glb";
+                    if (ResourceLoader.Exists(path) && ResourceLoader.LoadThreadedRequest(path) == Error.Ok) hrdAsked.Add(path);
+                }
+            }
+            catch (System.Exception ex) { GD.PrintErr("Hoarding preload: " + ex.Message); }
+            HrdWait(2.0);
+        }
 
         void HrdWait(double sec)
         {
@@ -60,6 +80,7 @@ namespace TNBCY
 
         void HrdClear()
         {
+            hrdGen++; hrdQueue.Clear();
             foreach (var n in hrdNodes)
             {
                 if (n == null || !GodotObject.IsInstanceValid(n)) continue;
@@ -79,7 +100,10 @@ namespace TNBCY
                 {
                     string path = HrdDir + f + ".glb";
                     if (!ResourceLoader.Exists(path)) continue;
-                    var ps = GD.Load<PackedScene>(path); if (ps == null) continue;
+                    PackedScene ps = null;
+                    if (hrdAsked.Remove(path)) ps = ResourceLoader.LoadThreadedGet(path) as PackedScene;
+                    if (ps == null) ps = GD.Load<PackedScene>(path);
+                    if (ps == null) continue;
                     Node root = ps.Instantiate(); if (root == null) continue;
                     try
                     {
@@ -148,9 +172,8 @@ namespace TNBCY
             foreach (var q in placed) { float ex = q.X - front.X, ez = q.Z - front.Z; if (ex * ex + ez * ez < minSep * minSep) return false; }
             front.Y = -EmbDepthAt(front);
             var def = hrdDefs[hrdPick++ % hrdDefs.Length];
-            var node = HrdMake(def, front - away * .2f, away, scale);
-            if (node == null) return false;
-            hrdNodes.Add(node); placed.Add(front);
+            hrdQueue.Enqueue(new HrdSpawn { D = def, P = front - away * .2f, Away = away, Scale = scale });    // made by HrdSpawnBoards
+            placed.Add(front);
             if (wall)
             {
                 var wb = new Basis(away, Vector3.Up, away.Cross(Vector3.Up));
@@ -187,7 +210,8 @@ namespace TNBCY
 
         void HrdBuildAll()
         {
-            hrdZones.Clear();
+            ulong start = Godot.Time.GetTicksMsec();
+            hrdZones.Clear(); hrdQueue.Clear(); hrdGen++;
             HrdLoad();
             if (hrdDefs == null || hrdDefs.Length == 0) { GD.Print("Hoardings: no models in " + HrdDir + " (copy the .glb files there), no boards placed"); return; }
             var grid = BwlTrackGrid();
@@ -203,10 +227,55 @@ namespace TNBCY
             try { nSec = HrdSecWalls(grid, placed, walls); } catch (System.Exception ex) { GD.PrintErr("Hoardings Secunderabad: " + ex.Message); }
             try { nStn = HrdStations(grid, obs, placed, walls); } catch (System.Exception ex) { GD.PrintErr("Hoardings stations: " + ex.Message); }
             try { nRnd = HrdRandom(grid, obs, placed, walls); } catch (System.Exception ex) { GD.PrintErr("Hoardings random: " + ex.Message); }
-            try { HrdSpawnWalls(walls); } catch (System.Exception ex) { GD.PrintErr("Hoardings walls: " + ex.Message); }
-            try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Hoardings anchors: " + ex.Message); }
             hrdSeen.Clear();          // the plants are checked again against the new boards
             GD.Print("Hoardings: " + nSec + " on the Secunderabad walls, " + nStn + " at stations, " + nRnd + " at random places, " + walls.Count + " new wall pieces");
+            HrdSpawnBoards(walls, Godot.Time.GetTicksMsec() - start);
+        }
+
+        // waits one frame; false when the drive has ended or the boards were cleared meanwhile
+        async Task<bool> HrdFrame(int gen)
+        {
+            var tree = GetTree(); if (tree == null) return false;
+            await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            return GodotObject.IsInstanceValid(this) && IsInsideTree() && gen == hrdGen;
+        }
+
+        static int HrdCount(Node n)
+        {
+            int c = 1; foreach (Node ch in n.GetChildren()) c += HrdCount(ch);
+            return c;
+        }
+
+        // makes the board models a few per frame, then the new wall pieces
+        async void HrdSpawnBoards(List<Transform3D> walls, ulong listMs)
+        {
+            int gen = hrdGen;
+            try
+            {
+                int boards = hrdQueue.Count, nodes = 0; ulong worst = 0;
+                hrdNote = "Boards: list " + listMs + " ms, making " + boards;
+                while (hrdQueue.Count > 0)
+                {
+                    if (!await HrdFrame(gen)) return;
+                    ulong t0 = Godot.Time.GetTicksMsec();
+                    for (int k = 0; k < HrdPerFrame && hrdQueue.Count > 0; k++)
+                    {
+                        var b = hrdQueue.Dequeue();
+                        var node = HrdMake(b.D, b.P, b.Away, b.Scale);
+                        if (node == null) continue;
+                        hrdNodes.Add(node); nodes += HrdCount(node);
+                    }
+                    ulong used = Godot.Time.GetTicksMsec() - t0;
+                    if (used > worst) worst = used;
+                }
+                if (!await HrdFrame(gen)) return;
+                try { HrdSpawnWalls(walls); } catch (System.Exception ex) { GD.PrintErr("Hoardings walls: " + ex.Message); }
+                if (!await HrdFrame(gen)) return;
+                ulong a0 = Godot.Time.GetTicksMsec();
+                try { RefreshVisibilityAnchors(); } catch (System.Exception ex) { GD.PrintErr("Hoardings anchors: " + ex.Message); }
+                hrdNote = "Boards: list " + listMs + " ms, made " + boards + " (" + nodes + " nodes), worst " + worst + " ms, anchors " + (Godot.Time.GetTicksMsec() - a0) + " ms";
+            }
+            catch (System.Exception ex) { GD.PrintErr("Hoarding boards: " + ex.Message); }
         }
 
         // Secunderabad: boards against the wall pieces of MainBoundaryWall.cs (every 5th piece = 50 m)
