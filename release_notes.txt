@@ -1,5 +1,4 @@
-TNBCY v5.202 / APK 246
+TNBCY v5.203 / APK 247
 
-- Hoarding boards are now made a few per frame, to reduce a freeze shortly after the start.
-- The status line shows the board timing and node count.
+- The far sleeper levels are now drawn in groups of four pieces (about 105 m) instead of two, to reduce draw calls.
 - Not built or run yet.
